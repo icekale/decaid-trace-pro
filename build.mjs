@@ -33,7 +33,7 @@ function classicStyles(css, breakpoints) {
       const scoped = selectors.split(',').map(selector => {
         const rule = selector.trim()
         const language = rule.match(/^:lang\([^)]+\)(?=\s)/)?.[0]
-        if (rule.startsWith(':lang(') && !language) throw Error('Unsupported language selector: ' + rule)
+        if (rule.includes(':lang(') && !language) throw Error('Unsupported language selector: ' + rule)
         return prefix + (language ? rule : ' ' + rule)
       })
       return '\n' + scoped.join(',') + '{' + body + '}'

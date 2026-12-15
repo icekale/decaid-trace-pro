@@ -45,27 +45,35 @@ export function patchOf(workflow, plan) {
 }
 
 export function checkPlan(plan) {
+  const issue = planIssue(plan)
+  return issue ? issue() : ''
+}
+
+function stageIssue(index, message) {
+  return () => t('第 {n} 段：', {n:index+1}) + t(message)
+}
+
+export function planIssue(plan) {
   const profile = plan?.profile
-  if (!profile?.title?.trim?.() || !profile.steps?.length) return t('请先在 Decaid 选择配方')
-  if (profile.beverage_type !== 'espresso') return t('仅支持意式萃取配方')
-  if (profile.steps.length > maxSteps) return t('超过 20 段，当前配方仅供查看')
+  if (!profile?.title?.trim?.() || !profile.steps?.length) return () => t('请先在 Decaid 选择配方')
+  if (profile.beverage_type !== 'espresso') return () => t('仅支持意式萃取配方')
+  if (profile.steps.length > maxSteps) return () => t('超过 20 段，当前配方仅供查看')
   if (!within(profile.tank_temperature, 0, 100) || !Number.isInteger(numeric(profile.target_volume_count_start)) ||
-      !within(profile.target_volume_count_start, 0, profile.steps.length)) return t('请检查水箱温度与计水起始段')
-  if (plan.dose != null && !within(plan.dose, 0, 100)) return t('请检查粉量')
-  if (plan.weight != null && !within(plan.weight, 0, 500)) return t('请检查目标液重')
+      !within(profile.target_volume_count_start, 0, profile.steps.length)) return () => t('请检查水箱温度与计水起始段')
+  if (plan.dose != null && !within(plan.dose, 0, 100)) return () => t('请检查粉量')
+  if (plan.weight != null && !within(plan.weight, 0, 500)) return () => t('请检查目标液重')
   for (const [index, step] of profile.steps.entries()) {
-    const prefix = t('第 {n} 段：', {n:index+1})
     if (!step || typeof step.name !== 'string' || !modes.includes(step.pump) || !['fast', 'smooth'].includes(step.transition) ||
-        !['coffee', 'water'].includes(step.sensor)) return prefix + t('无法识别控制方式')
-    if (!within(step[step.pump], 0, 12)) return prefix + t('目标超出范围')
-    if (!within(step.temperature, 0, 100) || !within(step.seconds, 0, 127)) return prefix + t('温度或时长无效')
-    if (!within(step.volume, 0, 1023) || step.weight != null && !within(step.weight, 0, 500)) return prefix + t('体积或阶段液重无效')
+        !['coffee', 'water'].includes(step.sensor)) return stageIssue(index, '无法识别控制方式')
+    if (!within(step[step.pump], 0, 12)) return stageIssue(index, '目标超出范围')
+    if (!within(step.temperature, 0, 100) || !within(step.seconds, 0, 127)) return stageIssue(index, '温度或时长无效')
+    if (!within(step.volume, 0, 1023) || step.weight != null && !within(step.weight, 0, 500)) return stageIssue(index, '体积或阶段液重无效')
     if (step.exit && (!modes.includes(step.exit.type) || !['over', 'under'].includes(step.exit.condition) ||
-        !within(step.exit.value, 0, 12))) return prefix + t('退出条件无效')
-    if (step.limiter && (!within(step.limiter.value, 0, 12) || !within(step.limiter.range, 0, 15.9))) return prefix + t('上限无效')
+        !within(step.exit.value, 0, 12))) return stageIssue(index, '退出条件无效')
+    if (step.limiter && (!within(step.limiter.value, 0, 12) || !within(step.limiter.range, 0, 15.9))) return stageIssue(index, '上限无效')
   }
-  if (!profile.steps.some(step => +step.seconds > 0)) return t('至少一段需要有效时长')
-  return ''
+  if (!profile.steps.some(step => +step.seconds > 0)) return () => t('至少一段需要有效时长')
+  return null
 }
 
 export function baseline(plan) {

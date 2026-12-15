@@ -159,13 +159,14 @@ test('a delayed scale tare replaces the cup baseline before first drop', () => {
 })
 
 test('lifting and replacing an untared cup before flow preserves its baseline', () => {
-  for (const lifted of [1, 5, 15]) {
+  for (const [lifted,placing] of [[1,[]], [5,[]], [15,[]], [5,[30,70,100]], [5,[60,126,123]]]) {
     const recorder = new Recorder()
     const plan = planOf(original)
     const weights = [
       ...Array(20).fill(120),
       ...Array(lifted).fill(.1),
-      ...Array.from({length:30 - lifted}, (_,i) => 120 + (i % 3) * .06),
+      ...placing,
+      ...Array.from({length:30 - lifted - placing.length}, (_,i) => 120 + (i % 3) * .06),
       ...Array.from({length:100}, (_,i) => 120 + i * .4)
     ]
     weights.forEach((weight, index) => {
@@ -177,12 +178,13 @@ test('lifting and replacing an untared cup before flow preserves its baseline', 
     assert.equal(stats.netWeight.toFixed(1), '39.6')
     assert.equal(stats.average.toFixed(2), '4.04')
     assert.equal(summary(recorder.points.slice(0, 50)).first, null)
+    assert.equal(summary(recorder.points.slice(0, 20 + lifted + placing.length)).first, null)
   }
 })
 
 test('a real tare clears the old offset even if the shot later reaches that weight', () => {
-  for (const initial of [1.2, 7, 120]) {
-    const weights = [initial,initial,initial,initial,0,0,.4,.8,1.2,2,5,7,8]
+  for (const initial of [1.2, 5, 7, 120]) {
+    const weights = [initial,initial,initial,initial,0,0,1,2,3,4,5,7,8]
     const points = weights.map((weight,index) => ({time:index/5,weight}))
     const stats = summary(points)
     assert.equal(stats.first, 1.2)

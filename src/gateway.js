@@ -1,5 +1,5 @@
 import { localizedError, t } from './i18n.js'
-import { checkPlan, copy, fingerprint, metric, patchOf, planOf } from './recipe.js'
+import { checkPlan, fingerprint, metric, patchOf, planIssue, planOf } from './recipe.js'
 
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
 const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', scale: 'scale/snapshot', shot: 'machine/shotState', workflow: 'app/events', devices: 'devices' }
@@ -400,10 +400,8 @@ export class Gateway {
 
   async apply(plan, key) {
     if (this.busy) throw localizedError('操作进行中')
-    if (checkPlan(plan)) {
-      const invalidPlan = copy(plan ?? null)
-      throw localizedError(() => checkPlan(invalidPlan))
-    }
+    const issue = planIssue(plan)
+    if (issue) throw localizedError(issue)
     this.operation = 'apply'
     try {
       await this.checkIdle(key)

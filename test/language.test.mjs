@@ -95,6 +95,26 @@ test('workflow, settings and recipe errors can be retranslated after the operati
   }
 })
 
+test('nonfinite recipe errors keep the original reason and stage across language changes', async () => {
+  const host = new Demo(() => {})
+  for (const value of [NaN, Infinity, -Infinity]) {
+    const plan = planOf(host.workflow)
+    setLanguage('zh')
+    plan.dose = value
+    const dose = await host.apply(plan).catch(error => error)
+    assert.equal(dose.message, '请检查粉量')
+    plan.dose = 18
+    plan.profile.steps[0].weight = value
+    const stage = await host.apply(plan).catch(error => error)
+    plan.profile.steps[0].weight = 0
+    assert.match(stage.message, /第 1 段：体积或阶段液重无效/)
+    setLanguage('en')
+    assert.equal(dose.localize(), 'Check the dose.')
+    assert.equal(stage.localize(), 'Stage 1 · Invalid water volume or stage weight')
+  }
+  setLanguage('zh')
+})
+
 test('an initial stable offset can establish the baseline, but a rising partial shot cannot', () => {
   const points = weights => weights.map((weight, index) => ({ time:index / 10, weight }))
   assert.equal(firstDrop(points([7,7,7.02,7,7.4,7.6,8])), .4)
@@ -137,6 +157,7 @@ test('English covers static labels and preserves every translation placeholder',
     if (!name.endsWith('.js')) continue
     const source = await readFile(new URL(name, directory), 'utf8')
     for (const match of source.matchAll(/\b(?:t|localizedError)\('([^']+)'/g)) labels.add(match[1])
+    for (const match of source.matchAll(/stageIssue\(index, '([^']+)'/g)) labels.add(match[1])
   }
   const slots = text => (text.match(/\{\w+\}/g) || []).sort()
   setLanguage('en')
