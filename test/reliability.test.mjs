@@ -368,6 +368,18 @@ test('missing tail samples keep a tared saved yield but reject gross cup reading
   }
 })
 
+test('a late scale connection keeps distinct saved yields without inferring a first drop', () => {
+  const measurements = samples(readings(()=>0).fill(null,0,80))
+  for (const [actualYield,expected] of [[39.6,null],[40,40],[41.6,41.6]]) {
+    const record = {id:'late',measurements,annotations:{actualYield}}
+    const shot = recordedShot(record)
+    const stats = summary(shot.points,shot.finalMass)
+    assert.equal(stats.netWeight,expected)
+    assert.equal(stats.first,null)
+    assert.equal(stats.average,null)
+  }
+})
+
 test('resume accepts fresh snapshots but checks identity before stopping without device info', async t => {
   const host = connected()
   t.mock.property(globalThis,'WebSocket',class { close() {} })

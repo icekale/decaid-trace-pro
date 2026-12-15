@@ -1,4 +1,4 @@
-import { copy, metric } from './recipe.js'
+import { copy, metric, tenth } from './recipe.js'
 import { t } from './i18n.js'
 
 const settlingLoss = .5
@@ -145,8 +145,11 @@ export class Recorder {
     if (!(saved > 0)) return
     const { base, lastWeight, issue } = detectDrop(this.points)
     if (base == null || Math.abs(base) >= .5 || issue === 'changed') {
-      const couldIncludeCup = weight => Number.isFinite(weight) &&
-        saved >= weight - settlingLoss && saved <= weight + settlingGain
+      const couldIncludeCup = weight => {
+        if (!Number.isFinite(weight)) return false
+        if (base == null) return tenth(saved) === tenth(weight)
+        return saved >= weight - settlingLoss && saved <= weight + settlingGain
+      }
       if (couldIncludeCup(lastWeight)) return
       const samples = record.measurements ?? []
       for (let i = samples.length - 1; i >= 0; i--) {
