@@ -72,6 +72,7 @@ function displayBackup(data) {
   const preferences = readPreferences('unified',{getItem:()=>JSON.stringify(data.preferences)})
   for (const [key,value] of Object.entries(preferences)) {
     const source = data.preferences[key]
+    if (key==='hidden' && Array.isArray(source) && source.length===value.length && value.every(name=>source.includes(name))) continue
     const valid = key==='colors' ? source && Object.keys(source).length===Object.keys(value).length : JSON.stringify(source)===JSON.stringify(value)
     if (!valid) throw localizedError('未找到可用的收藏备份。')
   }

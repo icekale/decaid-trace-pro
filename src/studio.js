@@ -4,7 +4,7 @@ import { library } from './library.js'
 import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
 import { analyze } from './analysis.js'
-import { deduct, shotDose } from './inventory.js'
+import { deduct, stockSkipReason } from './inventory.js'
 import { summary } from './session.js'
 import { one, pretty, clamp, shortName } from './recipe.js'
 
@@ -88,34 +88,57 @@ export function studio(options) {
   const curves = library(ui)
   const book = journal(ui)
   let finished = ''
-  let savedRecord = null
-  let recap = ''
+  let savedId = ''
+  let interrupted = false
   let stockMessage = ''
+  let stockIssue = false
+  const recapId = ()=>finished && finished===savedId ? finished : ''
   function resetShot() {
-    finished = recap = stockMessage = ''
-    savedRecord = null
+    finished = savedId = stockMessage = ''
+    interrupted = stockIssue = false
   }
-  function showRecap() {
-    const record = savedRecord
-    if (!finished || !record || finished!==record.id || recap===finished || recorder.shotId!==finished) return
-    recap = finished
-    if (!preferences.autoStock || gateway.demo || !shotDose(record) || !record.workflow?.context?.beanBatchId) return
-    deduct(gateway,record).then(()=>{
-      if (recap===record.id) stockMessage = t('已扣库存')
-    }).catch(err=>{
-      if (recap===record.id) stockMessage = err.message
-    }).finally(draw)
+  function interruptStock() {
+    interrupted = true
+    if (preferences.autoStock && !gateway.demo && recorder.points.length && !savedId) {
+      stockIssue = true
+      stockMessage = t('记录中断，请核对批次余量。')
+    }
+  }
+  function missingRecord(id) {
+    if (preferences.autoStock && !savedId && id===recorder.shotId && recorder.points.length) {
+      stockIssue = true
+      stockMessage = t('未读取到保存记录，请核对批次余量。')
+    }
   }
   function completed() {
     finished = recorder.shotId
-    showRecap()
   }
-  function saved(record) {
-    if (recorder.active || record?.id!==recorder.shotId) return
-    savedRecord = record
-    showRecap()
+  async function saved(record) {
+    if (recorder.active || !record?.id || record.id!==recorder.shotId || savedId===record.id) return
+    savedId = record.id
+    if (!preferences.autoStock || gateway.demo) return
+    stockMessage = stockSkipReason(record,recorder,interrupted)
+    stockIssue = Boolean(stockMessage)
+    if (stockIssue) return
+    try {
+      const changed = await deduct(gateway,record)
+      if (savedId!==record.id) return
+      stockMessage = changed ? t('已扣库存') : t('此杯已扣库存')
+    } catch (err) {
+      if (savedId!==record.id) return
+      stockMessage = err.message
+      stockIssue = true
+    }
+    draw()
   }
-  get('#recap').onclick = ()=>book.shot(recap,true,stockMessage)
+  get('#recap').onclick = ()=>{
+    if (recapId()) return book.shot(recapId(),true,stockMessage)
+    const panel = sheet('stock',t('本杯库存'))
+    if (!panel) return
+    append('p',stockMessage,panel)
+    button(panel,t('我的咖啡豆'),book.beans)
+    if (savedId) button(panel,t('萃取详情'),()=>book.shot(savedId))
+  }
   get('#beans').onclick = book.beans
   get('#shots').onclick = ()=>book.history()
   get('#ghost').onclick = ()=>{
@@ -147,11 +170,12 @@ export function studio(options) {
     const layout = editing || view.inspector ? 'pro' : preferences.layout
     screen.dataset.layout = layout
     screen.classList.toggle('focused',preferences.focus && view.live && !editing)
-    get('#recap').hidden = !recap || editing || busy || gateway.canStop
-    if (recap) {
+    const recap = get('#recap')
+    recap.hidden = (!recapId() && !stockMessage) || editing || busy || gateway.canStop
+    if (recapId()) {
       const mass = view.points.length ? view.statsSummary.netWeight : current().netWeight
-      put(get('#recap'),t('萃取总结')+' · '+one(mass)+' g')
-    }
+      put(recap,t('萃取总结')+' · '+(stockIssue ? t('核对库存') : one(mass)+' g'))
+    } else if (stockMessage) put(recap,stockIssue ? t('核对库存') : stockMessage)
     screen.classList.toggle('aux',aux)
     screen.classList.toggle('demoing',!!gateway.demo)
     slots.hidden = editing || busy
@@ -233,5 +257,5 @@ export function studio(options) {
       }
     })
   }
-  return {curves,render,translate,bookmarks,loadReference,resetShot,completed,saved,ghost:()=>ghost}
+  return {curves,render,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,completed,saved,ghost:()=>ghost}
 }

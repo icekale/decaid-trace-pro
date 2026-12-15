@@ -328,9 +328,9 @@ export class Gateway {
         if (epoch !== this.epoch || revision !== this.recordRevision) return
         if (record?.id === shotId && !this.brewing) return this.notify('saved', record)
       } catch {}
-      if (attempt + 1 < recordDelays.length && revision === this.recordRevision && epoch === this.epoch && this.online) {
-        this.loadRecord(epoch, shotId, attempt + 1)
-      }
+      if (revision!==this.recordRevision || epoch!==this.epoch || !this.online) return
+      if (attempt+1 < recordDelays.length) this.loadRecord(epoch,shotId,attempt+1)
+      else this.notify('missingRecord',shotId)
     }, recordDelays[attempt])
   }
 

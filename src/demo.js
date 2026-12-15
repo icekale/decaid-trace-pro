@@ -202,7 +202,7 @@ export class Demo extends Gateway {
         for (const key of ['grinderId','beanBatchId']) if (filters.has(key) && filters.get(key)!==ctx[key]) return false
         if (filters.has('minEnjoyment') && !(row.annotations.enjoyment>=+filters.get('minEnjoyment'))) return false
         const name = row.workflow.profile.title.toLowerCase()
-        if (filters.has('profileTitle') && !name.includes(filters.get('profileTitle').toLowerCase())) return false
+        if (filters.has('profileTitle') && row.workflow.profile.title!==filters.get('profileTitle')) return false
         const text = [name,ctx.coffeeName,ctx.coffeeRoaster,ctx.grinderModel,row.annotations.espressoNotes].join(' ')
         return text.toLowerCase().includes((filters.get('search') || '').toLowerCase())
       })

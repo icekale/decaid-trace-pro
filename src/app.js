@@ -78,6 +78,7 @@ let warning = false
 let tipTimer = 0
 let redraw = 0
 let previousIdle = null
+let observedIdle = false
 let appliedUnknown = false
 let onConfirm = null
 
@@ -131,11 +132,13 @@ function receive(kind, frame, localize) {
       closeSheet()
       if (started) {
         workspace?.resetShot()
+        if (!observedIdle) workspace?.interruptStock()
         cursor = null
         review = false
         notice()
       }
     }
+    observedIdle = gateway.state==='idle'
     recorder.receive(frame, usable(gateway.plan), gateway.latestScale())
     if (wasActive && !recorder.active) {
       review = preferences.review && recorder.points.length > 0
@@ -149,13 +152,21 @@ function receive(kind, frame, localize) {
     recorder.settle(frame)
   } else if (kind === 'saved') {
     recorder.saved(frame)
-    workspace?.saved(frame)
+    void workspace?.saved(frame)
+  } else if (kind === 'missingRecord') {
+    workspace?.missingRecord(frame)
   } else if (kind === 'shot') {
     recorder.shotEvent(frame)
+    if (frame.shotId===recorder.shotId && ['abort','terminal'].includes(frame.decision?.kind)) workspace?.interruptStock()
+  } else if (kind === 'shotGap') {
+    workspace?.interruptStock()
   } else if (kind === 'gap') {
+    observedIdle = false
+    workspace?.interruptStock()
     if (recorder.active) recorder.gap = true
     if (['start','apply','control','special'].includes(sheet.dataset.type)) closeSheet()
   } else if (kind === 'machineChanged') {
+    observedIdle = false
     recorder.reset()
     workspace?.resetShot()
     review = false
@@ -1130,6 +1141,7 @@ function toggleDemo() {
   if (openSheet('demo', leaving ? t('退出演示并重新连接？') : t('进入离线演示？'), leaving ? t('退出演示') : t('进入演示'),()=>{
     if (gateway.busy || gateway.dispensing || (!leaving && gateway.fresh)) return
     completion.reset()
+    observedIdle = false
     gateway.notify = () => {}
     gateway.disconnect()
     if (leaving) preferences.fullLevel = tankLevelBeforeDemo

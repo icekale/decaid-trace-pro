@@ -1,4 +1,9 @@
 const english = {
+  "未确认正常萃取，请核对批次余量。": "Extraction not confirmed. Check batch stock.",
+  "记录中断，请核对批次余量。": "Shot interrupted. Check batch stock.",
+  "未读取到保存记录，请核对批次余量。": "Saved shot unavailable. Check batch stock.",
+  "核对库存": "Check stock",
+  "本杯库存": "Shot inventory",
   "库存由 DYE2 管理，请查看批次余量。": "DYE2 manages stock. Check the batch balance.",
   "两杯对比": "Compare shots",
   "设为参考": "Set reference",

@@ -115,3 +115,39 @@ test('an incomplete backup never overwrites local settings',async()=>{
   const saved = {version:2,library:{pins:Array(5).fill(null),stars:[],recent:[]},best:[],preferences:{order:[]}}
   await assert.rejects(loadBookmarks({request:async()=>saved}))
 })
+
+
+test('backup accepts hidden metrics in tap order and rejects invalid or duplicate keys',async()=>{
+  let saved
+  const host = {request:async(path,method,data)=>method==='POST' ? saved=data : saved}
+  const preferences = {...defaults('unified'),hidden:['temperature','pressure']}
+  const library = {pins:Array(5).fill(null),stars:['profile'],recent:[]}
+  await saveBookmarks(host,{preferences,library,best:[]})
+  assert.deepEqual((await loadBookmarks(host)).preferences.hidden,['pressure','temperature'])
+  for (const hidden of [['unknown'],['pressure','pressure']]) {
+    saved.preferences.hidden = hidden
+    await assert.rejects(loadBookmarks(host))
+  }
+})
+
+test('history profile filters use original titles while keyword search accepts fragments',async()=>{
+  const host = example()
+  const title = host.shots[0].workflow.profile.title
+  const filter = value=>host.request('shots?profileTitle='+encodeURIComponent(value))
+  assert.equal((await filter(title)).total,1)
+  assert.equal((await filter('Daybreak')).total,0)
+  assert.equal((await host.request('shots?search=daybreak')).total,1)
+})
+
+test('automatic inventory follows a saved espresso with pouring, even without a scale',async()=>{
+  const {stockSkipReason} = await import('../src/inventory.js')
+  const record = example().shots[0]
+  const recorder = {points:[{pouring:true}],scaleLost:true}
+  assert.equal(stockSkipReason(record,recorder,false),'')
+  assert.ok(stockSkipReason(record,{...recorder,partial:true},false))
+  assert.ok(stockSkipReason(record,{...recorder,points:[]},false))
+  assert.ok(stockSkipReason(record,recorder,true))
+  assert.ok(stockSkipReason({...record,stopReason:'error'},recorder,false))
+  record.workflow.profile.beverage_type='cleaning'
+  assert.ok(stockSkipReason(record,recorder,false))
+})

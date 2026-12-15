@@ -26,6 +26,16 @@ export function shotDose(record) {
   return Number.isFinite(dose) && dose > 0 ? dose : null
 }
 
+export function stockSkipReason(record, recorder, interrupted) {
+  if (interrupted || recorder.partial || recorder.points.some(point=>point.gap)) return t('记录中断，请核对批次余量。')
+  if (record.workflow?.profile?.beverage_type!=='espresso' || !recorder.points.some(point=>point.pouring) ||
+      ['error','disconnected','tareUnconfirmed','noScale'].includes(record.stopReason)) {
+    return t('未确认正常萃取，请核对批次余量。')
+  }
+  if (!shotDose(record) || !record.workflow?.context?.beanBatchId) return t('缺少批次或粉量。')
+  return ''
+}
+
 export function remaining(weight, dose) {
   if (weight == null || !String(weight).trim() || !Number.isFinite(+weight) || +weight < 0 || !Number.isFinite(dose) || dose <= 0) {
     throw Error(t('请输入有效克数。'))

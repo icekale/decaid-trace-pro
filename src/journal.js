@@ -3,7 +3,6 @@ import { countLabel, language, t } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
 import { analyze, detailsFor, metadata, statsFor } from './analysis.js'
 import { compareShots, exportActions, numbers, ratioText, trends } from './reports.js'
-import { titles } from './catalog.js'
 import { weightNotice } from './session.js'
 
 const id = encodeURIComponent
@@ -226,7 +225,10 @@ export function journal(ui) {
     const panel = sheet('shots',pick ? t('选择第二杯 B') : t('萃取历史'))
     if (!panel) return
     const actions = append('div','',panel,'filters')
-    const open = button(actions,t('筛选'),()=>{form.hidden = controls.hidden = !form.hidden})
+    const open = button(actions,t('筛选'),()=>{
+      form.hidden = controls.hidden = !form.hidden
+      if (!form.hidden) loadTitles()
+    })
     const favorites = button(actions,t('★ 最佳'),()=>{
       filters.best = !filters.best
       offset = 0
@@ -238,30 +240,53 @@ export function journal(ui) {
     if (ui.reference?.() || ui.ghost()) button(actions,t('移除参考曲线'),()=>{setGhost(null);close()})
     const form = append('div','',panel,'history-filters')
     const inputs = {}
-    for (const [key,label] of [['search',t('关键词')],['profileTitle',t('曲线名称')]]) {
-      const input = append('input','',form,'entry')
-      input.type = 'search'
-      input.placeholder = label
-      input.setAttribute('aria-label',label)
-      input.value = filters[key] || ''
-      inputs[key] = input
-    }
+    const search = append('input','',form,'entry')
+    search.type = 'search'
+    search.placeholder = t('关键词')
+    search.setAttribute('aria-label',search.placeholder)
+    search.value = filters.search || ''
+    inputs.search = search
     const options = (key,label,items)=>{
       const select = append('select','',form,'entry')
       select.setAttribute('aria-label',label)
       append('option',label,select).value = ''
       for (const [value,text] of items) append('option',text,select).value = value
-      if (filters[key] && !items.some(([value])=>value===filters[key])) append('option',filters[key],select).value=filters[key]
+      if (filters[key] && !items.some(([value])=>value===filters[key])) append('option',key==='profileTitle' ? shortName(filters[key]) : filters[key],select).value=filters[key]
       select.value = filters[key] || ''
       inputs[key] = select
       return select
+    }
+    const profile = options('profileTitle',t('曲线名称'),[])
+    const known = new Set([filters.profileTitle])
+    let loading = false
+    async function loadTitles() {
+      if (loading) return
+      loading = true
+      try {
+        let offset = 0
+        while (active()) {
+          const page = await request('shots?limit=100&offset='+offset)
+          if (!active() || !page.items.length) return
+          for (const record of page.items) {
+            const title = record.workflow?.profile?.title
+            if (!title || known.has(title)) continue
+            known.add(title)
+            append('option',shortName(title),profile).value = title
+          }
+          offset += page.items.length
+          if (offset>=page.total) return
+        }
+      } catch (err) { loading = false; error(panel,err) }
     }
     options('minEnjoyment',t('最低评分'),[5,6,7,8,9,10].map(n=>[String(n),'≥ '+n+t(' 分')]))
     options('order',t('最新在前'),[['asc',t('最早在前')]])
     const controls = append('div','',panel,'filters')
     const apply = button(controls,t('应用筛选'),()=>{
       filters = {best:filters.best}
-      for (const [key,input] of Object.entries(inputs)) if (input.value.trim()) filters[key] = input.value.trim()
+      for (const [key,input] of Object.entries(inputs)) {
+        const value = key==='search' ? input.value.trim() : input.value
+        if (value) filters[key] = value
+      }
       offset = 0
       list()
     },'emphasis')
@@ -273,6 +298,7 @@ export function journal(ui) {
     const wait = append('p',t('读取中…'),panel)
     const rows = append('div','',panel)
     const active = ()=>panel.isConnected
+    if (filtered) void loadTitles()
     async function choices() {
       const [beans,batches,mills] = await Promise.all(['beans','bean-batches','grinders'].map(path=>request(path).catch(()=>[])))
       if (!active()) return
@@ -289,7 +315,6 @@ export function journal(ui) {
     choices().catch(err=>error(panel,err)).finally(()=>{apply.disabled=false})
     try {
       const {best:onlyBest,...query} = filters
-      if (query.profileTitle) query.profileTitle = Object.keys(titles).find(key=>titles[key]===query.profileTitle) || query.profileTitle
       const size = 20
       let page
       const stars = new Set(best.values())
