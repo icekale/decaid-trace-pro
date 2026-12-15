@@ -1,7 +1,7 @@
 export const metrics = ['pressure','goal','deviation','inlet','outlet','temperature']
 
 export function defaults(theme) {
-  return { theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', colors: {}, stroke: 1, fullLevel: 0, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, precision: 2 }
+  return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', colors: {}, stroke: 1, fullLevel: 0, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, precision: 2 }
 }
 
 export function readPreferences(edition, storage) {
@@ -9,6 +9,7 @@ export function readPreferences(edition, storage) {
   try {
     const store = storage ?? window.localStorage
     const saved = JSON.parse(store.getItem('trace-pro:preferences:' + edition) || '{}')
+    if (['auto','zh','en'].includes(saved?.language)) preferences.language = saved.language
     const theme = saved?.theme ?? store.getItem('trace-pro:theme:' + edition)
     if (['night', 'day', 'auto'].includes(theme)) preferences.theme = theme
     if (['pro','classic','simple'].includes(saved?.layout)) preferences.layout = saved.layout

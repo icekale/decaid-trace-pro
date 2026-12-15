@@ -1,17 +1,18 @@
+import { t } from './i18n.js'
 import { library } from './library.js'
 import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
 import { summary } from './session.js'
-import { one, pretty, clamp } from './recipe.js'
+import { one, pretty, clamp, shortName } from './recipe.js'
 
 const layouts = {pro:'专业',classic:'经典',simple:'极简'}
 
 export function milestones(stats, ending) {
-  const events = [[stats.first,'首滴≈'], [stats.main,'主萃'], [stats.peakTime,'峰压'], [stats.decline,'降压']]
+  const events = [[stats.first,t('首滴≈')], [stats.main,t('主萃')], [stats.peakTime,t('峰压')], [stats.decline,t('降压')]]
   const times = events.filter(([time]) => time > 0).sort(([a],[b]) => a - b)
   const durations = []
-  if (ending && stats.duration > 0) durations.push([stats.duration,'总时长'])
-  if (stats.output != null) durations.push([stats.output,'出液时长'])
+  if (ending && stats.duration > 0) durations.push([stats.duration,t('总时长')])
+  if (stats.output != null) durations.push([stats.output,t('出液时长')])
   const format = list => list.map(([time,label]) => label + ' ' + one(time) + 's').join(' · ')
   return [format(times), format(durations)]
 }
@@ -62,11 +63,11 @@ export function studio(options) {
   get('#beans').onclick = book.beans
   get('#shots').onclick = ()=>book.history()
   get('#ghost').onclick = ()=>{
-    const panel = sheet('comparison','参考 · '+ghost.title)
+    const panel = sheet('comparison',t('参考 · ')+shortName(ghost.title))
     if (!panel) return
-    append('p','同色点线对应历史记录的压力、进水、杯流和液重。',panel)
+    append('p',t('同色点线对应历史记录的压力、进水、杯流和液重。'),panel)
     book.comparison(panel,ghost.stats,current())
-    button(panel,'移除参考曲线',()=>{ui.setGhost(null);close()})
+    button(panel,t('移除参考曲线'),()=>{ui.setGhost(null);close()})
   }
   get('#layout').onclick = ()=>{
     const names = Object.keys(layouts)
@@ -76,9 +77,10 @@ export function studio(options) {
   for (const node of get('#tools').children) node.onclick = ()=>machinePanel(ui,node.dataset.command)
   const big = get('#bigReadings')
   big.replaceChildren()
-  const large = ['时间 s','液重 g','压力 bar','杯流 g/s'].map(label=>{
+  const labels = ['时间 s','液重 g','压力 bar','杯流 g/s']
+  const large = labels.map(label=>{
     const metric = append('div','',big)
-    append('small',label,metric)
+    append('small',t(label),metric)
     return append('strong','—',metric)
   })
 
@@ -96,17 +98,17 @@ export function studio(options) {
     get('#shortcuts').hidden = gateway.dispensing && !gateway.demo && !ghost
     get('#shortcuts').classList.toggle('solo',slots.hidden)
     get('#demo').hidden = !gateway.demo && gateway.fresh
-    put(get('#demo'),gateway.demo ? '演示 · 退出' : '离线演示')
+    put(get('#demo'),gateway.demo ? t('演示 · 退出') : t('离线演示'))
     get('#demo').disabled = busy
     get('#layout').disabled = editing
     get('#ghost').hidden = !ghost
     get('#ghost').disabled = busy
     get('#beans').disabled = get('#shots').disabled = busy
-    put(get('#layout'),layouts[layout])
+    put(get('#layout'),t(layouts[layout]))
     const coffee = options.draftContext().coffeeName
     get('#beans').classList.toggle('selected-bean', Boolean(coffee))
-    put(get('#beans'), coffee || '咖啡豆')
-    get('#beans').setAttribute('aria-label', coffee ? '咖啡豆 · ' + coffee : '咖啡豆')
+    put(get('#beans'), coffee || t('咖啡豆'))
+    get('#beans').setAttribute('aria-label', coffee ? t('咖啡豆 · ') + coffee : t('咖啡豆'))
     renderMachine(gateway,preferences,get,put)
     const stats = view.statsSummary
     const ending = view.points.length && !view.live
@@ -129,5 +131,9 @@ export function studio(options) {
       }
     }
   }
-  return {curves,render,ghost:()=>ghost}
+  function translate() {
+    curves.renderSlots()
+    labels.forEach((label,index) => put(large[index].previousElementSibling, t(label)))
+  }
+  return {curves,render,translate,ghost:()=>ghost}
 }

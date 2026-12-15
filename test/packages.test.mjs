@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
-const assets = ['app.js', 'catalog.js', 'library.js', 'journal.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'gateway.js', 'graph.js', 'recipe.js', 'session.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt']
+const assets = ['app.js', 'i18n.js', 'catalog.js', 'library.js', 'journal.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'gateway.js', 'graph.js', 'recipe.js', 'session.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt']
 const contents = (archive, entry) => execFileSync('unzip', ['-p', archive, entry])
 const names = archive => execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n').sort()
 

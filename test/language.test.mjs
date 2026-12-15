@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readPreferences, savePreferences } from '../src/preferences.js'
+import { Demo } from '../src/demo.js'
+import { Gateway } from '../src/gateway.js'
+import { shortName, stageName, patchOf, planOf } from '../src/recipe.js'
+import { titles, categoryIds } from '../src/catalog.js'
+import { milestones } from '../src/studio.js'
+import { readFile, readdir } from 'node:fs/promises'
+import { firstDrop, summary } from '../src/session.js'
+import { setLanguage, resolveLanguage, t } from '../src/i18n.js'
+
+test('language follows the device by default and persists alongside old preferences', () => {
+  const values = new Map([['trace-pro:preferences:unified', JSON.stringify({ theme: 'day', layout: 'classic' })]])
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) }
+  const prefs = readPreferences('unified', storage)
+  assert.equal(prefs.language, 'auto')
+  assert.equal(resolveLanguage('auto', 'zh-Hant-TW'), 'zh')
+  assert.equal(resolveLanguage('auto', 'en-GB'), 'en')
+  assert.equal(resolveLanguage('auto', 'de'), 'en')
+  assert.equal(resolveLanguage('zh', 'en-US'), 'zh')
+  prefs.language = 'en'
+  assert.ok(savePreferences('unified', prefs, storage))
+  assert.deepEqual(readPreferences('unified', storage), prefs)
+  savePreferences('unified', { ...prefs, language: 'bogus' }, storage)
+  assert.equal(readPreferences('unified', storage).language, 'auto')
+})
+
+test('names, category identifiers and profile data survive a round trip', () => {
+  const workflow = {profile: {title: 'Traditional lever machine', beverage_type: 'espresso', steps: []}, context: {coffeeName:'自家豆'}}
+  const plan = planOf(workflow)
+  for (const lang of ['en','zh','en','zh']) {
+    setLanguage(lang)
+    for (const [name, translated] of Object.entries(titles)) assert.equal(shortName(name), lang === 'en' ? name : translated)
+    assert.equal(stageName('Pressure rise 4'), lang === 'en' ? 'Pressure rise 4' : '升压 4')
+    assert.equal(shortName('自定义 2'), '自定义 2')
+    assert.deepEqual(categoryIds(plan.profile), ['espresso','lever'])
+    assert.deepEqual(patchOf(workflow,plan), {})
+    assert.equal(t('曲线库'), lang === 'en' ? 'Profiles' : '曲线库')
+    assert.match(milestones({main:1,output:4}, false)[1], lang === 'en' ? /Flow time/ : /出液时长/)
+  }
+})
+
+test('start blocks and unconfirmed workflow writes have language-independent identifiers', async () => {
+  const host = new Gateway('http://localhost', () => {})
+  host.loadWorkflow = () => {}
+  for (const lang of ['en','zh']) {
+    setLanguage(lang)
+    assert.equal(host.startBlock, 'offline')
+    for (const response of [null, Error('timeout')]) {
+      host.request = async () => { if (response) throw response; return null }
+      await assert.rejects(host.writeWorkflow({}), error => {
+        assert.equal(error.writeUnconfirmed, true)
+        assert.equal(/[一-龥]/.test(error.message), lang === 'zh')
+        return true
+      })
+    }
+  }
+})
+
+test('an initial stable offset can establish the baseline, but a rising partial shot cannot', () => {
+  const points = weights => weights.map((weight, index) => ({ time:index / 10, weight }))
+  assert.equal(firstDrop(points([7,7,7.02,7,7.4,7.6,8])), .4)
+  const stable = points([7,7,7,7,7.4,7.6,8])
+  assert.equal(summary(stable).weight, 8)
+  assert.ok(Math.abs(summary(stable).average - 5) < 1e-6)
+  assert.ok(Math.abs(summary(stable,1.2).average - 6) < 1e-6)
+  assert.equal(firstDrop(stable.map(point => ({...point,phase:2}))), null)
+  assert.equal(firstDrop(points([7,7,7,7,0,0,.4,.8,1])), .6)
+  assert.equal(firstDrop(points([9,10,11,12,13,14])), null)
+  assert.equal(firstDrop(points([7,7,7,7,null,8,8.5,9])), null)
+})
+
+test('switching the demo translates examples without changing the workflow or user entries', async () => {
+  setLanguage('zh')
+  const demo = new Demo(() => {})
+  demo.connect()
+  try {
+    const workflow = JSON.stringify(demo.workflow)
+    const custom = await demo.request('beans','POST',{name:'花园拼配',roaster:'自家烘焙'})
+    setLanguage('en')
+    assert.equal(demo.displayContext(demo.plan.context).coffeeName, 'Garden blend')
+    const [bean, extra] = await demo.request('beans')
+    assert.equal(bean.name, 'Garden blend')
+    assert.deepEqual(extra, custom)
+    assert.equal(JSON.stringify(demo.workflow), workflow)
+    setLanguage('zh')
+    assert.equal(demo.displayContext(demo.plan.context).coffeeName, '花园拼配')
+  } finally {
+    demo.disconnect()
+  }
+})
+
+test('English covers static labels and preserves every translation placeholder', async () => {
+  const directory = new URL('../src/', import.meta.url)
+  const labels = new Set()
+  const html = await readFile(new URL('index.html', directory), 'utf8')
+  for (const match of html.matchAll(/>([^<>]+)<|(?:aria-label|title)="([^"]+)"/g)) labels.add((match[1] || match[2]).trim())
+  for (const name of await readdir(directory)) {
+    if (!name.endsWith('.js')) continue
+    const source = await readFile(new URL(name, directory), 'utf8')
+    for (const match of source.matchAll(/\bt\('([^']+)'/g)) labels.add(match[1])
+  }
+  const slots = text => (text.match(/\{\w+\}/g) || []).sort()
+  setLanguage('en')
+  for (const label of labels) {
+    if (!/[一-龥]/.test(label)) continue
+    assert.doesNotMatch(t(label), /[一-龥]/, label)
+    assert.deepEqual(slots(t(label)), slots(label), label)
+  }
+})

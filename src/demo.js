@@ -1,12 +1,17 @@
+import { t } from './i18n.js'
 import { Gateway, operations } from './gateway.js'
 import { copy, segments, clamp, planOf } from './recipe.js'
+
+function example(value, original, translated) {
+  return value === original || value === translated ? t(original) : value
+}
 
 const stage = (name,pump,value,seconds) => ({name,pump,[pump]:value,seconds,temperature:93,sensor:'coffee',transition:'fast',volume:0,weight:0})
 function profile(title,pressure,length) {
   return {title, author:'Trace Pro', beverage_type:'espresso', tank_temperature:0,target_volume_count_start:1,
-    steps:[stage('预浸','flow',4,5),stage('保压','pressure',pressure,length),{...stage('降压','pressure',3,6),transition:'smooth'}]}
+    steps:[stage('Preinfusion','flow',4,5),stage('Pressure hold','pressure',pressure,length),{...stage('Decline','pressure',3,6),transition:'smooth'}]}
 }
-const profiles = [profile('晨光 · 杠杆',9,15),profile('轻盈 · 低压',6,18),profile('柔和长萃',7,24)]
+const profiles = [profile('Daybreak · Lever',9,15),profile('Light · Low pressure',6,18),profile('Gentle lungo',7,24)]
 function sample(plan,time,origin,weight) {
   const stages = segments(plan)
   const active = stages.find(part=>time<part.finish) || stages[stages.length-1]
@@ -25,24 +30,44 @@ export class Demo extends Gateway {
   constructor(notify) {
     super('http://localhost',notify)
     this.demo = true
-    this.info = {model:'演示机',GHC:false,serialNumber:'demo'}
+    this.info = {model:'Trace Pro Demo',GHC:false,serialNumber:'demo'}
     this.settings = {gatewayMode:'tracking',blockOnNoScale:true,scalePowerMode:'disabled',blockTareDuringShot:true,stopHotWaterAtWeight:true}
     this.state = 'idle'
-    this.scaleName = '演示秤'
     this.water = {currentLevel:48,refillLevel:6}
     this.mass = 0
-    this.workflow = {id:'demo',profile:copy(profiles[0]),profileHash:'demo0',context:{targetDoseWeight:18,targetYield:36,coffeeName:'花园拼配',coffeeRoaster:'示例烘焙',beanBatchId:'batch'},
+    this.workflow = {id:'demo',profile:copy(profiles[0]),profileHash:'demo0',context:{targetDoseWeight:18,targetYield:36,coffeeName:t('花园拼配'),coffeeRoaster:t('示例烘焙'),beanBatchId:'batch'},
       steamSettings:{targetTemperature:150,duration:30,flow:.8},hotWaterData:{targetTemperature:80,duration:25,volume:60,flow:6},rinseData:{targetTemperature:90,duration:3,flow:5}}
     this.library = copy(profiles.map((profile,i)=>({profile,id:'demo'+i,isDefault:true})))
     this.data = {
-      beans:[{id:'bean',name:'花园拼配',roaster:'示例烘焙',processing:'水洗'}],
-      'bean-batches':[{id:'batch',beanId:'bean',roastDate:new Date(Date.now()-864000000).toISOString(),weightRemaining:168,weight:250,roastLevel:'中烘'}],
-      grinders:[{id:'mill',model:'演示磨豆机'}]
+      beans:[{id:'bean',name:t('花园拼配'),roaster:t('示例烘焙'),processing:t('水洗')}],
+      'bean-batches':[{id:'batch',beanId:'bean',roastDate:new Date(Date.now()-864000000).toISOString(),weightRemaining:168,weight:250,roastLevel:t('中烘')}],
+      grinders:[{id:'mill',model:t('演示磨豆机')}]
     }
     const origin = Date.now()-3600000
     const plan = planOf(this.workflow)
     this.shots = [{id:'example',timestamp:new Date(origin).toISOString(),workflow:copy(this.workflow),annotations:{actualYield:36,enjoyment:8},
       measurements:Array.from({length:261},(_,i)=>sample(plan,i/10,origin,Math.max(0,i-40)*36/220))}]
+  }
+
+  get scaleName() { return t('演示秤') }
+
+  displayContext(context) {
+    const display = {...context}
+    if (context.beanBatchId === 'batch') display.coffeeName = example(context.coffeeName,'花园拼配','Garden blend')
+    if (context.grinderId === 'mill') display.grinderModel = example(context.grinderModel,'演示磨豆机','Demo grinder')
+    return display
+  }
+
+  sampleRow(row) {
+    const result = copy(row)
+    if (row.id === 'bean') {
+      result.name = example(row.name,'花园拼配','Garden blend')
+      result.roaster = example(row.roaster,'示例烘焙','Demo roaster')
+      result.processing = example(row.processing,'水洗','Washed')
+    }
+    if (row.id === 'batch') result.roastLevel = example(row.roastLevel,'中烘','Medium')
+    if (row.id === 'mill') result.model = example(row.model,'演示磨豆机','Demo grinder')
+    return result
   }
 
   connect() {
@@ -79,21 +104,21 @@ export class Demo extends Gateway {
   tick() {
     this.machineTime = this.scaleTime = performance.now()
     this.scaleConnected = true
-    const t = (this.machineTime - (this.since ?? this.machineTime))/1000
+    const elapsed = (this.machineTime - (this.since ?? this.machineTime))/1000
     const timestamp = new Date().toISOString()
     const config = this.workflow[operations[this.state]]
     if (this.brewing) {
-      this.mass = Math.max(0,t-4)*1.65
-      const frame = sample(this.plan,t,this.origin,this.mass)
+      this.mass = Math.max(0,elapsed-4)*1.65
+      const frame = sample(this.plan,elapsed,this.origin,this.mass)
       this.snapshot = frame.machine
       this.scale = frame.scale
       this.shot.measurements.push(frame)
       const timeline = segments(this.plan)
-      if (t >= timeline[timeline.length-1].finish || this.plan.weight > 0 && this.mass >= this.plan.weight) return this.change('idle')
+      if (elapsed >= timeline[timeline.length-1].finish || this.plan.weight > 0 && this.mass >= this.plan.weight) return this.change('idle')
     } else {
-      if (config && t >= config.duration) return this.change('idle')
+      if (config && elapsed >= config.duration) return this.change('idle')
       if (this.state === 'hotWater') {
-        this.mass = t*config.flow
+        this.mass = elapsed*config.flow
         if (this.mass >= config.volume) return this.change('idle')
       }
       this.snapshot = {timestamp,state:{state:this.state,substate:config?'pouring':'idle'},pressure:0,flow:config?.flow || 0,mixTemperature:config?.targetTemperature ?? 93,steamTemperature:150}
@@ -109,7 +134,7 @@ export class Demo extends Gateway {
   }
 
   async request(path,method='GET',body) {
-    if (!this.online) throw Error('演示已关闭')
+    if (!this.online) throw Error(t('演示已关闭'))
     const url = new URL(path,'http://localhost/')
     const [type,key,extra] = url.pathname.slice(1).split('/')
     if (type === 'profiles') {
@@ -141,19 +166,19 @@ export class Demo extends Gateway {
     }
     const batches = extra==='batches'
     const rows = type === 'shots' ? this.shots : this.data[batches?'bean-batches':type]
-    if (!Array.isArray(rows)) throw Error('演示不支持此操作')
+    if (!Array.isArray(rows)) throw Error(t('演示不支持此操作'))
     if (method==='POST') {
       const value = {id:type+rows.length,...body}
       if (batches) Object.assign(value,{beanId:key,weightRemaining:body.weight})
       rows.push(value)
       return copy(value)
     }
-    if (batches) return copy(rows.filter(row=>row.beanId===key))
-    if (!key) return copy(rows)
+    if (batches) return rows.filter(row=>row.beanId===key).map(row=>this.sampleRow(row))
+    if (!key) return rows.map(row=>this.sampleRow(row))
     const row = rows.find(row=>row.id===key)
-    if (!row) throw Error('记录不存在')
+    if (!row) throw Error(t('记录不存在'))
     if (body?.annotations) Object.assign(row.annotations,body.annotations)
     else if (body) Object.assign(row,body)
-    return copy(row)
+    return this.sampleRow(row)
   }
 }

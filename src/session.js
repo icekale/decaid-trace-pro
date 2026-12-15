@@ -109,26 +109,43 @@ export class Recorder {
   }
 }
 
-export function firstDrop(points) {
+function detectDrop(points) {
   let base = null
+  const initial = []
   let start = null
   let count = 0
   for (const point of points) {
     if (point.gap || point.weight == null) {
       base = null
+      initial.length = 0
+      count = 0
+      continue
+    }
+    if (base != null && Math.abs(base) >= .5 && Math.abs(point.weight) < .5 && point.time <= 1) {
+      base = point.weight
       count = 0
       continue
     }
     if (base == null) {
       if (Math.abs(point.weight) < .5) base = point.weight
+      else if (point.time <= 1 && !(point.phase > 0) && initial.length < 4) {
+        initial.push(point.weight)
+        if (initial.length === 4 && Math.max(...initial) - Math.min(...initial) <= .1) {
+          base = initial.reduce((sum, weight) => sum + weight, 0) / initial.length
+        }
+      }
       continue
     }
     if (point.weight < base + .3) { count = 0; continue }
     if (!count) start = point
     count++
-    if (count >= 3 && point.weight >= start.weight + .1) return start.time
+    if (count >= 3 && point.weight >= start.weight + .1) return { first:start.time, offset:Math.abs(base) >= .5 ? base : 0 }
   }
-  return null
+  return { first:null, offset:0 }
+}
+
+export function firstDrop(points) {
+  return detectDrop(points).first
 }
 
 export function recordedPoints(record) {
@@ -142,7 +159,7 @@ export function recordedPoints(record) {
 
 export function summary(points, mass = null) {
   const end = points[points.length - 1]
-  const first = firstDrop(points)
+  const { first, offset } = detectDrop(points)
   let peak = null
   let peakTime = null
   let decline = null
@@ -159,5 +176,7 @@ export function summary(points, mass = null) {
   const duration = end?.time ?? null
   const weight = mass ?? end?.weight ?? null
   const output = first == null ? null : duration - first
-  return { first, peak, peakTime, main, decline, duration, weight, output, average: output > 0 && weight != null ? weight / output : null }
+  const net = mass ?? (weight == null ? null : weight - offset)
+  const average = output > 0 && net != null && net >= 0 ? net / output : null
+  return { first, peak, peakTime, main, decline, duration, weight, output, average }
 }

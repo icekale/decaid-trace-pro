@@ -1,3 +1,4 @@
+import { bindPage, language, resolveLanguage, setLanguage, t } from './i18n.js'
 import { readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
 import { Gateway } from './gateway.js'
@@ -18,6 +19,7 @@ const fields = get('#fields')
 const handles = get('#handles')
 const action = get('#action')
 const workbar = get('#workbar')
+const shortcuts = get('#shortcuts')
 if (!CSS.supports('width', '1cqw') || !CSS.supports('container-type', 'inline-size')) {
   const breakpoints = instrument.dataset.breakpoints.split(' ').map(token => {
     const [bound, value] = token.split('-')
@@ -81,7 +83,7 @@ const validFields = () => !get('#fields input:invalid') && !get('#fields input[a
 const isEmbedded = () => Boolean(window.__DECENT_HOST__ && window.decentApp?.exitToDashboard)
 const isEditingStage = () => editing && panel !== 'brew'
 const reading = value => Number.isFinite(value) ? value.toFixed(preferences.precision) : '—'
-const yieldText = weight => weight > 0 ? pretty(weight) + ' g' : '不限重'
+const yieldText = weight => weight > 0 ? pretty(weight) + ' g' : t('不限重')
 const brewText = plan => pretty(plan.dose) + ' g → ' + yieldText(plan.weight) + ' · ' + pretty(baseline(plan)) + ' °C'
 
 function put(node, value) {
@@ -101,7 +103,7 @@ function theme(mode) {
   document.documentElement.dataset.base = mode
   get('meta[name=theme-color]').content = night ? '#0c0e11' : '#f9fafc'
   put(get('#mode i'), night ? 'light_mode' : 'dark_mode')
-  get('#mode').setAttribute('aria-label', night ? '切换亮色' : '切换暗色')
+  get('#mode').setAttribute('aria-label', night ? t('切换亮色') : t('切换暗色'))
 }
 
 function notice(value = '', danger = false) {
@@ -146,7 +148,7 @@ function receive(kind, frame) {
       review = false
       cursor = null
     }
-    if (working) notice('设备已变更，请核对配方后再应用', true)
+    if (working) notice(t('设备已变更，请核对配方后再应用'), true)
   } else if (kind === 'workflow') {
     if (recorder.active && !recorder.plan) recorder.plan = usable(gateway.plan) ? copy(gateway.plan) : null
     if (working && conflict() && gateway.operation !== 'apply') {
@@ -171,21 +173,21 @@ function scene() {
 }
 
 function statusLabel(view) {
-  if (!gateway.available) return '未安装'
-  if (!gateway.fresh) return gateway.dispensing ? '信号中断' : '未连接'
-  if (gateway.pending === 'stop') return '停止中'
-  if (gateway.pending === 'start') return '启动中'
-  if (view.inspector) return '回看'
+  if (!gateway.available) return t('未安装')
+  if (!gateway.fresh) return gateway.dispensing ? t('信号中断') : t('未连接')
+  if (gateway.pending === 'stop') return t('停止中')
+  if (gateway.pending === 'start') return t('启动中')
+  if (view.inspector) return t('回看')
   if (view.live) {
-    if (gateway.snapshot.state.substate === 'preparingForShot') return '准备中'
-    if (gateway.snapshot.state.substate === 'pouringDone') return '收尾中'
+    if (gateway.snapshot.state.substate === 'preparingForShot') return t('准备中')
+    if (gateway.snapshot.state.substate === 'pouringDone') return t('收尾中')
     const name = view.plan?.profile.steps[view.point?.phase]?.name
     const title = stageName(name)
-    return title.length > 6 ? '第 ' + (view.point.phase + 1) + ' 段' : title || '萃取中'
+    return title || t('萃取中')
   }
-  if (gateway.sequence === 'stopping') return '收尾中'
-  if (review && gateway.state === 'idle') return '已结束'
-  return names[gateway.state] || '已连接'
+  if (gateway.sequence === 'stopping') return t('收尾中')
+  if (review && gateway.state === 'idle') return t('已结束')
+  return t(names[gateway.state]) || t('已连接')
 }
 
 function showReadings(view) {
@@ -219,36 +221,36 @@ function showReadings(view) {
   screenPanel.dataset.status = !fresh ? 'offline' : inspector ? 'inspect' : live ? 'pour' : review ? 'stopped' : 'ready'
   screenPanel.style.setProperty('--tint', flow ? 'var(--inlet)' : 'var(--pressure)')
   put(get('#phaseStatus'), statusLabel(view))
-  put(get('#profileName'), recipe ? shortName(recipe.profile.title) || '未知配方' : 'Trace Pro')
-  profileButton.title = (recipe?.profile.title || 'Decaid') + ' · 打开曲线库'
+  put(get('#profileName'), recipe ? shortName(recipe.profile.title) || t('未知配方') : 'Trace Pro')
+  profileButton.title = (recipe?.profile.title || 'Decaid') + t(' · 打开曲线库')
   profileButton.disabled = !gateway.workflowReady || gateway.busy || gateway.dispensing
   get('#library').disabled = profileButton.disabled
   get('#settings').disabled = gateway.busy || gateway.dispensing
   const chip = get('#recipe')
-  put(get('#brewText'), recipe ? brewText(recipe) : '未读取')
-  put(get('#planLabel'), draft ? '草稿' : review && !live ? '下杯' : '配方')
+  put(get('#brewText'), recipe ? brewText(recipe) : t('未读取'))
+  put(get('#planLabel'), draft ? t('草稿') : review && !live ? t('下杯') : t('配方'))
   chip.setAttribute('aria-expanded', editing && panel === 'brew')
   chip.classList.toggle('has-draft', Boolean(draft))
   chip.disabled = !usable(working || gateway.plan) || gateway.operation === 'apply'
   const unit = flow ? 'mL/s' : 'bar'
-  put(get('#targetName'), flow ? '目标流量' : '目标压力')
-  put(get('#differenceName'), flow ? '流量偏差' : '压力偏差')
+  put(get('#targetName'), flow ? t('目标流量') : t('目标压力'))
+  put(get('#differenceName'), flow ? t('流量偏差') : t('压力偏差'))
   put(get('#targetUnit'), unit)
   put(get('#differenceUnit'), unit)
   get('.goal').style.setProperty('--channel', flow ? 'var(--inlet)' : 'var(--target)')
   get('.deviation').classList.toggle('flag', !flow && Math.abs(delta) > preferences.threshold)
   for (const button of many('[data-layer]')) button.setAttribute('aria-pressed', layers.has(button.dataset.layer))
-  put(get('#massLabel'), ended ? recorder.verified ? '登记液重' : '末帧液重' : inspector ? live ? '当前液重' : '回看液重' : '液重')
-  put(get('#yield'), yieldGoal > 0 ? '目标 ' + pretty(yieldGoal) + ' g' : '按重停机关闭')
+  put(get('#massLabel'), ended ? recorder.verified ? t('登记液重') : t('末帧液重') : inspector ? live ? t('当前液重') : t('回看液重') : t('液重'))
+  put(get('#yield'), yieldGoal > 0 ? t('目标 ') + pretty(yieldGoal) + ' g' : t('按重停机关闭'))
   const canWeigh = !stale && !missingCup && Number.isFinite(weight)
   get('#weightBar').style.transform = 'scaleX(' + (canWeigh && yieldGoal > 0 ? clamp(weight / yieldGoal, 0, 1) : 0) + ')'
   const diff = yieldGoal - weight
-  let status = !canWeigh ? '秤无数据' : yieldGoal > 0 ? (diff >= 0 ? '还差 ' : '超出 ') + one(Math.abs(diff)) + ' g' : '仅显示液重'
-  if (ended && canWeigh && plan?.dose > 0) status = '粉液比 1:' + (weight / plan.dose).toFixed(2)
+  let status = !canWeigh ? t('秤无数据') : yieldGoal > 0 ? (diff >= 0 ? t('还差 ') : t('超出 ')) + one(Math.abs(diff)) + ' g' : t('仅显示液重')
+  if (ended && canWeigh && plan?.dose > 0) status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)
   put(get('#remaining'), status)
   chart.setAttribute('aria-valuenow', String(point?.time ?? 0))
   chart.setAttribute('aria-valuemax', String(points[points.length - 1]?.time ?? 0))
-  chart.setAttribute('aria-valuetext', preview ? '配方预览' : one(point?.time ?? 0) + ' 秒，压力 ' + display.pressure + ' bar')
+  chart.setAttribute('aria-valuetext', preview ? t('配方预览') : one(point?.time ?? 0) + t(' 秒，压力 ') + display.pressure + ' bar')
   chart.setAttribute('aria-disabled', !points.length)
 }
 
@@ -257,14 +259,14 @@ function showAction(view) {
   const startHold = Boolean(editing || changed() || appliedUnknown)
   const issue = gateway.startIssue
   const waiting = gateway.pending === 'stop'
-  let title = review ? '再来一杯' : '开始萃取'
-  if (!gateway.fresh) title = '等待连接'
-  else if (gateway.operation === 'apply') title = '应用中'
-  else if (gateway.pending === 'start' || gateway.operation === 'start') title = '启动中'
-  else if (appliedUnknown) title = '请先核对'
-  else if (startHold) title = changed() ? '草稿待应用' : '编辑中'
-  else if (issue) title = issue === '请等机器空闲后再操作' ? '等待空闲' : issue
-  if (stop) title = !gateway.fresh ? '请机身停止' : waiting ? '停止中' : '停止' + (names[gateway.state] || '萃取')
+  let title = review ? t('再来一杯') : t('开始萃取')
+  if (!gateway.fresh) title = t('等待连接')
+  else if (gateway.operation === 'apply') title = t('应用中')
+  else if (gateway.pending === 'start' || gateway.operation === 'start') title = t('启动中')
+  else if (appliedUnknown) title = t('请先核对')
+  else if (startHold) title = changed() ? t('草稿待应用') : t('编辑中')
+  else if (issue) title = gateway.startBlock === 'busy' ? t('等待空闲') : issue
+  if (stop) title = !gateway.fresh ? t('请机身停止') : waiting ? t('停止中') : t('停止{operation}', {operation:t(names[gateway.state]) || t('萃取')})
   action.disabled = stop ? !gateway.fresh || waiting : Boolean(issue || gateway.busy || startHold)
   action.classList.toggle('stop', stop)
   const glyph = stop ? '<span class="square"></span>' : action.disabled ? '' : review ? '<i>replay</i>' : '<i>play_arrow</i>'
@@ -289,7 +291,7 @@ function showOverflow(node) {
   if (node === phases) {
     const hint = get('#phaseHint')
     hint.hidden = limit <= 1
-    put(hint, (vertical ? '上下' : '左右') + '滑动查看 ' + phases.childElementCount + ' 段')
+    put(hint, t(vertical ? '上下滑动查看 {n} 段' : '左右滑动查看 {n} 段', {n:phases.childElementCount}))
   }
 }
 
@@ -310,7 +312,7 @@ function showPhases(view) {
   phases.hidden = !steps.length
   get('#empty').hidden = Boolean(steps.length)
   if (!steps.length) {
-    put(get('#empty span'), gateway.workflow ? checkPlan(gateway.plan) || '暂无阶段记录' : '等待读取 Decaid 当前配方')
+    put(get('#empty span'), gateway.workflow ? checkPlan(gateway.plan) || t('暂无阶段记录') : t('等待读取 Decaid 当前配方'))
     get('#reconnect').hidden = !gateway.available || gateway.brewing
   }
   const isDraft = Boolean(view.proposal)
@@ -319,11 +321,13 @@ function showPhases(view) {
   for (const [index, step] of steps.entries()) {
     const button = phases.children[index]
     const label = pretty(+step[step.pump]) + ' ' + units[step.pump]
-    const title = stageName(step.name) || '阶段 ' + (index + 1)
+    const title = stageName(step.name) || t('阶段 ') + (index + 1)
     const value = (step.transition === 'smooth' ? '→ ' : '') + pretty(+step[step.pump])
     put(button.querySelector('.stage-name'), title)
     button.setAttribute('aria-pressed', index === active)
-    button.setAttribute('aria-label', '第 ' + (index + 1) + ' 段 ' + title + '，' + control[step.pump] + '，' + label + '，最长 ' + pretty(+step.seconds) + ' 秒')
+    button.setAttribute('aria-label', t('第 {n} 段 {name}，{mode}，{value}，最长 {time} 秒', {
+      n:index+1, name:title, mode:t(control[step.pump]), value:label, time:pretty(+step.seconds)
+    }))
     button.disabled = gateway.operation === 'apply' || recordMismatch
     button.classList.toggle('current', !editing && active === index)
     button.dataset.control = step.pump
@@ -333,11 +337,11 @@ function showPhases(view) {
     const avg = stats?.average
     const elapsed = stats ? stats.finish - stats.start : 0
     button.style.setProperty('--progress', clamp(elapsed / Math.max(.1, +step.seconds), 0, 1) * 100 + '%')
-    put(button.querySelector('.stage-kind span'), control[step.pump])
+    put(button.querySelector('.stage-kind span'), t(control[step.pump]))
     put(button.querySelector('.value b'), value)
     put(button.querySelector('.value small'), units[step.pump])
     put(button.querySelector('.estimate'), pretty(+step.seconds) + ' s')
-    put(button.querySelector('.phase-error'), avg == null ? ruleSummary(step) : '平均偏差 ' + reading(avg) + ' ' + units[step.pump])
+    put(button.querySelector('.phase-error'), avg == null ? ruleSummary(step) : t('平均偏差 ') + reading(avg) + ' ' + units[step.pump])
     button.querySelector('.err-dot').hidden = avg == null
     button.querySelector('.phase-foot').classList.toggle('bad', avg > preferences.threshold && step.pump === 'pressure')
   }
@@ -350,24 +354,24 @@ function showPhases(view) {
     if (card.top < frame.top || card.bottom > frame.bottom) phases.scrollTop += card.top - frame.top
     focusKey = highlight
   }
-  put(get('#stepsTitle'), editing ? panel === 'brew' ? '整杯草稿' : '第 ' + (selected + 1) + ' 段' : review && !isDraft ? '本杯分段' : '分段调压')
+  put(get('#stepsTitle'), editing ? panel === 'brew' ? t('整杯草稿') : t('第 {n} 段', {n:selected+1}) : review && !isDraft ? t('本杯分段') : t('分段调压'))
   const compare = get('#compare')
   compare.hidden = Boolean(editing || !changed())
-  put(compare, comparing ? '隐藏草稿' : '对照草稿')
+  put(compare, comparing ? t('隐藏草稿') : t('对照草稿'))
   compare.setAttribute('aria-pressed', comparing)
   const history = get('#history')
   history.hidden = !view.inspector && (view.live || !recorder.points.length || editing)
-  put(history, view.inspector ? '退出回看' : review ? '查看下杯' : '上杯曲线')
-  const help = { brew: '首段水温 · 其余段同步偏移', target: '拖动节点，调整目标与时长', more: '满足任一条件即退出', fine: '阶段液重独立于整杯目标' }
-  let line = view.live ? '实线为实测，虚线为目标' : review ? '滑动曲线回看' : '点选阶段调整 · 虚线为计划'
+  put(history, view.inspector ? t('退出回看') : review ? t('查看下杯') : t('上杯曲线'))
+  const help = { brew: t('首段水温 · 其余段同步偏移'), target: t('拖动节点，调整目标与时长'), more: t('满足任一条件即退出'), fine: t('阶段液重独立于整杯目标') }
+  let line = view.live ? t('实线为实测，虚线为目标') : review ? t('滑动曲线回看') : t('点选阶段调整 · 虚线为计划')
   if (editing) line = help[panel]
-  if (workspace.ghost() && !editing) line = '同色点线为参考杯'
-  if (recordMismatch) line = '本杯记录只读'
+  if (workspace.ghost() && !editing) line = t('同色点线为参考杯')
+  if (recordMismatch) line = t('本杯记录只读')
   if (changed() && !editing) line = ''
   put(get('#contextLine'), line)
   const timeline = segments(usable(plan))
   const duration = timeline[timeline.length - 1]?.finish
-  put(get('#planTime'), duration == null ? '' : !isDraft && review ? '实测 ' + one(view.points[view.points.length - 1]?.time) + ' s' : '最长 ' + pretty(duration) + ' s')
+  put(get('#planTime'), duration == null ? '' : !isDraft && review ? t('实测 ') + one(view.points[view.points.length - 1]?.time) + ' s' : t('最长 ') + pretty(duration) + ' s')
 }
 
 function resetEditor() {
@@ -407,7 +411,7 @@ function collapse() {
   editing = false
   if (!changed()) clearDraft()
   resetEditor()
-  notice(changed() ? '草稿尚未应用。点「调压」继续编辑或还原。' : '')
+  notice(changed() ? t('草稿尚未应用。点「调压」继续编辑或还原。') : '')
   draw()
 }
 
@@ -417,16 +421,16 @@ function fieldSpec(key) {
   const [minimum, maximum] = temperatureRange(working)
   const lower = step.pump === 'flow'
   const options = {
-    dose: ['粉量', 'g', 0, 100, .1, working.dose],
-    weight: ['目标液重', 'g', 0, 500, .5, working.weight],
-    temperature: ['水温', '°C', minimum, maximum, .5, temp],
-    goal: ['目标', units[step.pump], 0, 12, .1, +step[step.pump]],
-    duration: ['最长', 's', 0, 127, +step.seconds >= 13 ? 1 : .1, +step.seconds],
-    threshold: ['阈值', units[step.exit?.type], 0, 12, .1, +step.exit?.value],
-    limit: [lower ? '压力上限' : '进水上限', lower ? 'bar' : 'mL/s', .1, 12, .1, +step.limiter?.value],
-    stageTemp: ['段温', '°C', 0, 100, .5, +step.temperature],
-    stageWeight: ['段液重', 'g', 0, 500, .5, +(step.weight ?? 0)],
-    volume: ['段水量', 'mL', 0, 1023, 1, +step.volume]
+    dose: [t('粉量'), 'g', 0, 100, .1, working.dose],
+    weight: [t('目标液重'), 'g', 0, 500, .5, working.weight],
+    temperature: [t('水温'), '°C', minimum, maximum, .5, temp],
+    goal: [t('目标'), units[step.pump], 0, 12, .1, +step[step.pump]],
+    duration: [t('最长'), 's', 0, 127, +step.seconds >= 13 ? 1 : .1, +step.seconds],
+    threshold: [t('阈值'), units[step.exit?.type], 0, 12, .1, +step.exit?.value],
+    limit: [lower ? t('压力上限') : t('进水上限'), lower ? 'bar' : 'mL/s', .1, 12, .1, +step.limiter?.value],
+    stageTemp: [t('段温'), '°C', 0, 100, .5, +step.temperature],
+    stageWeight: [t('段液重'), 'g', 0, 500, .5, +(step.weight ?? 0)],
+    volume: [t('段水量'), 'mL', 0, 1023, 1, +step.volume]
   }
   const [name, unit, min, max, increment, value] = options[key]
   const precision = key === 'volume' ? 1 : ['temperature','stageTemp'].includes(key) ? .5 : .01
@@ -455,7 +459,7 @@ function setField(key, input) {
 function stepper(key) {
   const { name, unit, min, max, value, increment, precision } = fieldSpec(key)
   const disabled = key === 'temperature' && value == null ? 'disabled' : ''
-  const button = direction => `<button data-trim="${key}" data-direction="${direction}" ${disabled} aria-label="${direction > 0 ? '增加' : '减少'}${name} ${increment} ${unit}">${direction > 0 ? '+' : '−'}</button>`
+  const button = direction => `<button data-trim="${key}" data-direction="${direction}" ${disabled} aria-label="${direction > 0 ? t('增加') : t('减少')}${name} ${increment} ${unit}">${direction > 0 ? '+' : '−'}</button>`
   return `<div class="slot"><label for="value-${key}">${name}</label><div class="stepper">${button(-1)}<input id="value-${key}" data-field="${key}" type="number" inputmode="decimal" step="${precision}" required min="${min}" max="${max}" value="${pretty(value ?? 0)}" ${disabled} aria-label="${name} ${unit}" title="${min}–${max} ${unit}"><small>${unit}</small>${button(1)}</div></div>`
 }
 
@@ -464,17 +468,17 @@ function pair(key, options, current) {
 }
 
 function conditions(step) {
-  const items = Object.entries(exits).map(([type, label]) => `<option value="${type}" ${type === exitKey(step) ? 'selected' : ''}>${label}</option>`).join('')
+  const items = Object.entries(exits).map(([type, label]) => `<option value="${type}" ${type === exitKey(step) ? 'selected' : ''}>${t(label)}</option>`).join('')
   const limit = +step.limiter?.value > 0
   const size = working.profile.steps.length
   const actions = [
-    ['left', '前移', 'M14 5l-7 7 7 7', selected === 0],
-    ['right', '后移', 'M9 5l7 7-7 7', selected === size - 1],
-    ['copy', '复制阶段', 'M8 8h12v13H8z M4 16V3h12', size >= maxSteps],
-    ['remove', '删除阶段', 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7', size <= 1]
+    ['left', t('前移'), 'M14 5l-7 7 7 7', selected === 0],
+    ['right', t('后移'), 'M9 5l7 7-7 7', selected === size - 1],
+    ['copy', t('复制阶段'), 'M8 8h12v13H8z M4 16V3h12', size >= maxSteps],
+    ['remove', t('删除阶段'), 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7', size <= 1]
   ]
   const controls = actions.map(([key, label, path, disabled]) => `<button data-op="${key}" ${disabled ? 'disabled' : ''} title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`).join('')
-  return `<select id="exit" aria-label="退出条件">${items}</select>${step.exit ? stepper('threshold') : ''}<div class="tags"><button id="limiter" aria-pressed="${limit}">${limit ? '−' : '+'} ${step.pump === 'flow' ? '压力' : '进水'}上限</button>${limit ? stepper('limit') : ''}</div><div class="operations">${controls}</div>`
+  return `<select id="exit" aria-label="${t('退出条件')}">${items}</select>${step.exit ? stepper('threshold') : ''}<div class="tags"><button id="limiter" aria-pressed="${limit}">${limit ? '−' : '+'} ${step.pump === 'flow' ? t('压力上限') : t('进水上限')}</button>${limit ? stepper('limit') : ''}</div><div class="operations">${controls}</div>`
 }
 
 function renderForm() {
@@ -484,11 +488,11 @@ function renderForm() {
   get('#editor').dataset.panel = panel
   fields.dataset.group = panel
   options.hidden = panel === 'brew'
-  const next = {target:'条件', more:'段温 / 重量', fine:'目标'}[panel]
-  htmlButton(options, panel, next + ' <i>chevron_right</i>')
+  const next = {target:t('条件'), more:t('段温 / 重量'), fine:t('目标')}[panel]
+  htmlButton(options, language + panel, next + ' <i>chevron_right</i>')
   if (key !== formKey) {
-    if (panel === 'brew') fields.innerHTML = stepper('dose') + stepper('weight') + stepper('temperature') + '<div class="dose-ratio">粉液比 <b></b></div>'
-    else if (panel === 'target') fields.innerHTML = pair('mode', [['pressure','控压'], ['flow','控流']], step.pump) + stepper('goal') + stepper('duration') + pair('transition', [['fast','快速'], ['smooth','平滑']], step.transition)
+    if (panel === 'brew') fields.innerHTML = stepper('dose') + stepper('weight') + stepper('temperature') + '<div class="dose-ratio">' + t('粉液比') + ' <b></b></div>'
+    else if (panel === 'target') fields.innerHTML = pair('mode', [['pressure',t('控压')], ['flow',t('控流')]], step.pump) + stepper('goal') + stepper('duration') + pair('transition', [['fast',t('快速')], ['smooth',t('平滑')]], step.transition)
     else if (panel === 'fine') fields.innerHTML = stepper('stageTemp') + stepper('stageWeight') + stepper('volume')
     else fields.innerHTML = conditions(step)
     formKey = key
@@ -498,6 +502,7 @@ function renderForm() {
     if (document.activeElement !== input && input.getAttribute('aria-invalid') !== 'true') input.value = pretty(value ?? 0)
     input.setAttribute('aria-invalid', !input.validity.valid)
     const box = input.closest('.stepper')
+    box.classList.toggle('invalid', input.getAttribute('aria-invalid') === 'true')
     box.firstElementChild.disabled = input.disabled || input.validity.valid && (value ?? 0) <= min
     box.lastElementChild.disabled = input.disabled || input.validity.valid && value >= max
   }
@@ -508,7 +513,7 @@ function renderForm() {
   get('#restore').disabled = applying
   options.disabled = !valid || applying
   fields.inert = applying
-  put(get('#save'), applying ? '应用中' : conflict() ? '已冲突' : '应用配方')
+  put(get('#save'), applying ? t('应用中') : conflict() ? t('已冲突') : t('应用配方'))
   if (panel === 'brew') put(get('.dose-ratio b'), valid && working.dose > 0 && working.weight > 0 ? '1:' + (working.weight / working.dose).toFixed(2) : '—')
 }
 
@@ -550,8 +555,8 @@ fields.onclick = event => {
     input.value = pretty(fieldSpec(trim).value)
   } else if (!validFields()) return
   else if (mode && mode !== step.pump) {
-    if (!changePump(step, mode)) notice('请先在「条件」中移除自定上限，再切换控压或控流。', true)
-    else notice('已切换单位，请检查新的目标值与退出条件。')
+    if (!changePump(step, mode)) notice(t('请先在「条件」中移除自定上限，再切换控压或控流。'), true)
+    else notice(t('已切换单位，请检查新的目标值与退出条件。'))
   } else if (transition) step.transition = transition
   else if (button.id === 'limiter') {
     const active = +step.limiter?.value > 0
@@ -577,7 +582,7 @@ function drawNodes() {
     button.style.left = plotted.timeAt(marker.finish) + 'px'
     button.style.top = plotted.levelAt(marker.to) + 'px'
     button.setAttribute('aria-pressed', marker.index === selected)
-    button.setAttribute('aria-label', step.name + '：' + pretty(marker.to) + ' ' + marker.unit + '，' + pretty(+step.seconds) + ' 秒；方向键调整')
+    button.setAttribute('aria-label', step.name + t('：') + pretty(marker.to) + ' ' + marker.unit + t('，') + pretty(+step.seconds) + t(' 秒；方向键调整'))
   }
 }
 
@@ -655,48 +660,48 @@ function showHelp(view) {
   const invalid = get('#fields input[aria-invalid=true]')
   let note = ''
   let warn = warning
-  if (!gateway.available) note = '请在 Decaid 安装 ZIP，或点「离线演示」体验。'
-  else if (!gateway.fresh && gateway.dispensing) { note = '机器数据中断。请立即在机身确认并按需停机。'; warn = true }
-  else if (view.live && (recorder.scaleLost || !gateway.latestScale())) { note = '秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'; warn = true }
-  else if (view.live && gateway.settings?.gatewayMode === 'full') { note = '完整网关模式：请手动停止，不要依赖按重停机。'; warn = true }
-  else if (appliedUnknown) { note = '未确认写入结果。请检查机器与配方，核对后在「说明」中重新读取。'; warn = true }
-  else if (gateway.dispensing && !gateway.brewing) note = '请关注机器实际状态，点停止可提前结束。'
-  else if (conflict() && gateway.operation !== 'apply') { note = 'Decaid 配方已改变，草稿未覆盖它。点「还原」读取新配方。'; warn = true }
-  else if (editing && invalid) { note = '请输入 ' + invalid.min + '–' + invalid.max + '，步长为 ' + invalid.step + '。'; warn = true }
+  if (!gateway.available) note = t('请在 Decaid 安装 ZIP，或点「离线演示」体验。')
+  else if (!gateway.fresh && gateway.dispensing) { note = t('机器数据中断。请立即在机身确认并按需停机。'); warn = true }
+  else if (view.live && (recorder.scaleLost || !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
+  else if (view.live && gateway.settings?.gatewayMode === 'full') { note = t('完整网关模式：请手动停止，不要依赖按重停机。'); warn = true }
+  else if (appliedUnknown) { note = t('未确认写入结果。请检查机器与配方，核对后在「说明」中重新读取。'); warn = true }
+  else if (gateway.dispensing && !gateway.brewing) note = t('请关注机器实际状态，点停止可提前结束。')
+  else if (conflict() && gateway.operation !== 'apply') { note = t('Decaid 配方已改变，草稿未覆盖它。点「还原」读取新配方。'); warn = true }
+  else if (editing && invalid) { note = t('请输入 {min}–{max}，步长为 {step}。', invalid); warn = true }
   else if (editing && checkPlan(working)) { note = checkPlan(working); warn = true }
-  else if (!gateway.fresh) note = '等待机器数据。请在 Decaid 连接设备，或点「说明」重连。'
-  else if (gateway.operation === 'apply') note = '正在写入 Decaid，请不要启动萃取。'
+  else if (!gateway.fresh) note = t('等待机器数据。请在 Decaid 连接设备，或点「说明」重连。')
+  else if (gateway.operation === 'apply') note = t('正在写入 Decaid，请不要启动萃取。')
   else if (!view.live && gateway.settings && gateway.settings.gatewayMode !== 'tracking') {
-    note = '请在「设置 → 萃取与秤」中将网关模式设为「跟踪」并保存。'
+    note = t('请在「设置 → 萃取与秤」中将网关模式设为「跟踪」并保存。')
     warn = true
   } else if (tip) note = tip
-  else if (view.inspector) note = '回看 ' + one(view.point.time) + ' s · ' + (view.live ? '仍在萃取，停止键始终有效。' : '点「退出回看」回到末帧。')
+  else if (view.inspector) note = t('回看 ') + one(view.point.time) + ' s · ' + (view.live ? t('仍在萃取，停止键始终有效。') : t('点「退出回看」回到末帧。'))
   else if (editing) {
     const step = currentStep()
-    if (view.live) note = '下杯草稿不影响正在萃取的本杯。机器空闲后才能应用。'
-    else if (panel === 'brew') note = '水温以首个冲煮段为准，保留各段温差。液重设为 0 会关闭按重停机。'
-    else if (panel === 'more') note = step.pump === 'pressure' && !(+step.limiter?.value > 0) ? '未自定进水上限，Decaid 默认 8 mL/s。点「段温 / 重量」设阶段液重。' : '压力或流量阈值、阶段液重、最长时长可同时设置。'
-    else if (panel === 'fine') note = '段液重是跳到下一段的阈值，不是整杯停机重量。段液重和段水量设为 0 可关闭。'
-    else note = '紫色为草稿。上下拖动调目标，左右改时长。实际阶段可能提前结束。'
-  } else if (changed()) note = '当前有未应用的草稿。点「调压」继续。'
+    if (view.live) note = t('下杯草稿不影响正在萃取的本杯。机器空闲后才能应用。')
+    else if (panel === 'brew') note = t('水温以首个冲煮段为准，保留各段温差。液重设为 0 会关闭按重停机。')
+    else if (panel === 'more') note = step.pump === 'pressure' && !(+step.limiter?.value > 0) ? t('未自定进水上限，Decaid 默认 8 mL/s。点「段温 / 重量」设阶段液重。') : t('压力或流量阈值、阶段液重、最长时长可同时设置。')
+    else if (panel === 'fine') note = t('段液重是跳到下一段的阈值，不是整杯停机重量。段液重和段水量设为 0 可关闭。')
+    else note = t('紫色为草稿。上下拖动调目标，左右改时长。实际阶段可能提前结束。')
+  } else if (changed()) note = t('当前有未应用的草稿。点「调压」继续。')
   else if (review && !view.live && preferences.layout === 'simple') {
-    note = recorder.partial ? '仅记录接入后的片段。' : (reasons[recorder.reason] || '本杯结束')
+    note = recorder.partial ? t('仅记录接入后的片段。') : (t(reasons[recorder.reason]) || t('本杯结束'))
   } else if (review && !view.live) {
-    const record = recorder.verified ? '末帧 ' + one(view.point?.weight) + ' g，登记 ' + one(recorder.finalMass) + ' g。' : '拖动图表检查实测与目标的偏差。'
-    note = (reasons[recorder.reason] || '本杯结束') + ' · ' + (recorder.partial ? '仅记录接入后的片段。' : record)
+    const record = recorder.verified ? t('末帧 {last} g，登记 {saved} g。', {last:one(view.point?.weight), saved:one(recorder.finalMass)}) : t('拖动图表检查实测与目标的偏差。')
+    note = (t(reasons[recorder.reason]) || t('本杯结束')) + ' · ' + (recorder.partial ? t('仅记录接入后的片段。') : record)
   }
   else if (view.live) {
-    if (!view.point?.flow && Math.abs(view.point?.difference) > preferences.threshold) note = '压力偏差超过 ' + preferences.threshold + ' bar。'
-    else if (preferences.layout !== 'simple') note = view.point?.flow ? '控流阶段 · 虚线为进水目标。' : '浅色虚线为后续计划。'
-  } else if (gateway.state === 'sleeping') note = '机器已休眠，点「唤醒」恢复。'
-  else if (gateway.info?.GHC == null) note = '未读到机头控制状态，请在「设备连接」中重新连接。'
-  else if (!usable(gateway.plan)) note = '点「曲线库」选择可用的意式配方。'
-  else if (gateway.info?.GHC) note = '使用机头按键启动，萃取时显示实时曲线与停止键。'
-  else if (gateway.startIssue === '等待电子秤') note = '请在 Decaid 连接电子秤。按重停机需要持续的秤数据。'
-  else if (!(gateway.plan?.weight > 0)) { note = '按重停机未开启。请检查配方并手动监看。'; warn = true }
+    if (!view.point?.flow && Math.abs(view.point?.difference) > preferences.threshold) note = t('压力偏差超过 ') + preferences.threshold + t(' bar。')
+    else if (preferences.layout !== 'simple') note = view.point?.flow ? t('控流阶段 · 虚线为进水目标。') : t('浅色虚线为后续计划。')
+  } else if (gateway.state === 'sleeping') note = t('机器已休眠，点「唤醒」恢复。')
+  else if (gateway.info?.GHC == null) note = t('未读到机头控制状态，请在「设备连接」中重新连接。')
+  else if (!usable(gateway.plan)) note = t('点「曲线库」选择可用的意式配方。')
+  else if (gateway.info?.GHC) note = t('使用机头按键启动，萃取时显示实时曲线与停止键。')
+  else if (gateway.startBlock === 'scale') note = t('请在 Decaid 连接电子秤。按重停机需要持续的秤数据。')
+  else if (!(gateway.plan?.weight > 0)) { note = t('按重停机未开启。请检查配方并手动监看。'); warn = true }
   else if (preferences.layout === 'simple') note = ''
-  else note = '虚线按各段最长时长预览。点「曲线库」切换，点数字调整粉量、液重和水温。'
-  const link = gateway.fresh ? (gateway.info?.model || 'Decaid') + ' · ' + (gateway.latestScale() ? '秤在线' : '秤离线') : 'Decaid · 离线'
+  else note = t('虚线按各段最长时长预览。点「曲线库」切换，点数字调整粉量、液重和水温。')
+  const link = gateway.fresh ? (gateway.info?.model || 'Decaid') + ' · ' + (gateway.latestScale() ? t('秤在线') : t('秤离线')) : t('Decaid · 离线')
   put(get('#linkState'), link)
   get('.support').classList.toggle('warn', warn)
   put(get('#hint'), note)
@@ -716,6 +721,7 @@ function draw() {
   workspace.render(view,editing)
   showOverflow(phases)
   showOverflow(workbar)
+  showOverflow(shortcuts)
   plotted = drawGraph(chart, view)
   drawNodes()
 }
@@ -762,27 +768,28 @@ function append(tag, text, container = body, className = '') {
 
 function overview(plan) {
   append('h3', shortName(plan.profile.title) + ' · ' + brewText(plan))
-  if (!(plan.weight > 0)) append('p', '未设置按重停机，请留意出液并手动停止。', body, 'warning')
-  if (!gateway.latestScale()) append('p', '未收到电子秤数据，不要依赖按重停机。', body, 'warning')
-  const coffee = [plan.context?.coffeeName,plan.context?.grinderModel,plan.context?.grinderSetting].filter(Boolean)
+  if (!(plan.weight > 0)) append('p', t('未设置按重停机，请留意出液并手动停止。'), body, 'warning')
+  if (!gateway.latestScale()) append('p', t('未收到电子秤数据，不要依赖按重停机。'), body, 'warning')
+  const context = gateway.displayContext(plan.context || {})
+  const coffee = [context.coffeeName,context.grinderModel,context.grinderSetting].filter(Boolean)
   if (coffee.length) append('p',coffee.join(' · '))
   const volume = gateway.workflow?.context?.targetWaterVolume ?? plan.profile.target_volume
-  if (volume > 0) append('p', '无可用秤时的水量目标为 ' + pretty(+volume) + ' mL，不等于杯中液重。')
+  if (volume > 0) append('p', t('无可用秤时的水量目标为 ') + pretty(+volume) + t(' mL，不等于杯中液重。'))
   const mark = +plan.profile.target_volume_count_start
   for (const [index, step] of plan.profile.steps.entries()) {
     const row = append('div', '', body, 'step-overview')
-    append('strong', (index + 1) + '  ' + (stageName(step.name) || control[step.pump]), row)
-    const upper = +step.limiter?.value > 0 ? ' · 限 ' + pretty(+step.limiter.value) + (step.pump === 'flow' ? ' bar' : ' mL/s') : ''
+    append('strong', (index + 1) + '  ' + (stageName(step.name) || t(control[step.pump])), row)
+    const upper = +step.limiter?.value > 0 ? t(' · 限 ') + pretty(+step.limiter.value) + (step.pump === 'flow' ? ' bar' : ' mL/s') : ''
     append('span', (step.transition === 'smooth' ? '→ ' : '') + pretty(+step[step.pump]) + ' ' + units[step.pump] + ' · ' + pretty(+step.seconds) + ' s · ' + pretty(+step.temperature) + ' °C · ' + ruleSummary(step) + upper, row)
   }
-  if (volume > 0) append('p', mark < plan.profile.steps.length ? '从第 ' + (mark + 1) + ' 段计水。' : '当前配方没有计水段。')
+  if (volume > 0) append('p', mark < plan.profile.steps.length ? t('从第 {n} 段计水。', {n:mark+1}) : t('当前配方没有计水段。'))
 }
 
 function confirmApply() {
   if (get('#save').disabled || !working || !gateway.idle) return
   const pendingPlan = copy(working)
   const key = fingerprint(original)
-  if (!openSheet('apply', '应用到当前工作流？', '确认应用', async () => {
+  if (!openSheet('apply', t('应用到当前工作流？'), t('确认应用'), async () => {
     if (gateway.busy || !gateway.idle) return
     notice()
     try {
@@ -791,38 +798,38 @@ function confirmApply() {
       clearDraft()
       review = false
       cursor = null
-      notice('配方已应用。没有启动萃取。')
+      notice(t('配方已应用。没有启动萃取。'))
     } catch (error) {
-      if (error.message.includes('写入')) appliedUnknown = true
+      if (error.writeUnconfirmed) appliedUnknown = true
       notice(error.message, true)
     } finally { draw() }
   })) return
-  append('p', '确认后把下列设定交给 Decaid，不会自动开始萃取，也不改写配方库中的原件。')
+  append('p', t('确认后把下列设定交给 Decaid，不会自动开始萃取，也不改写配方库中的原件。'))
   overview(pendingPlan)
 }
 
 function confirmStart() {
   if (action.disabled || gateway.brewing || !gateway.idle || !gateway.plan || changed() || editing || appliedUnknown) return
   const key = fingerprint(gateway.workflow)
-  if (!openSheet('start', '开始萃取？', '确认启动', async () => {
+  if (!openSheet('start', t('开始萃取？'), t('确认启动'), async () => {
     if (!gateway.idle || gateway.busy || editing || changed()) return
     notice()
     try { await gateway.start(key) }
-    catch (error) { notice(error.message + '。请核对机器状态。', true) }
+    catch (error) { notice(error.message + t('。请核对机器状态。'), true) }
     finally { draw() }
   })) return
-  append('p', '请确认机器已就绪、手柄已锁紧、秤和杯子已放好。确认后机器将出水。')
+  append('p', t('请确认机器已就绪、手柄已锁紧、秤和杯子已放好。确认后机器将出水。'))
   overview(gateway.plan)
 }
 
 function selectProfile(profile, historical = null, accepted) {
   const key = fingerprint(gateway.workflow)
-  if (!gateway.workflowReady) { notice('请先连接 Decaid 读取当前工作流。', true); return }
+  if (!gateway.workflowReady) { notice(t('请先连接 Decaid 读取当前工作流。'), true); return }
   const next = historical || planOf({ profile, context:gateway.workflow?.context })
   if (!historical && working && !conflict()) next.context = copy(working.context)
   if (checkPlan(next)) { closeSheet(); notice(checkPlan(next), true); return }
-  if (!openSheet('choose', '载入下一杯草稿？', '载入草稿', () => {
-    if (key !== fingerprint(gateway.workflow)) { notice('当前工作流有变，请重新选择。', true); return }
+  if (!openSheet('choose', t('载入下一杯草稿？'), t('载入草稿'), () => {
+    if (key !== fingerprint(gateway.workflow)) { notice(t('当前工作流有变，请重新选择。'), true); return }
     if (gateway.dispensing || !gateway.workflowReady) return
     accepted?.()
     clearDraft()
@@ -830,9 +837,9 @@ function selectProfile(profile, historical = null, accepted) {
     working = next
     openEditor(0, 'brew')
   })) return
-  append('p',historical ? '复用历史配方、粉量、目标液重、豆批次和研磨信息。' : '沿用当前工作流的粉量和目标液重。确认应用后才会写入。')
+  append('p',historical ? t('复用历史配方、粉量、目标液重、豆批次和研磨信息。') : t('沿用当前工作流的粉量和目标液重。确认应用后才会写入。'))
   if (profile.notes) append('p',profile.notes)
-  if (changed()) append('p', '载入会替换未应用的草稿。', body, 'warning')
+  if (changed()) append('p', t('载入会替换未应用的草稿。'), body, 'warning')
   overview(next)
 }
 
@@ -845,24 +852,24 @@ function reconnect() {
   closeSheet()
   gateway.disconnect()
   gateway.connect()
-  notice('正在重新读取设备和配方。')
+  notice(t('正在重新读取设备和配方。'))
 }
 function openInfo() {
-  if (!openSheet('info', 'Trace Pro · 全景调压')) return
+  if (!openSheet('info', t('Trace Pro · 全景调压'))) return
   append('h3', get('#linkState').textContent + ' · ' + statusLabel(scene()))
-  append('p', gateway.plan?.profile.title || '请在 Decaid 内安装并连接机器。')
+  append('p', gateway.plan?.profile.title || t('请在 Decaid 内安装并连接机器。'))
   append('p', get('#hint').textContent)
-  append('p', '实线为实测。蓝色虚线代表控流目标，白色或深灰虚线代表控压目标。曲线仅记录此页面接收到的数据；断线处留空。橙色阴影表示压力偏差超过 ' + preferences.threshold + ' bar。')
-  append('p', '进水为 mL/s、杯流为 g/s，水温来自机器混水温度，液重来自主秤。点对应读数可开关曲线，结束后拖动图表回看。')
-  append('p', '点「曲线库」选配方，点粉量条调整整杯，点阶段卡片修改下一杯。预览按各段最长时长绘制，实际切换由机器和 Decaid 决定。记录与未应用草稿仅在本页保留。')
-  append('p', '在「设置 → 萃取与秤」将网关模式设为「跟踪」并保存后方可应用和启动。按重停机由 Decaid 或机器负责。秤断线或完整网关模式下请手动监看。带机头按键的机器从机头启动。')
-  append('p','首页长按常用曲线换绑，拖动排序。点「历史」选择一杯并叠加同色点线作为参考。温度轴按本杯数据标定。计时从预浸或出液采样开始，首滴时间按秤重连续上升估算，出液时长从首滴算起。')
+  append('p', t('实线为实测。蓝色虚线代表控流目标，白色或深灰虚线代表控压目标。曲线仅记录此页面接收到的数据；断线处留空。橙色阴影表示压力偏差超过 ') + preferences.threshold + t(' bar。'))
+  append('p', t('进水为 mL/s、杯流为 g/s，水温来自机器混水温度，液重来自主秤。点对应读数可开关曲线，结束后拖动图表回看。'))
+  append('p', t('点「曲线库」选配方，点粉量条调整整杯，点阶段卡片修改下一杯。预览按各段最长时长绘制，实际切换由机器和 Decaid 决定。记录与未应用草稿仅在本页保留。'))
+  append('p', t('在「设置 → 萃取与秤」将网关模式设为「跟踪」并保存后方可应用和启动。按重停机由 Decaid 或机器负责。秤断线或完整网关模式下请手动监看。带机头按键的机器从机头启动。'))
+  append('p',t('首页长按常用曲线换绑，拖动排序。点「历史」选择一杯并叠加同色点线作为参考。温度轴按本杯数据标定。计时从预浸或出液采样开始，首滴时间按秤重连续上升估算，出液时长从首滴算起。'))
   if (gateway.available) {
-    const retry = append('button', appliedUnknown ? '已核对机器，重新读取' : '重新连接')
+    const retry = append('button', appliedUnknown ? t('已核对机器，重新读取') : t('重新连接'))
     retry.id = 'retry'
     retry.onclick = () => { appliedUnknown = false; reconnect() }
   }
-  const license = append('a', '字体许可', append('p', ''))
+  const license = append('a', t('字体许可'), append('p', ''))
   license.href = './FONT-LICENSES.txt'
   license.target = '_blank'
   license.rel = 'noopener'
@@ -874,7 +881,7 @@ get('#confirm').onclick = () => {
   const callback = onConfirm
   closeSheet()
   Promise.resolve(callback?.()).catch(error => {
-    if (error.message.includes('写入')) appliedUnknown = true
+    if (error.writeUnconfirmed) appliedUnknown = true
     notice(error.message, true)
   }).finally(requestDraw)
   draw()
@@ -884,12 +891,16 @@ get('#home').onclick = () => {
   if ((gateway.brewing && gateway.fresh) || !isEmbedded()) return
   const exit = () => window.decentApp.exitToDashboard()
   if (changed()) {
-    if (openSheet('leave', '返回 Decaid？', '放弃并返回', exit)) append('p', '未应用的草稿会丢失，机器上的配方不会改变。')
+    if (openSheet('leave', t('返回 Decaid？'), t('放弃并返回'), exit)) append('p', t('未应用的草稿会丢失，机器上的配方不会改变。'))
   } else exit()
 }
 get('#reconnect').onclick = reconnect
 function updatePreferences(patch) {
   Object.assign(preferences, patch)
+  if (Object.prototype.hasOwnProperty.call(patch, 'language') && resolveLanguage(preferences.language, navigator.language) !== language) {
+    applyLanguage()
+    if (sheet.open && sheet.dataset.type === 'settings') openSettings()
+  }
   applyAppearance()
   layers.clear()
   for (const key of layerKeys) if (preferences[key]) layers.add(key)
@@ -897,8 +908,8 @@ function updatePreferences(patch) {
   return savePreferences(edition, gateway.demo ? {...preferences, fullLevel:tankLevelBeforeDemo} : preferences)
 }
 
-get('#settings').onclick = () => {
-  if (!openSheet('settings', '设置')) return
+function openSettings() {
+  if (!openSheet('settings', t('设置'))) return
   showSettings({
     body, append, gateway, edition, preferences, update: updatePreferences, reconnect,
     exit: isEmbedded() ? get('#home').onclick : null, info: openInfo, library: openProfiles,
@@ -909,6 +920,7 @@ get('#settings').onclick = () => {
     }
   })
 }
+get('#settings').onclick = openSettings
 get('#library').onclick = profileButton.onclick = openProfiles
 get('#mode').onclick = () => updatePreferences({ theme: instrument.dataset.theme === 'night' ? 'day' : 'night' })
 for (const button of many('[data-layer]')) button.onclick = () => {
@@ -925,7 +937,7 @@ get('#options').onclick = () => openEditor(selected, { target:'more', more:'fine
 get('#cancel').onclick = collapse
 get('#restore').onclick = () => {
   if (!gateway.brewing && changed()) {
-    if (openSheet('reset', '还原全部调整？', '还原', () => { clearDraft(); notice('已恢复当前工作流。') })) append('p', '将丢弃未应用的草稿，不会向机器发送指令。')
+    if (openSheet('reset', t('还原全部调整？'), t('还原'), () => { clearDraft(); notice(t('已恢复当前工作流。')) })) append('p', t('将丢弃未应用的草稿，不会向机器发送指令。'))
     return
   }
   clearDraft()
@@ -978,16 +990,16 @@ function applyAppearance() {
 }
 
 function connectWorkspace() {
-  const draftContext = () => working?.context || gateway.plan?.context || {}
+  const draftContext = () => gateway.displayContext(working?.context || gateway.plan?.context || {})
   workspace = studio({
     gateway, get, put, openSheet, close:closeSheet, append, preferences, update:updatePreferences, recorder,
     draw, notice, selectProfile, draftContext, draftPlan:()=>working || gateway.plan, changed, demo:toggleDemo,
     setContext: patch => {
-      if (!usable(working || gateway.plan) || conflict() || (editing && !validFields())) throw Error('请先核对当前意式配方和草稿。')
+      if (!usable(working || gateway.plan) || conflict() || (editing && !validFields())) throw Error(t('请先核对当前意式配方和草稿。'))
       closeSheet()
       openEditor(selected,'brew')
       Object.assign(working.context,patch)
-      notice('已带入草稿，确认应用后同步豆子和研磨信息。')
+      notice(t('已带入草稿，确认应用后同步豆子和研磨信息。'))
       draw()
     }
   })
@@ -997,10 +1009,10 @@ function toggleDemo() {
   const leaving = gateway.demo
   if (gateway.busy || gateway.dispensing) return
   if (!leaving && gateway.fresh) {
-    if (openSheet('demo','设备已连接')) append('p','请先在 Decaid 断开咖啡机，再进入离线演示。')
+    if (openSheet('demo',t('设备已连接'))) append('p',t('请先在 Decaid 断开咖啡机，再进入离线演示。'))
     return
   }
-  if (openSheet('demo', leaving ? '退出演示并重新连接？' : '进入离线演示？', leaving ? '退出演示' : '进入演示',()=>{
+  if (openSheet('demo', leaving ? t('退出演示并重新连接？') : t('进入离线演示？'), leaving ? t('退出演示') : t('进入演示'),()=>{
     if (gateway.busy || gateway.dispensing || (!leaving && gateway.fresh)) return
     gateway.notify = () => {}
     gateway.disconnect()
@@ -1017,10 +1029,29 @@ function toggleDemo() {
     connectWorkspace()
     notice()
     gateway.connect()
-  })) append('p','切换会清空本页草稿和单杯回看。演示使用独立模拟数据，退出时清空。')
+  })) append('p',t('切换会清空本页草稿和单杯回看。演示使用独立模拟数据，退出时清空。'))
 }
 
 systemDark.addEventListener('change',()=>{ if (preferences.theme === 'auto') { applyAppearance(); draw() } })
+const translatePage = bindPage(document)
+function applyLanguage() {
+  setLanguage(preferences.language, navigator.language)
+  translatePage()
+  if (editing) {
+    const invalid = [...fields.querySelectorAll('input[aria-invalid=true]')]
+    formKey = ''
+    renderForm()
+    for (const old of invalid) {
+      const input = get('#' + old.id)
+      input.value = old.value
+      input.setAttribute('aria-invalid', 'true')
+    }
+  }
+  phaseKey = ''
+  if (!warning && tip) notice()
+  workspace?.translate()
+}
+applyLanguage()
 applyAppearance()
 connectWorkspace()
 const observer = new ResizeObserver(() => {
@@ -1028,7 +1059,7 @@ const observer = new ResizeObserver(() => {
   requestDraw()
 })
 observer.observe(chart)
-for (const node of [phases, workbar]) {
+for (const node of [phases, workbar, shortcuts]) {
   observer.observe(node)
   node.addEventListener('scroll', () => showOverflow(node), { passive: true })
 }

@@ -10,11 +10,11 @@ await mkdir(output, { recursive: true })
 const { version } = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'))
 const source = name => join(project, 'src', name)
 const template = await readFile(source('index.html'), 'utf8')
-const assets = ['app.js', 'catalog.js', 'library.js', 'journal.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'recipe.js', 'session.js', 'graph.js', 'gateway.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt']
+const assets = ['app.js', 'i18n.js', 'catalog.js', 'library.js', 'journal.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'recipe.js', 'session.js', 'graph.js', 'gateway.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt']
 for (const asset of assets.filter(name => name.endsWith('.js'))) execFileSync(process.execPath, ['--check', source(asset)])
 const manifest = {
   id: 'trace-pro', name: 'Trace Pro · 全景调压', version,
-  description: '亮暗切换 · 三种布局 · 中文曲线库 · 咖啡豆与历史对照 · 离线演示'
+  description: '简体中文 / English · Profiles, shot replay and comparison · 亮暗切换与三种布局'
 }
 const folder = await mkdtemp(join(output, '.trace-pro-'))
 const archive = 'Decaid-Trace-Pro.zip'

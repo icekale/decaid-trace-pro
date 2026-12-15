@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 import { checkPlan, fingerprint, metric, patchOf, planOf } from './recipe.js'
 
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
@@ -5,6 +6,15 @@ const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', sca
 const unavailable = '连接已断开，请在机器上确认状态'
 const changed = '配方已被更新，请还原草稿后重新调整'
 const notIdle = '请等机器空闲后再操作'
+const startMessages = {
+  offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
+  manual: '请按机头键', profile: '检查配方', scale: '等待电子秤'
+}
+
+function unconfirmedWrite(message) {
+  return Object.assign(new Error(message), { writeUnconfirmed: true })
+}
+
 const stamp = info => JSON.stringify([info?.model, info?.serialNumber, info?.GHC])
 
 export class Gateway {
@@ -32,6 +42,10 @@ export class Gateway {
     this.settings = null
     this.workflow = null
     this.plan = null
+  }
+
+  displayContext(context) {
+    return context
   }
 
   get fresh() {
@@ -63,20 +77,24 @@ export class Gateway {
   }
 
   get startIssue() {
-    if (!this.fresh || !this.info || !this.workflowReady || !this.settings) return '等候连接'
-    if (!this.idle) return notIdle
-    if (this.settings.gatewayMode !== 'tracking') return '请开启跟踪'
-    if (this.info.GHC == null) return '请同步机头'
-    if (this.info.GHC) return '请按机头键'
-    if (checkPlan(this.plan)) return '检查配方'
+    return t(startMessages[this.startBlock] || '')
+  }
+
+  get startBlock() {
+    if (!this.fresh || !this.info || !this.workflowReady || !this.settings) return 'offline'
+    if (!this.idle) return 'busy'
+    if (this.settings.gatewayMode !== 'tracking') return 'tracking'
+    if (this.info.GHC == null) return 'head'
+    if (this.info.GHC) return 'manual'
+    if (checkPlan(this.plan)) return 'profile'
     if (this.settings.blockOnNoScale || this.plan.weight > 0 || this.plan.profile.steps.some(step => +step.weight > 0)) {
-      if (!this.latestScale()) return '等待电子秤'
+      if (!this.latestScale()) return 'scale'
     }
     return ''
   }
 
   async request(path, method = 'GET', body, timeout = 5000) {
-    if (!this.available || !this.online) throw new Error(unavailable)
+    if (!this.available || !this.online) throw new Error(t(unavailable))
     const url = new URL('/api/v1/' + path, this.origin)
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeout)
@@ -87,13 +105,13 @@ export class Gateway {
       })
       const content = await response.text()
       if (!response.ok) {
-        if (content.includes('block_no_scale')) throw new Error('Decaid 要求先连接电子秤')
-        throw new Error('Decaid 请求失败（' + response.status + '）')
+        if (content.includes('block_no_scale')) throw new Error(t('Decaid 要求先连接电子秤'))
+        throw new Error(t('Decaid 请求失败（') + response.status + t('）'))
       }
       return content ? JSON.parse(content) : null
     } catch (error) {
-      if (error.name === 'AbortError') throw new Error('等待 Decaid 超时')
-      if (error instanceof TypeError) throw new Error(unavailable)
+      if (error.name === 'AbortError') throw new Error(t('等待 Decaid 超时'))
+      if (error instanceof TypeError) throw new Error(t(unavailable))
       throw error
     } finally {
       clearTimeout(timer)
@@ -111,7 +129,7 @@ export class Gateway {
       if (this.pending && performance.now() > this.deadline) {
         const was = this.pending
         this.pending = ''
-        this.notify('warning', was === 'stop' ? '未确认停机，请立即在机身检查' : '启动状态未确认，请检查机器，勿重复启动')
+        this.notify('warning', was === 'stop' ? t('未确认停机，请立即在机身检查') : t('启动状态未确认，请检查机器，勿重复启动'))
       }
     }, 350)
     this.resync = setInterval(() => {
@@ -273,7 +291,7 @@ export class Gateway {
   }
 
   async saveSettings(before, patch) {
-    if (this.busy || !this.idle) throw new Error(notIdle)
+    if (this.busy || !this.idle) throw new Error(t(notIdle))
     const generation = this.generation
     const keys = Object.keys(patch)
     if (!keys.length) return
@@ -281,18 +299,18 @@ export class Gateway {
     this.operation = 'settings'
     try {
       const [current, snapshot] = await Promise.all([this.request('settings'), this.request('machine/state')])
-      if (generation !== this.generation || !this.idle || snapshot?.state?.state !== 'idle') throw new Error(notIdle)
+      if (generation !== this.generation || !this.idle || snapshot?.state?.state !== 'idle') throw new Error(t(notIdle))
       this.settings = current
-      if (keys.some(key => current[key] !== before[key])) throw new Error('设置已在别处更改，请重新读取后再保存。')
+      if (keys.some(key => current[key] !== before[key])) throw new Error(t('设置已在别处更改，请重新读取后再保存。'))
       this.settings = null
       try {
         await this.request('settings', 'POST', patch)
         const result = await this.request('settings')
-        if (generation !== this.generation) throw new Error(unavailable)
+        if (generation !== this.generation) throw new Error(t(unavailable))
         this.settings = result
-        if (keys.some(key => result[key] !== patch[key])) throw new Error('回读值与选择不一致')
+        if (keys.some(key => result[key] !== patch[key])) throw new Error(t('回读值与选择不一致'))
       } catch (error) {
-        throw new Error(error.message + '。部分更改可能已生效，请重新读取核对。')
+        throw new Error(error.message + t('。部分更改可能已生效，请重新读取核对。'))
       }
     } finally {
       this.operation = ''
@@ -301,26 +319,26 @@ export class Gateway {
   }
 
   async checkIdle(key) {
-    if (!this.canWrite) throw new Error(notIdle)
+    if (!this.canWrite) throw new Error(t(notIdle))
     const generation = this.generation
     const identity = stamp(this.info)
     const serial = this.workflowSerial
     const [workflow, info, settings, snapshot] = await Promise.all(['workflow', 'machine/info', 'settings', 'machine/state'].map(path => this.request(path)))
-    if (generation !== this.generation || !this.idle || !this.workflowReady || snapshot?.state?.state !== 'idle') throw new Error(notIdle)
-    if (identity !== stamp(info)) { this.loadInfo(); throw new Error('机器状态已改变，请重新确认') }
+    if (generation !== this.generation || !this.idle || !this.workflowReady || snapshot?.state?.state !== 'idle') throw new Error(t(notIdle))
+    if (identity !== stamp(info)) { this.loadInfo(); throw new Error(t('机器状态已改变，请重新确认')) }
     this.settings = settings
-    if (!this.canWrite) throw new Error('请先在 Decaid 开启 Tracking 模式')
+    if (!this.canWrite) throw new Error(t('请先在 Decaid 开启 Tracking 模式'))
     if (fingerprint(workflow) !== key || fingerprint(this.workflow) !== key) {
       if (serial === this.workflowSerial) this.setWorkflow(workflow)
-      throw new Error(changed)
+      throw new Error(t(changed))
     }
   }
 
   async control(kind, expected, update = null) {
     const section = operations[kind]
-    if (!Object.prototype.hasOwnProperty.call(operations, kind) && !['tare','sleeping','wake'].includes(kind)) throw new Error('未知操作')
+    if (!Object.prototype.hasOwnProperty.call(operations, kind) && !['tare','sleeping','wake'].includes(kind)) throw new Error(t('未知操作'))
     const ready = () => kind === 'wake' ? this.fresh && this.state === 'sleeping' : this.idle
-    if (this.busy || !ready() || !this.info) throw new Error(notIdle)
+    if (this.busy || !ready() || !this.info) throw new Error(t(notIdle))
     const generation = this.generation
     const identity = stamp(this.info)
     this.operation = 'control'
@@ -328,17 +346,17 @@ export class Gateway {
       const paths = ['machine/state','machine/info']
       if (section) paths.push('settings','workflow')
       const [snapshot, info, settings, workflow] = await Promise.all(paths.map(path => this.request(path)))
-      if (generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || stamp(info) !== identity) throw new Error('设备已改变，请重新确认')
+      if (generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || stamp(info) !== identity) throw new Error(t('设备已改变，请重新确认'))
       if (kind === 'tare') {
-        if (!this.latestScale()) throw new Error('请连接主秤')
+        if (!this.latestScale()) throw new Error(t('请连接主秤'))
         await this.request('scale/tare','PUT')
         return
       }
       if (section) {
-        if (settings?.gatewayMode !== 'tracking') throw new Error('请开启跟踪模式')
+        if (settings?.gatewayMode !== 'tracking') throw new Error(t('请开启跟踪模式'))
         if (!this.workflowReady || !expected || [workflow, this.workflow].some(item => JSON.stringify(item?.[section]) !== JSON.stringify(expected))) {
           this.loadWorkflow()
-          throw new Error('操作参数有变化，请重新打开')
+          throw new Error(t('操作参数有变化，请重新打开'))
         }
         if (update) {
           await this.writeWorkflow({ [section]: update })
@@ -348,17 +366,17 @@ export class Gateway {
             saved = await this.request('workflow')
           } catch {
             this.workflowReady = false
-            throw new Error('参数回读失败，请重新连接核对。')
+            throw new Error(t('参数回读失败，请重新连接核对。'))
           }
-          if (generation !== this.generation || !ready()) throw new Error('设备状态已改变，请重新核对。')
+          if (generation !== this.generation || !ready()) throw new Error(t('设备状态已改变，请重新核对。'))
           if (serial === this.workflowSerial) this.setWorkflow(saved)
           if (Object.keys(update).some(key => saved?.[section]?.[key] !== update[key] || this.workflow[section]?.[key] !== update[key])) {
-            throw new Error('参数回读不一致，请重新核对')
+            throw new Error(t('参数回读不一致，请重新核对'))
           }
           return
         }
-        if (info.GHC !== false) throw new Error('请核对机头控制状态')
-        if (!(expected.duration > 0 && expected.targetTemperature > 0)) throw new Error('请先设置温度与时长')
+        if (info.GHC !== false) throw new Error(t('请核对机头控制状态'))
+        if (!(expected.duration > 0 && expected.targetTemperature > 0)) throw new Error(t('请先设置温度与时长'))
       }
       this.pending = kind
       this.deadline = performance.now() + 6000
@@ -367,7 +385,7 @@ export class Gateway {
   }
 
   async loadSpecial(profile, key) {
-    if (this.busy || !['pourover','manual','cleaning','calibrate'].includes(profile.beverage_type)) throw new Error('请检查方案和设备状态')
+    if (this.busy || !['pourover','manual','cleaning','calibrate'].includes(profile.beverage_type)) throw new Error(t('请检查方案和设备状态'))
     this.operation = 'apply'
     try {
       await this.checkIdle(key)
@@ -376,7 +394,7 @@ export class Gateway {
   }
 
   async apply(plan, key) {
-    if (this.busy) throw new Error('操作进行中')
+    if (this.busy) throw new Error(t('操作进行中'))
     const problem = checkPlan(plan)
     if (problem) throw new Error(problem)
     this.operation = 'apply'
@@ -396,20 +414,20 @@ export class Gateway {
       result = await this.request('workflow', 'PUT', patch, 45000)
     } catch (error) {
       this.loadWorkflow()
-      throw new Error(error.message + '。写入可能不完整，请在 Decaid 核对后再萃取')
+      throw unconfirmedWrite(error.message + t('。写入可能不完整，请在 Decaid 核对后再萃取'))
     }
     if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online) {
       this.workflowReady = false
       this.loadWorkflow()
-      throw new Error('配方写入未确认，请在 Decaid 核对')
+      throw unconfirmedWrite(t('配方写入未确认，请在 Decaid 核对'))
     }
     if (serial === this.workflowSerial) this.setWorkflow(result)
-    if (fingerprint(result) !== fingerprint(this.workflow)) throw new Error(changed)
+    if (fingerprint(result) !== fingerprint(this.workflow)) throw new Error(t(changed))
     return result
   }
 
   async start(key) {
-    if (this.busy) throw new Error('操作进行中')
+    if (this.busy) throw new Error(t('操作进行中'))
     if (this.startIssue) throw new Error(this.startIssue)
     this.operation = 'start'
     try {
@@ -425,14 +443,14 @@ export class Gateway {
   }
 
   async stop() {
-    if (!this.dispensing || !this.fresh || this.pending === 'stop') throw new Error('请在机身检查并停止萃取')
+    if (!this.dispensing || !this.fresh || this.pending === 'stop') throw new Error(t('请在机身检查并停止萃取'))
     this.pending = 'stop'
     this.deadline = performance.now() + 2500
     try {
       await this.request('machine/state/idle', 'PUT', undefined, 2300)
     } catch {
       if (this.pending === 'stop') this.pending = ''
-      throw new Error('停机未确认，请立即用机身按键停止')
+      throw new Error(t('停机未确认，请立即用机身按键停止'))
     }
   }
 }

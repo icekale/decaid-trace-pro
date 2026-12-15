@@ -1,3 +1,4 @@
+import { language, t } from './i18n.js'
 import { titles } from './catalog.js'
 
 const contextKeys = ['beanBatchId', 'coffeeName', 'coffeeRoaster', 'grinderId', 'grinderModel', 'grinderSetting', 'grinderBurrs', 'grinderRpm']
@@ -45,25 +46,25 @@ export function patchOf(workflow, plan) {
 
 export function checkPlan(plan) {
   const profile = plan?.profile
-  if (!profile?.title?.trim?.() || !profile.steps?.length) return '请先在 Decaid 选择配方'
-  if (profile.beverage_type !== 'espresso') return '仅支持意式萃取配方'
-  if (profile.steps.length > maxSteps) return '超过 20 段，当前配方仅供查看'
+  if (!profile?.title?.trim?.() || !profile.steps?.length) return t('请先在 Decaid 选择配方')
+  if (profile.beverage_type !== 'espresso') return t('仅支持意式萃取配方')
+  if (profile.steps.length > maxSteps) return t('超过 20 段，当前配方仅供查看')
   if (!within(profile.tank_temperature, 0, 100) || !Number.isInteger(numeric(profile.target_volume_count_start)) ||
-      !within(profile.target_volume_count_start, 0, profile.steps.length)) return '请检查水箱温度与计水起始段'
-  if (plan.dose != null && !within(plan.dose, 0, 100)) return '请检查粉量'
-  if (plan.weight != null && !within(plan.weight, 0, 500)) return '请检查目标液重'
+      !within(profile.target_volume_count_start, 0, profile.steps.length)) return t('请检查水箱温度与计水起始段')
+  if (plan.dose != null && !within(plan.dose, 0, 100)) return t('请检查粉量')
+  if (plan.weight != null && !within(plan.weight, 0, 500)) return t('请检查目标液重')
   for (const [index, step] of profile.steps.entries()) {
-    const prefix = '第 ' + (index + 1) + ' 段：'
+    const prefix = t('第 {n} 段：', {n:index+1})
     if (!step || typeof step.name !== 'string' || !modes.includes(step.pump) || !['fast', 'smooth'].includes(step.transition) ||
-        !['coffee', 'water'].includes(step.sensor)) return prefix + '无法识别控制方式'
-    if (!within(step[step.pump], 0, 12)) return prefix + '目标超出范围'
-    if (!within(step.temperature, 0, 100) || !within(step.seconds, 0, 127)) return prefix + '温度或时长无效'
-    if (!within(step.volume, 0, 1023) || step.weight != null && !within(step.weight, 0, 500)) return prefix + '体积或阶段液重无效'
+        !['coffee', 'water'].includes(step.sensor)) return prefix + t('无法识别控制方式')
+    if (!within(step[step.pump], 0, 12)) return prefix + t('目标超出范围')
+    if (!within(step.temperature, 0, 100) || !within(step.seconds, 0, 127)) return prefix + t('温度或时长无效')
+    if (!within(step.volume, 0, 1023) || step.weight != null && !within(step.weight, 0, 500)) return prefix + t('体积或阶段液重无效')
     if (step.exit && (!modes.includes(step.exit.type) || !['over', 'under'].includes(step.exit.condition) ||
-        !within(step.exit.value, 0, 12))) return prefix + '退出条件无效'
-    if (step.limiter && (!within(step.limiter.value, 0, 12) || !within(step.limiter.range, 0, 15.9))) return prefix + '上限无效'
+        !within(step.exit.value, 0, 12))) return prefix + t('退出条件无效')
+    if (step.limiter && (!within(step.limiter.value, 0, 12) || !within(step.limiter.range, 0, 15.9))) return prefix + t('上限无效')
   }
-  if (!profile.steps.some(step => +step.seconds > 0)) return '至少一段需要有效时长'
+  if (!profile.steps.some(step => +step.seconds > 0)) return t('至少一段需要有效时长')
   return ''
 }
 
@@ -141,8 +142,12 @@ export function segments(plan) {
   })
 }
 
+const demoTitles = { 'Daybreak · Lever':'晨光 · 杠杆', 'Light · Low pressure':'轻盈 · 低压', 'Gentle lungo':'柔和长萃' }
+
 export function shortName(value) {
   const title = String(value || '').trim()
+  if (language === 'en') return title
+  if (Object.prototype.hasOwnProperty.call(demoTitles, title)) return demoTitles[title]
   return Object.prototype.hasOwnProperty.call(titles, title) ? titles[title] : title
 }
 
@@ -175,6 +180,7 @@ const stageNames = new Map([
 
 export function stageName(value) {
   const name = String(value || '').trim()
+  if (language === 'en') return name
   const key = name.toLowerCase()
   const numbered = key.match(/^(.+?) #?(\d+[ab]?)$/)
   if (numbered && stageNames.has(numbered[1])) return stageNames.get(numbered[1]) + ' ' + numbered[2]
@@ -186,10 +192,20 @@ export function stageName(value) {
     .replace(/^(\d+)c$/i, '$1 °C')
 }
 
+const compactStages = {
+  'preinfusion temp boost': '提温', preinfusion: '预浸', 'forced rise without limit': '升',
+  'rise and hold': '保持', 'pressure hold': '保持', decline: '降', 'pressure rise': '升'
+}
+
+export function shortStage(value) {
+  const key = String(value || '').trim().toLowerCase()
+  return Object.prototype.hasOwnProperty.call(compactStages, key) ? t(compactStages[key]) : ''
+}
+
 export function ruleSummary(step) {
   const rules = []
-  if (step.exit) rules.push(exits[exitKey(step)] + ' ' + pretty(+step.exit.value) + ' ' + units[step.exit.type])
-  if (+step.weight > 0) rules.push('液重 ≥ ' + pretty(+step.weight) + ' g')
+  if (step.exit) rules.push(t(exits[exitKey(step)]) + ' ' + pretty(+step.exit.value) + ' ' + units[step.exit.type])
+  if (+step.weight > 0) rules.push(t('液重 ≥ ') + pretty(+step.weight) + ' g')
   if (+step.volume > 0) rules.push(pretty(+step.volume) + ' mL')
-  return rules.join(' / ') || (step.transition === 'smooth' ? '平滑过渡' : '快速过渡')
+  return rules.join(' / ') || (step.transition === 'smooth' ? t('平滑过渡') : t('快速过渡'))
 }

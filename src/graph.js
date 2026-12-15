@@ -1,4 +1,5 @@
-import { clamp, one, pretty, segments, stageName } from './recipe.js'
+import { t } from './i18n.js'
+import { clamp, one, pretty, segments, stageName, shortStage } from './recipe.js'
 
 function canvasContext(canvas,width,height){
  const density=Math.min(3,Math.max(1,window.devicePixelRatio||1))
@@ -133,11 +134,14 @@ export function drawGraph(canvas, scene) {
       segment(first, edge, finish, edge, tint, unit * 1.92)
     }
     if (marker.start > 0) segment(first, edge + 2 * unit, first, bottom, grid, unit, [2.5 * unit, 4 * unit])
-    const title = stageName(stagePlan.profile.steps[marker.index].name)
-    context.font = '530 ' + size + 'px Inter, sans-serif'
-    if (title && context.measureText(title).width <= room - size * .5) {
-      label(title, (first + finish) / 2, size * .62, active ? tint : muted, 'center', size * .97, active ? 600 : 470)
-    }
+    const name = stagePlan.profile.steps[marker.index].name
+    const title = stageName(name)
+    const fontSize = size * .97
+    const weight = active ? 600 : 470
+    context.font = weight + ' ' + fontSize + 'px Inter, sans-serif'
+    const fits = text => context.measureText(text).width <= room - size * .3
+    const caption = [title, shortStage(name)].find(text => text && fits(text))
+    if (caption) label(caption, (first + finish) / 2, size * .62, active ? tint : muted, 'center', fontSize, weight)
   }
   const fullRows = levelMax === 12 ? 6 : 5
   const rows = bottom - top < size * 5.5 ? Math.floor(fullRows / 2) : fullRows
@@ -298,8 +302,11 @@ export function drawGraph(canvas, scene) {
     const x = timeAt(scene.statsSummary.first)
     segment(x,top,x,bottom,color('outlet'),unit,[3*unit,4*unit])
     if (bottom - top >= size * 9) {
-      const labelX = clamp(x, left + annotation, right - annotation)
-      label('首滴', labelX, top + size * .7, color('outlet'), 'center', annotation)
+      const caption = t('首滴')
+      context.font = '480 ' + annotation + 'px Inter, sans-serif'
+      const margin = context.measureText(caption).width / 2 + 2
+      const labelX = clamp(x, left + margin, right - margin)
+      label(caption, labelX, top + size * .7, color('outlet'), 'center', annotation)
     }
   }
   context.globalAlpha = tuning ? .35 : 1
@@ -323,7 +330,7 @@ export function drawGraph(canvas, scene) {
     const above = degrees - top > size * 3 && markers.every(marker => Math.abs(timeAt(marker.finish) - center) > size * 6 || Math.abs(levelAt(marker.to) - degrees + size * 2.35) > size * 1.6)
     bubble(label, center, clamp(degrees + size * (above ? -2.35 : 2.35), top + size, bottom - size), draft, color('ringInk'), size * .96)
   }
-  if (!points.length && !plan) label('等待 Decaid 数据', (left + right) / 2, (top + bottom) / 2, muted, 'center', size * 1.14, 510)
+  if (!points.length && !plan) label(t('等待 Decaid 数据'), (left + right) / 2, (top + bottom) / 2, muted, 'center', size * 1.14, 510)
   return { extent, left, right, bottom, top, levelMax, timeAt, levelAt, markers }
 }
 

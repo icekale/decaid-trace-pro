@@ -1,7 +1,7 @@
 {
   "name": "decaid-trace-pro",
-  "version": "0.5.3",
-  "description": "Installable Decaid espresso skin for pressure profiling, flow control and shot replay",
+  "version": "0.6.0",
+  "description": "Bilingual Decaid skin for pressure profiling, flow control and shot comparison",
   "repository": {
     "type": "git",
     "url": "https://github.com/icekale/decaid-trace-pro.git"

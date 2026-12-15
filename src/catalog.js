@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 export const titles = {
   "7g basket": "7 克粉碗",
   "80's Espresso": "八十年代意式",
@@ -96,20 +97,28 @@ export const titles = {
 }
 
 export const uses = { espresso: '意式', pourover: '手冲与茶', cleaning: '清洁', manual: '手动', calibrate: '校准' }
+export const categoryLabels = {
+  all: '全部', favorites: '收藏', recent: '最近', custom: '自定义', espresso: uses.espresso,
+  lever: '杠杆', flat: '恒压', flow: '控流', low: '低压', lungo: '长萃', ...uses, other: '其他'
+}
 
 export function categories(profile) {
-  const labels = [uses[profile.beverage_type] || '其他']
-  if (profile.beverage_type !== 'espresso') return labels
+  return categoryIds(profile).map(id => t(categoryLabels[id]))
+}
+
+export function categoryIds(profile) {
+  const ids = [Object.prototype.hasOwnProperty.call(uses, profile.beverage_type) ? profile.beverage_type : 'other']
+  if (profile.beverage_type !== 'espresso') return ids
   const steps = profile.steps || []
-  if (/lever|leva|londonium|LRv|杠杆/i.test(profile.title)) labels.push('杠杆')
-  if (/allong|lungo|长萃/i.test(profile.title)) labels.push('长萃')
+  if (/lever|leva|londonium|LRv|杠杆/i.test(profile.title)) ids.push('lever')
+  if (/allong|lungo|长萃/i.test(profile.title)) ids.push('lungo')
   const start = Number(profile.target_volume_count_start) || 0
   const extraction = start < steps.length ? steps.slice(start) : steps
   const hasFlow = extraction.some(step => step.pump === 'flow' && +step.flow > 0)
   const pressures = extraction.filter(step => step.pump === 'pressure').map(step => Math.round(+step.pressure * 100) / 100)
   const peak = Math.max(...pressures)
-  if (hasFlow) labels.push('控流')
-  if (peak > 0 && peak <= 6) labels.push('低压')
-  if (!hasFlow && peak > 0 && new Set(pressures).size === 1) labels.push('恒压')
-  return labels
+  if (hasFlow) ids.push('flow')
+  if (peak > 0 && peak <= 6) ids.push('low')
+  if (!hasFlow && peak > 0 && new Set(pressures).size === 1) ids.push('flat')
+  return ids
 }
