@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN" data-base="night">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#0c0e11">
+ <meta name="version" content="__VERSION__">
+ <title>Trace Pro · 全景调压 | Decaid</title>
+ <link rel="stylesheet" href="./fonts.css">
+ <link rel="stylesheet" href="./style.css">
+ <script type="module" src="./app.js"></script>
+</head>
+<body>
+<main>
+ <section id="instrument" data-breakpoints="__BREAKPOINTS__" data-theme="night" aria-label="Decaid 萃取面板">
+  <div class="screen" data-status="offline">
+   <header class="top">
+    <button class="nav-action" id="library" aria-haspopup="dialog" disabled>
+     <svg class="signature" viewBox="0 0 36 30" aria-hidden="true"><path d="M2 23h4c6 0 4-17 11-17h4c5 0 5 9 13 9"/><path d="M2 29h5c8 0 6-17 11-17h2c4 0 5 9 14 9" opacity=".48"/></svg>
+     曲线库
+    </button>
+    <h1><button class="profile" id="profiles" aria-haspopup="dialog" title="从 Decaid 曲线库选择" disabled>
+     <span id="profileName">Trace Pro</span><i>expand_more</i>
+    </button></h1>
+    <button class="chip" id="recipe" aria-label="编辑粉量、目标液重与水温" aria-expanded="false" disabled><span id="planLabel">配方</span><span id="brewText">未读取</span><i>expand_more</i></button>
+    <div class="status-time"><span class="state" id="phaseStatus">连接中</span><time><b data-read="time">—</b> <small>s</small></time></div>
+    <button id="mode" class="round" aria-label="切换亮暗主题"><i>light_mode</i></button>
+    <button class="nav-action" id="settings" aria-haspopup="dialog">
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.1 10 2h4l.5 2.1 2.1 1.2 2.1-.6 2 3.5-1.6 1.6v4.4l1.6 1.6-2 3.5-2.1-.6-2.1 1.2L14 22h-4l-.5-2.1-2.1-1.2-2.1.6-2-3.5 1.6-1.6V9.8L3.3 8.2l2-3.5 2.1.6Z"/><circle cx="12" cy="12" r="3.3"/></svg>设置
+    </button>
+    <button id="home" class="round" aria-label="返回 Decaid 主界面" title="返回 Decaid" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h4M8 12h13m-5-5 5 5-5 5"/></svg></button>
+   </header>
+   <div id="shortcuts">
+   <nav id="workbar" aria-label="工作台">
+    <button id="beans">咖啡豆</button><button id="shots">历史</button><button id="ghost" hidden>参考曲线</button>
+    <button id="layout">专业</button><button id="demo" hidden>离线演示</button>
+    <span id="devices"><span id="waterLevel"></span><span id="scaleStatus"><span id="scaleName"></span><span id="battery"></span></span></span>
+   </nav>
+   <nav id="slots" aria-label="常用曲线"></nav>
+   </div>
+   <div class="numbers" aria-label="本杯读数">
+    <div class="kpi pressure"><span class="label">实测压力</span><div class="value"><b data-read="pressure">—</b><small>bar</small></div></div>
+    <div class="kpi goal"><span class="label" id="targetName">目标压力</span><div class="value"><b data-read="target">—</b><small id="targetUnit">bar</small></div></div>
+    <div class="kpi deviation"><span class="label" id="differenceName">压力偏差</span><div class="value"><b data-read="difference">—</b><small id="differenceUnit">bar</small></div></div>
+    <button class="kpi inlet" data-layer="inlet" aria-pressed="true" title="切换进水流量曲线"><span class="label">进水</span><div class="value"><b data-read="inlet">—</b><small>mL/s</small></div></button>
+    <button class="kpi outlet" data-layer="outlet" aria-pressed="true" title="切换杯中流速曲线"><span class="label">杯流</span><div class="value"><b data-read="outlet">—</b><small>g/s</small></div></button>
+    <button class="kpi temperature" data-layer="temperature" aria-pressed="true" title="切换水温曲线"><span class="label">水温</span><div class="value"><b data-read="temperature">—</b><small>°C</small></div></button>
+   </div>
+   <div class="chart-shell" id="plot">
+    <div id="cup" aria-label="出液进度"><div class="stream"></div><div class="glass"><div class="coffee"></div></div><span></span></div>
+    <div id="bigReadings"></div>
+    <canvas id="chart" role="slider" tabindex="0" aria-label="拖动曲线查看本杯读数" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
+    <div id="handles"></div>
+   </div>
+   <div id="milestones"><span id="events"></span> <span id="durations"></span></div>
+   <section id="process" hidden><h2></h2><strong></strong><span></span></section>
+   <div class="workflow">
+    <div class="stage-times">
+     <h2 id="stepsTitle">分段调压</h2><span id="phaseHint" hidden></span><span id="contextLine"></span>
+     <button id="compare" hidden></button>
+     <button id="history" hidden></button>
+     <span class="timing" id="planTime"></span>
+    </div>
+    <div class="phases" role="group" aria-label="点选阶段调压" id="phases"></div>
+    <div id="empty" hidden><span>等待读取 Decaid 当前配方</span><button id="reconnect">重新连接</button></div>
+    <section id="editor" aria-label="下一杯草稿" hidden>
+     <div id="fields"></div>
+     <button id="options" class="edit-tab" aria-label="切换分段参数"></button>
+    </section>
+   </div>
+   <div class="dock">
+    <nav id="tools" aria-label="机器操作">
+     <button data-command="steam">蒸汽</button><button data-command="hotWater">热水</button><button data-command="flush">冲洗</button>
+     <button data-command="tare">秤归零</button><button data-command="sleeping">休眠</button>
+    </nav>
+    <button id="about" aria-label="设备信息与操作说明">说明</button>
+    <footer class="foot">
+     <button data-layer="weight" aria-pressed="true" class="weight" title="切换液重曲线"><span class="label" id="massLabel">液重</span><div class="value"><b data-read="weight">—</b><small>g</small></div></button>
+     <div class="summary"><div class="scale"><div id="weightBar"></div></div><div class="weight-hint"><span id="remaining">未连接秤</span><span id="yield">目标 —</span></div></div>
+     <button class="tune" id="tune" aria-label="打开分段调压" disabled><i>tune</i><span>调压</span></button>
+     <div class="editor-controls" hidden>
+      <button id="restore" title="放弃草稿，读取当前配方">还原</button><button id="cancel">收起</button><button id="save">应用配方</button>
+     </div>
+     <button class="primary" id="action" disabled><span>连接中</span></button>
+    </footer>
+    <div class="support"><span class="link-state" id="linkState">Decaid</span><span id="hint" role="status"></span></div>
+   </div>
+   <dialog id="sheet" aria-labelledby="sheetTitle">
+    <div class="sheet-head"><h2 id="sheetTitle" tabindex="-1" autofocus></h2><button id="close" aria-label="关闭">×</button></div>
+    <div id="sheetBody"></div>
+    <div class="sheet-foot"><button id="decline">取消</button><button id="confirm">确认</button></div>
+   </dialog>
+  </div>
+ </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,133 @@
+import { library } from './library.js'
+import { journal } from './journal.js'
+import { machinePanel, renderMachine } from './machine.js'
+import { summary } from './session.js'
+import { one, pretty, clamp } from './recipe.js'
+
+const layouts = {pro:'专业',classic:'经典',simple:'极简'}
+
+export function milestones(stats, ending) {
+  const events = [[stats.first,'首滴≈'], [stats.main,'主萃'], [stats.peakTime,'峰压'], [stats.decline,'降压']]
+  const times = events.filter(([time]) => time > 0).sort(([a],[b]) => a - b)
+  const durations = []
+  if (ending && stats.duration > 0) durations.push([stats.duration,'总时长'])
+  if (stats.output != null) durations.push([stats.output,'出液时长'])
+  const format = list => list.map(([time,label]) => label + ' ' + one(time) + 's').join(' · ')
+  return [format(times), format(durations)]
+}
+
+export function studio(options) {
+  const { get, put, gateway, openSheet, append, preferences, update, recorder, close, demo, draw } = options
+  const slots = get('#slots')
+  let ghost = null
+  const current = () => summary(recorder.points,recorder.finalMass)
+  function sheet(type,title,label,confirm) {
+    if (!openSheet(type,title,label,confirm)) return null
+    return append('section','',get('#sheetBody'),'workspace')
+  }
+  function button(parent,label,click,style='') {
+    const node = append('button',label,parent,style)
+    node.type = 'button'
+    node.onclick = click
+    return node
+  }
+  function field(panel,label,value,type='text',min,max,step) {
+    const row = append('label','',panel,'form-row')
+    append('span',label,row)
+    const input = append(type==='textarea'?'textarea':'input','',row,'entry')
+    if (type !== 'textarea') input.type = type
+    input.value = value ?? ''
+    if (type==='number') Object.assign(input,{min,max,step})
+    return input
+  }
+  function error(panel,err) {
+    if (!panel.isConnected) return
+    const issue = panel.querySelector('.warning') || append('p','',panel,'warning')
+    issue.setAttribute('role','alert')
+    issue.textContent = err.message
+    issue.scrollIntoView({block:'nearest'})
+  }
+  function submit(panel,label,save) {
+    const node = button(panel,label,async()=>{
+      node.disabled = true
+      try { await save() }
+      catch (err) { error(panel,err) }
+      finally { node.disabled = false; draw() }
+    },'emphasis')
+    return node
+  }
+  const ui = {...options,slots,button,sheet,field,error,submit,current,ghost:()=>ghost,setGhost:value=>{ghost=value;draw()}}
+  const curves = library(ui)
+  const book = journal(ui)
+  get('#beans').onclick = book.beans
+  get('#shots').onclick = ()=>book.history()
+  get('#ghost').onclick = ()=>{
+    const panel = sheet('comparison','参考 · '+ghost.title)
+    if (!panel) return
+    append('p','同色点线对应历史记录的压力、进水、杯流和液重。',panel)
+    book.comparison(panel,ghost.stats,current())
+    button(panel,'移除参考曲线',()=>{ui.setGhost(null);close()})
+  }
+  get('#layout').onclick = ()=>{
+    const names = Object.keys(layouts)
+    update({layout:names[(names.indexOf(preferences.layout)+1)%names.length]})
+  }
+  get('#demo').onclick = demo
+  for (const node of get('#tools').children) node.onclick = ()=>machinePanel(ui,node.dataset.command)
+  const big = get('#bigReadings')
+  big.replaceChildren()
+  const large = ['时间 s','液重 g','压力 bar','杯流 g/s'].map(label=>{
+    const metric = append('div','',big)
+    append('small',label,metric)
+    return append('strong','—',metric)
+  })
+
+  function render(view,editing) {
+    const busy = gateway.dispensing || gateway.busy
+    const screen = get('.screen')
+    const aux = gateway.dispensing && !gateway.brewing
+    const layout = editing || view.inspector ? 'pro' : preferences.layout
+    screen.dataset.layout = layout
+    screen.classList.toggle('aux',aux)
+    screen.classList.toggle('demoing',!!gateway.demo)
+    slots.hidden = editing || busy
+    get('.dock').classList.toggle('dispensing', gateway.dispensing)
+    get('#tools').hidden = editing || gateway.dispensing
+    get('#shortcuts').hidden = gateway.dispensing && !gateway.demo && !ghost
+    get('#shortcuts').classList.toggle('solo',slots.hidden)
+    get('#demo').hidden = !gateway.demo && gateway.fresh
+    put(get('#demo'),gateway.demo ? '演示 · 退出' : '离线演示')
+    get('#demo').disabled = busy
+    get('#layout').disabled = editing
+    get('#ghost').hidden = !ghost
+    get('#ghost').disabled = busy
+    get('#beans').disabled = get('#shots').disabled = busy
+    put(get('#layout'),layouts[layout])
+    const coffee = options.draftContext().coffeeName
+    get('#beans').classList.toggle('selected-bean', Boolean(coffee))
+    put(get('#beans'), coffee || '咖啡豆')
+    get('#beans').setAttribute('aria-label', coffee ? '咖啡豆 · ' + coffee : '咖啡豆')
+    renderMachine(gateway,preferences,get,put)
+    const stats = view.statsSummary
+    const ending = view.points.length && !view.live
+    const [events, durations] = milestones(stats, ending)
+    get('#milestones').hidden = editing || aux || (!events && !durations)
+    put(get('#events'), events)
+    put(get('#durations'), durations)
+    if (layout==='classic') {
+      const mass = view.live && (!gateway.fresh || !gateway.latestScale()) ? null : view.point?.weight
+      const goal = view.plan?.weight
+      const fraction = goal > 0 && mass != null ? clamp(mass/goal,0,1) : 0
+      get('#cup').style.setProperty('--fill',fraction*100+'%')
+      get('#cup').classList.toggle('dripping',!!(view.live && gateway.fresh && gateway.latestScale() && stats.first!=null && view.point?.outlet>0))
+      put(get('#cup span'),one(mass)+' / '+pretty(goal)+' g')
+    }
+    if (layout === 'simple') {
+      put(large[1].previousElementSibling, get('#massLabel').textContent + ' g')
+      for (const [index, name] of ['time','weight','pressure','outlet'].entries()) {
+        put(large[index], get('[data-read=' + name + ']').textContent)
+      }
+    }
+  }
+  return {curves,render,ghost:()=>ghost}
+}

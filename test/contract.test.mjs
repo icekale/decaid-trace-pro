@@ -1,0 +1,177 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { planOf, patchOf, checkPlan, baseline, changeTemp, changePump, rearrange, segments, setExit, fingerprint } from '../src/recipe.js'
+import { Recorder, scaleReading, readSample, statsAt } from '../src/session.js'
+
+const defaults = { sensor: 'coffee', transition: 'fast', temperature: '94', volume: 0, weight: 0 }
+const wetting = { ...defaults, pump: 'flow', flow: '8.0', exit: { type: 'pressure', condition: 'over', value: '4' } }
+const pressurized = { ...defaults, pump: 'pressure', pressure: '9' }
+const profile = {
+  title: 'Five stages', beverage_type: 'espresso', tank_temperature: 0, target_volume_count_start: 2,
+  steps: [
+    { ...wetting, name: 'Fill', seconds: '3' },
+    { ...wetting, name: 'Soak', seconds: '17' },
+    { ...pressurized, name: 'Rise', seconds: '5' },
+    { ...pressurized, name: 'Hold', seconds: '9' },
+    { ...pressurized, name: 'Decline', seconds: '20', pressure: '3', transition: 'smooth' }
+  ]
+}
+const original = { profile, context:{ targetDoseWeight:18, targetYield:36, targetWaterVolume:48, grinderSetting:'4.5' }, unrelated:true }
+const start = Date.parse('2026-03-02T00:00:00Z')
+function machine(time, phase, extra = {}) {
+  return { state:{state:'espresso',substate: phase < 2 ? 'preinfusion' : 'pouring'}, timestamp:new Date(start+time).toISOString(), profileFrame:phase, flow:7.9, pressure:8.8, targetPressure:9, targetFlow:8, mixTemperature:94, ...extra }
+}
+
+test('empty edit sends nothing; dose and yield are independent of water volume and profile targets', () => {
+  const plan = planOf(original)
+  assert.equal(checkPlan(plan), '')
+  assert.equal(plan.profile.steps.length, 5)
+  assert.deepEqual(patchOf(original, plan), {})
+  plan.weight = 0
+  plan.dose = 18.6
+  assert.deepEqual(patchOf(original, plan), {context:{targetYield:0,targetDoseWeight:18.6}})
+  assert.equal(original.context.targetYield, 36)
+  assert.equal(planOf({profile}).weight, null)
+  assert.equal(planOf({profile}).dose, null)
+  assert.equal(planOf({profile,context:{targetYield:0}}).weight,0)
+  assert.equal(fingerprint(original),fingerprint({...original,unrelated:false}))
+  assert.notEqual(fingerprint(original),fingerprint({...original,context:{...original.context,targetYield:40}}))
+})
+
+test('changing temperature retains offsets, zero placeholders, exit, limiter and all unedited attributes', () => {
+  const plan = planOf(original)
+  const steps = plan.profile.steps
+  steps[1].temperature = 92.5
+  steps[2].temperature = 0
+  steps[1].limiter = {value:8.2,range:.6}
+  steps[1].weight = 4
+  assert.equal(baseline(plan),94)
+  changeTemp(plan,94.5)
+  const patch=patchOf(original,plan)
+  assert.deepEqual(patch.profile.steps.map(step=>step.temperature),[94.5,93,0,94.5,94.5])
+  assert.deepEqual(patch.profile.steps[1].limiter,{value:8.2,range:.6})
+  assert.deepEqual(patch.profile.steps[1].exit,original.profile.steps[1].exit)
+  assert.equal(patch.profile.steps[1].weight,4)
+  assert.equal(patch.context, undefined)
+  assert.equal(original.profile.steps[0].temperature,'94')
+})
+
+test('conditions and stage weight stay independent, changing control never reuses a limit in different units',()=>{
+  const plan = planOf(original)
+  const part=plan.profile.steps[1]
+  part.weight=3.5
+  part.limiter={value:4.5,range:.8}
+  assert.equal(changePump(part,'pressure'),false)
+  part.limiter=null
+  assert.equal(changePump(part,'pressure'),true)
+  assert.equal(part.pump,'pressure')
+  assert.equal(part.flow,undefined)
+  assert.equal(part.pressure,8)
+  setExit(part,'flow-under')
+  assert.equal(part.exit.condition,'under')
+  assert.equal(part.exit.type,'flow')
+  setExit(part,'time')
+  assert.equal(part.exit,null)
+  assert.equal(part.weight,3.5)
+  assert.equal(plan.weight,36)
+})
+
+test('copy, remove and reorder retain full stages and the water-count boundary',()=>{
+  const plan=planOf(original)
+  const profile=plan.profile
+  assert.equal(rearrange(plan,0,'copy'),1)
+  assert.equal(profile.steps.length,6)
+  assert.equal(profile.target_volume_count_start,3)
+  assert.equal(rearrange(plan,1,'remove'),1)
+  assert.equal(profile.target_volume_count_start,2)
+  const finalName=profile.steps.at(-1).name
+  assert.equal(rearrange(plan,4,'left'),3)
+  assert.equal(profile.steps[3].name,finalName)
+  assert.equal(segments(plan).at(-1).finish,54)
+  assert.equal(segments(plan)[1].mode,'flow')
+  assert.equal(segments(plan)[2].mode,'pressure')
+  assert.equal(planOf(original).profile.steps.length,5)
+})
+
+test('invalid, non-espresso or out-of-bounds drafts cannot be submitted',()=>{
+  for(const invalid of [null, {},{profile:{...profile,steps:[]}}, {profile:{...profile,beverage_type:'cleaning'}}]) assert.ok(checkPlan(planOf(invalid)))
+  for(const override of [{pressure:100},{pressure:-1},{pump:'bogus'},{temperature:120},{seconds:-1},{seconds:135},{limiter:{value:90,range:1}},{exit:{type:'flow',condition:'over',value:'NaN'}}]){
+    const plan=planOf(original)
+    Object.assign(plan.profile.steps[2],override)
+    assert.ok(checkPlan(plan))
+  }
+})
+
+test('zero scale readings are real; missing, stale or negative targets are gaps, not invented zeros',()=>{
+  const plan=planOf(original)
+  const row=machine(0,0)
+  const scale={weight:0,weightFlow:0,timestamp:row.timestamp}
+  assert.equal(scaleReading(scale,start).weight,0)
+  assert.equal(scaleReading(scale,start+5000).weight,null)
+  assert.equal(readSample(row,plan,scale).target,8)
+  assert.equal(readSample(row,plan,scale).difference,-.1)
+  assert.equal(readSample(machine(1,2),plan,null).target,9)
+  assert.equal(readSample(machine(1,2),plan,null).weight,null)
+  assert.equal(readSample(machine(1,3,{targetPressure:-1}),plan,null).difference,null)
+  assert.equal(readSample(machine(1,4,{targetPressure:0}),plan,null).target,0)
+})
+
+test('shot uses the actual timestamps and profile frames; no preheat time, no idle samples, new shot resets',()=>{
+  const recorder=new Recorder()
+  const plan=planOf(original)
+  const prep=machine(-1000,0,{state:{state:'espresso',substate:'preparingForShot'}})
+  const idle=machine(2000,0,{state:{state:'idle',substate:'idle'}})
+  recorder.receive(prep,plan,null)
+  assert.equal(recorder.points.length,0)
+  recorder.receive(machine(0,0),plan,null)
+  recorder.receive(machine(180,0,{flow:7.8}),plan,null)
+  recorder.receive(machine(400,2),plan,null)
+  recorder.receive(machine(320,2),plan,null)
+  recorder.receive(machine(1510,2),plan,null)
+  assert.equal(recorder.points.length,4)
+  assert.equal(recorder.points.at(-1).time,1.51)
+  assert.equal(recorder.points.at(-1).gap,true)
+  assert.equal(recorder.points[2].phase,2)
+  assert.equal(statsAt(recorder.points,1)[0].average,.15)
+  plan.profile.steps[0].pump='pressure'
+  assert.equal(recorder.plan.profile.steps[0].pump,'flow')
+  recorder.receive(idle,plan,null)
+  recorder.receive(idle,plan,null)
+  assert.equal(recorder.active,false)
+  assert.equal(recorder.points.length,4)
+  recorder.receive(machine(4000,0),plan,null)
+  assert.equal(recorder.points.length,1)
+  assert.equal(recorder.points[0].time,0)
+})
+
+test('only the matching saved shot can replace the last measured weight',()=>{
+  const recorder=new Recorder()
+  const plan=planOf(original)
+  recorder.receive(machine(0,0),plan,null)
+  recorder.shotEvent({shotId:'this-shot',state:'pouring'})
+  const saved={ id:'this-shot',annotations:{actualYield:36.4},stopReason:'targetWeight' }
+  recorder.saved(saved)
+  assert.equal(recorder.finalMass,null)
+  recorder.receive(machine(36000,0,{state:{state:'idle',substate:'idle'}}),plan,null)
+  recorder.saved({...saved,id:'previous-shot'})
+  assert.equal(recorder.finalMass,null)
+  recorder.saved(saved)
+  assert.equal(recorder.finalMass,36.4)
+  assert.equal(recorder.reason,'targetWeight')
+  assert.equal(recorder.verified,true)
+  recorder.receive(machine(40000,0),plan,null)
+  assert.equal(recorder.verified,false)
+})
+
+test('an interrupted stream never records the preceding cup under a new shot id',()=>{
+  const recorder = new Recorder()
+  const plan=planOf(original)
+  recorder.receive(machine(0,1),plan,null)
+  recorder.shotEvent({shotId:'older',state:'pouring'})
+  recorder.gap=true
+  recorder.shotEvent({shotId:'next',state:'pouring'})
+  recorder.receive(machine(10000,2),plan,null)
+  assert.equal(recorder.shotId,'next')
+  assert.equal(recorder.points.length,1)
+  assert.equal(recorder.points[0].time,0)
+})

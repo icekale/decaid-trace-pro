@@ -1,0 +1,16 @@
+{
+  "name": "decaid-trace-pro",
+  "version": "0.5.3",
+  "description": "Installable Decaid espresso skin for pressure profiling, flow control and shot replay",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/icekale/decaid-trace-pro.git"
+  },
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  }
+}

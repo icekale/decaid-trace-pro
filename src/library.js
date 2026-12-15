@@ -1,0 +1,247 @@
+import { baseline, pretty, shortName, stageName, segments, fingerprint, control, copy, checkPlan } from './recipe.js'
+import { categories, uses } from './catalog.js'
+
+function preview(canvas, profile) {
+  canvas.width = 220
+  canvas.height = 90
+  const pen = canvas.getContext('2d')
+  const stages = segments({profile})
+  const duration = stages[stages.length - 1]?.finish || 1
+  const peak = stages.reduce((max, stage) => Math.max(max, stage.from, stage.to), 0)
+  const y = value => 84 - 78 * value / (peak || 1)
+  canvas.title = '按本条曲线峰值缩放'
+  const colors = getComputedStyle(canvas)
+  pen.lineWidth = 4
+  pen.lineJoin = 'round'
+  let prior
+  for (const stage of stages) {
+    pen.strokeStyle = colors.getPropertyValue(stage.mode === 'flow' ? '--inlet' : '--pressure')
+    const x = 4 + stage.start * 210 / duration
+    pen.beginPath()
+    if (!prior || prior.mode === stage.mode) {
+      pen.moveTo(x, y(prior?.to ?? 0))
+      pen.lineTo(x, y(stage.from))
+    } else pen.moveTo(x, y(stage.from))
+    pen.lineTo(4 + stage.finish * 210 / duration, y(stage.to))
+    pen.stroke()
+    prior = stage
+  }
+}
+
+export function library(ui) {
+  const { gateway, append, button, sheet, slots, notice, selectProfile, close } = ui
+  const key = 'trace-pro:library'
+  let serial = 0
+  const pins = Array(5).fill(null)
+  const stars = new Set()
+  let recent = []
+  try {
+    const data = gateway.demo ? null : JSON.parse(localStorage.getItem(key))
+    if (Array.isArray(data?.pins)) data.pins.slice(0,5).forEach((item,i) => { if (item?.id && typeof item.title === 'string') pins[i] = item })
+    if (Array.isArray(data?.stars)) data.stars.forEach(id => stars.add(id))
+    if (Array.isArray(data?.recent)) recent = data.recent.slice(0,12)
+  } catch {}
+
+  function save() {
+    try { if (!gateway.demo) localStorage.setItem(key, JSON.stringify({pins, stars:[...stars], recent})) }
+    catch { notice('快捷栏仅在本次打开期间有效。') }
+    renderSlots()
+  }
+
+  function remember(id) {
+    recent = [id, ...recent.filter(value => value !== id)].slice(0,12)
+    save()
+  }
+
+  function renderSlots() {
+    slots.replaceChildren()
+    pins.forEach((pin,index) => {
+      const node = button(slots, '', () => {
+        if (!held) pin ? quick(pin) : open(index)
+        held = false
+      })
+      append('span', pin ? shortName(pin.title) : '＋ 常用 ' + (index + 1), node)
+      node.dataset.slot = index
+      node.title = pin ? pin.title + ' · 长按管理' : '绑定常用曲线'
+      let timer, origin, held = false, moving = false
+      node.onpointerdown = event => {
+        if (event.button !== 0) return
+        held = moving = false
+        origin = event.clientX
+        node.setPointerCapture(event.pointerId)
+        timer = setTimeout(() => { held = true; manage(index) }, 550)
+      }
+      node.onpointermove = event => {
+        if (!node.hasPointerCapture(event.pointerId) || held || !pin) return
+        if (!moving && Math.abs(event.clientX - origin) < 8) return
+        clearTimeout(timer)
+        moving = true
+        node.style.transform = 'translateX(' + (event.clientX - origin) + 'px)'
+        node.style.zIndex = '2'
+      }
+      node.onpointerup = event => {
+        clearTimeout(timer)
+        if (!moving) return
+        held = true
+        node.style.pointerEvents = 'none'
+        const target = document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-slot]')
+        if (target) pins.splice(+target.dataset.slot, 0, ...pins.splice(index,1))
+        save()
+      }
+      node.onpointercancel = () => { clearTimeout(timer); renderSlots() }
+      node.oncontextmenu = event => { event.preventDefault(); clearTimeout(timer); if (!held) manage(index); held = true }
+    })
+  }
+
+  function manage(index) {
+    if (!pins[index]) return open(index)
+    const panel = sheet('manage','常用曲线 ' + (index + 1))
+    if (!panel) return
+    append('h3',shortName(pins[index].title),panel)
+    button(panel,'更换曲线',()=>open(index))
+    button(panel,'清空位置',()=>{ pins[index] = null; save(); close() })
+  }
+
+  async function quick(pin) {
+    const panel = sheet('quick','正在读取曲线…')
+    if (!panel) return
+    try {
+      const list = await gateway.profiles(true)
+      if (!panel.isConnected) return
+      const item = list.find(item => item.id === pin.id)
+      if (item) choose(item)
+      else {
+        append('p','这条曲线已隐藏或移除。',panel)
+        button(panel,'重新绑定',()=>open(pins.indexOf(pin)))
+      }
+    } catch (error) { ui.error(panel,error) }
+  }
+
+  function choose(item) {
+    const profile = item.profile
+    if (!gateway.workflowReady) { close(); notice('请等待读取当前工作流。',true); return }
+    if (profile.beverage_type === 'espresso') return selectProfile(profile, null, () => remember(item.id))
+    if (ui.changed()) {
+      const message = sheet('draft','请先处理当前草稿')
+      if (message) append('p','请先应用或还原意式草稿，再切换专用方案。',message)
+      return
+    }
+    const key = fingerprint(gateway.workflow)
+    const panel = sheet('special',uses[profile.beverage_type] + ' · ' + shortName(profile.title),'载入到 Decaid',async()=>{
+      await gateway.loadSpecial(profile,key)
+      remember(item.id)
+      notice('已切换专用方案。请按设备要求在 Decaid 或机头操作。')
+    })
+    if (!panel) return
+    append('p','将替换当前工作流方案。请先核对所需配件、用途和步骤。载入后由机头或对应专用工具执行。',panel)
+    append('p',profile.notes || profile.title,panel)
+    for (const [i,step] of profile.steps.entries()) append('p', (i+1) + ' · ' + stageName(step.name) + ' · ' + control[step.pump] + ' ' + step[step.pump] + ' · ' + step.seconds + ' s',panel)
+  }
+
+  function saveCustom() {
+    const plan = ui.draftPlan()
+    const issue = checkPlan(plan)
+    if (issue) { notice(issue,true); close(); return }
+    const panel = sheet('custom','保存自定义曲线')
+    if (!panel) return
+    const name = ui.field(panel,'曲线名称',shortName(plan.profile.title) + ' · 自定义')
+    const notes = ui.field(panel,'方案说明',plan.profile.notes,'textarea')
+    append('p','保存当前分段到曲线库。粉量、整杯目标和豆子随工作流保存。相同分段将沿用已有曲线。',panel)
+    ui.submit(panel,'保存到曲线库',async()=>{
+      if (!name.value.trim()) throw Error('请填写曲线名称。')
+      const profile = {...copy(plan.profile),title:name.value.trim(),notes:notes.value}
+      const result = await gateway.request('profiles','POST',{profile})
+      if (!panel.isConnected) return
+      if (!result?.profile) throw Error('保存结果未确认，请重新读取曲线库。')
+      close()
+      notice('已收录：'+shortName(result.profile.title))
+    })
+  }
+
+  async function open(slot = null) {
+    const pinning = Number.isInteger(slot)
+    const panel = sheet('profiles', pinning ? '绑定常用曲线 ' + (slot + 1) : '曲线库')
+    if (!panel) return
+    const toolbar = append('div','',panel,'library-toolbar')
+    const search = append('input','',toolbar)
+    search.id = 'search'
+    search.type = 'search'
+    search.placeholder = '中文、原名或作者'
+    search.setAttribute('aria-label','搜索曲线')
+    if (!pinning && !checkPlan(ui.draftPlan())) button(toolbar,'另存当前曲线',saveCustom)
+    const tabs = append('div','',panel,'filters')
+    const status = append('p','读取中…',panel)
+    const list = append('div','',panel,'profile-list')
+    list.id = 'list'
+    let filter = '意式'
+    const token = ++serial
+    let records
+    try {
+      const loaded = await gateway.profiles(true)
+      if (!panel.isConnected || token !== serial) return
+      records = loaded
+    } catch (error) {
+      if (!panel.isConnected) return
+      status.textContent = error.message
+      button(panel,'重新读取',()=>open(slot))
+      return
+    }
+    function populate() {
+      const query = search.value.trim().toLowerCase()
+      const results = records.filter(item => {
+        const profile = item.profile
+        if (![profile.title,shortName(profile.title),profile.author].join(' ').toLowerCase().includes(query)) return false
+        if (filter === '全部') return true
+        if (filter === '收藏') return stars.has(item.id)
+        if (filter === '最近') return recent.includes(item.id)
+        if (filter === '自定义') return !item.isDefault
+        return categories(profile).includes(filter)
+      })
+      if (filter === '最近') results.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id))
+      for (const tab of tabs.children) tab.setAttribute('aria-pressed',tab.textContent === filter)
+      status.textContent = (gateway.demo ? '离线示例' : 'Decaid') + ' · ' + results.length + ' / ' + records.length + ' 条' + (results.length ? '' : ' · 暂无匹配')
+      list.replaceChildren()
+      for (const item of results) {
+        const profile = item.profile
+        const row = append('div','',list,'profile-row')
+        const entry = button(row,'',()=>{
+          if (!pinning) return choose(item)
+          const old = pins.findIndex(pin => pin?.id === item.id)
+          if (old >= 0) pins[old] = pins[slot]
+          pins[slot] = {id:item.id,title:profile.title}
+          save()
+          close()
+        })
+        entry.setAttribute('aria-current',item.id === gateway.workflow?.profileHash)
+        preview(append('canvas','',entry), profile)
+        const label = append('div','',entry)
+        const active = item.id === gateway.workflow?.profileHash ? '当前 · ' : ''
+        const title = shortName(profile.title)
+        append('strong', active + title, label)
+        const detail = [profile.title !== title ? profile.title : '', categories(profile).join(' / ')]
+        append('small', detail.filter(Boolean).join(' · '), label)
+        const specs = append('span', '', entry, 'profile-specs')
+        append('span', profile.steps.length + ' 段 · ' + pretty(baseline({profile})) + ' °C', specs)
+        append('small', profile.author || 'Decaid', specs)
+        const fav = button(row,stars.has(item.id) ? '★' : '☆',()=>{
+          if (stars.has(item.id)) stars.delete(item.id)
+          else stars.add(item.id)
+          save()
+          populate()
+        },'favorite')
+        fav.setAttribute('aria-label',(stars.has(item.id) ? '取消收藏 ' : '收藏 ') + profile.title)
+      }
+    }
+    for (const name of ['全部','收藏','最近','自定义','意式','杠杆','恒压','控流','低压','长萃','手冲与茶','手动','清洁','校准']) {
+      button(tabs,name,()=>{ filter = name; populate() })
+    }
+    search.oninput = () => {
+      filter = '全部'
+      tabs.scrollLeft = 0
+      populate()
+    }
+    populate()
+  }
+  renderSlots()
+  return { open: () => open(), manage }
+}

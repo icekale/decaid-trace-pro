@@ -1,0 +1,195 @@
+import { titles } from './catalog.js'
+
+const contextKeys = ['beanBatchId', 'coffeeName', 'coffeeRoaster', 'grinderId', 'grinderModel', 'grinderSetting', 'grinderBurrs', 'grinderRpm']
+
+export const copy = data => JSON.parse(JSON.stringify(data))
+export const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+export const tenth = value => Math.round(value * 10) / 10
+export const one = value => Number.isFinite(value) ? tenth(value).toFixed(1) : '—'
+export const pretty = value => Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '—'
+export const units = { flow: 'mL/s', pressure: 'bar' }
+export const control = { flow: '控流', pressure: '控压' }
+export const exits = { time: '仅时间', 'pressure-over': '压力 >', 'pressure-under': '压力 <', 'flow-over': '进水 >', 'flow-under': '进水 <' }
+export const maxSteps = 20
+export const exitKey = step => step.exit ? step.exit.type + '-' + step.exit.condition : 'time'
+export const metric = value => typeof value === 'number' && Number.isFinite(value) ? value : null
+const numeric = value => value == null || value === '' ? null : metric(Number(value))
+const within = (value, min, max) => numeric(value) !== null && +value >= min && +value <= max
+const modes = ['pressure', 'flow']
+const equal = (first, second) => JSON.stringify(first) === JSON.stringify(second)
+
+export function planOf(workflow) {
+  const profile = copy(workflow?.profile || {})
+  if (!Array.isArray(profile.steps)) profile.steps = []
+  const context = Object.fromEntries(contextKeys.map(key => [key, workflow?.context?.[key] ?? null]))
+  return { profile, context, dose: numeric(workflow?.context?.targetDoseWeight), weight: numeric(workflow?.context?.targetYield) }
+}
+
+export function fingerprint(workflow) {
+  return JSON.stringify([workflow?.id, planOf(workflow), workflow?.context?.targetWaterVolume])
+}
+
+export function patchOf(workflow, plan) {
+  const before = planOf(workflow)
+  const patch = {}
+  const context = {}
+  for (const key of contextKeys) {
+    if (plan.context && plan.context[key] !== before.context[key]) context[key] = plan.context[key]
+  }
+  if (!equal(plan.profile, before.profile)) patch.profile = copy(plan.profile)
+  if (plan.dose !== before.dose) context.targetDoseWeight = plan.dose
+  if (plan.weight !== before.weight) context.targetYield = plan.weight
+  if (Object.keys(context).length) patch.context = context
+  return patch
+}
+
+export function checkPlan(plan) {
+  const profile = plan?.profile
+  if (!profile?.title?.trim?.() || !profile.steps?.length) return '请先在 Decaid 选择配方'
+  if (profile.beverage_type !== 'espresso') return '仅支持意式萃取配方'
+  if (profile.steps.length > maxSteps) return '超过 20 段，当前配方仅供查看'
+  if (!within(profile.tank_temperature, 0, 100) || !Number.isInteger(numeric(profile.target_volume_count_start)) ||
+      !within(profile.target_volume_count_start, 0, profile.steps.length)) return '请检查水箱温度与计水起始段'
+  if (plan.dose != null && !within(plan.dose, 0, 100)) return '请检查粉量'
+  if (plan.weight != null && !within(plan.weight, 0, 500)) return '请检查目标液重'
+  for (const [index, step] of profile.steps.entries()) {
+    const prefix = '第 ' + (index + 1) + ' 段：'
+    if (!step || typeof step.name !== 'string' || !modes.includes(step.pump) || !['fast', 'smooth'].includes(step.transition) ||
+        !['coffee', 'water'].includes(step.sensor)) return prefix + '无法识别控制方式'
+    if (!within(step[step.pump], 0, 12)) return prefix + '目标超出范围'
+    if (!within(step.temperature, 0, 100) || !within(step.seconds, 0, 127)) return prefix + '温度或时长无效'
+    if (!within(step.volume, 0, 1023) || step.weight != null && !within(step.weight, 0, 500)) return prefix + '体积或阶段液重无效'
+    if (step.exit && (!modes.includes(step.exit.type) || !['over', 'under'].includes(step.exit.condition) ||
+        !within(step.exit.value, 0, 12))) return prefix + '退出条件无效'
+    if (step.limiter && (!within(step.limiter.value, 0, 12) || !within(step.limiter.range, 0, 15.9))) return prefix + '上限无效'
+  }
+  if (!profile.steps.some(step => +step.seconds > 0)) return '至少一段需要有效时长'
+  return ''
+}
+
+export function baseline(plan) {
+  return numeric(plan?.profile.steps.find(step => +step.temperature >= 50)?.temperature)
+}
+
+export function temperatureRange(plan) {
+  const degrees = plan.profile.steps.map(step => +step.temperature).filter(value => value >= 50)
+  const anchor = baseline(plan)
+  return degrees.length ? [Math.max(50, 50 + anchor - Math.min(...degrees)), Math.min(100, 100 + anchor - Math.max(...degrees))] : [50, 100]
+}
+
+export function changeTemp(plan, value) {
+  const current = baseline(plan)
+  if (current == null || current === value) return
+  for (const step of plan.profile.steps) {
+    if (+step.temperature >= 50) step.temperature = tenth(+step.temperature + value - current)
+  }
+}
+
+export function changePump(step, mode) {
+  if (!modes.includes(mode) || +step.limiter?.value > 0 || step.pump === mode) return false
+  const target = +step[step.pump]
+  delete step[step.pump]
+  step.pump = mode
+  step[mode] = target
+  step.limiter = null
+  return true
+}
+
+export function setExit(step, key) {
+  if (key === exitKey(step) || !Object.prototype.hasOwnProperty.call(exits, key)) return
+  const [type, condition] = key.split('-')
+  if (key === 'time') step.exit = null
+  else step.exit = { type, condition, value: step.exit?.type === type ? +step.exit.value : type === 'flow' ? 2 : 4 }
+}
+
+export function rearrange(plan, index, operation) {
+  const profile = plan.profile
+  const parts = profile.steps
+  const boundary = +profile.target_volume_count_start
+  if (operation === 'copy' && parts.length < maxSteps) {
+    const added = copy(parts[index])
+    added.name = added.name + ' · 2'
+    parts.splice(index + 1, 0, added)
+    if (index < boundary) profile.target_volume_count_start = boundary + 1
+    return index + 1
+  }
+  if (operation === 'remove' && parts.length > 1) {
+    parts.splice(index, 1)
+    if (index < boundary) profile.target_volume_count_start = boundary - 1
+    return Math.min(index, parts.length - 1)
+  }
+  const next = index + (operation === 'left' ? -1 : operation === 'right' ? 1 : 0)
+  if (next < 0 || next >= parts.length || next === index) return index
+  const [moved] = parts.splice(index, 1)
+  parts.splice(next, 0, moved)
+  return next
+}
+
+export function segments(plan) {
+  let start = 0
+  const known = { flow: 0, pressure: 0 }
+  return (plan?.profile.steps || []).map((step, index) => {
+    const mode = step.pump
+    const goal = +step[mode]
+    const from = step.transition === 'fast' ? goal : known[mode]
+    const finish = tenth(start + +step.seconds)
+    const segment = { index, start, finish, from, to: goal, mode, unit: units[mode] }
+    known[mode] = goal
+    if (step.exit && step.exit.type !== mode) known[step.exit.type] = +step.exit.value
+    start = finish
+    return segment
+  })
+}
+
+export function shortName(value) {
+  const title = String(value || '').trim()
+  return Object.prototype.hasOwnProperty.call(titles, title) ? titles[title] : title
+}
+
+const stageNames = new Map([
+  ['preinfusion temp boost','预浸提温'], ['preinfusion','预浸'], ['pre-infusion','预浸'], ['pi','预浸'],
+  ['preinfusion dripping','预浸滴落'], ['preinfusion fill','预浸注水'], ['preinfusion fill end','预浸注水结束'],
+  ['preinfusion boost','预浸增强'], ['preinfusion start','开始预浸'], ['preinfusion to 0.5 bar','预浸至 0.5 bar'],
+  ['fast pre','快速预浸'], ['fast pre start','快速预浸开始'], ['long pre brew','长预浸'], ['ramp down pre','预浸渐降'],
+  ['forced rise without limit','升压'], ['rise and hold','升压保持'], ['decline','降压'], ['hold','保持'],
+  ['soak','浸泡'], ['fill','注水'], ['rise','升压'], ['free flow','自由流动'], ['bloom','闷蒸'],
+  ['compressing','压实'], ['drain','排水'], ['drawdown','滤出'], ['dripping','滴落'], ['extraction','萃取'],
+  ['extraction start','开始萃取'], ['fill (fast)','快速注水'], ['fill and stir','注水搅拌'], ['fill start','开始注水'],
+  ['fill to rinse','注水冲洗'], ['filling','注水'], ['final flush','最后冲洗'], ['flow extraction','控流萃取'],
+  ['flow limit','限流'], ['flow start','开始供水'], ['flush','冲洗'], ['flush cooler','冲洗降温'],
+  ['flush to rinse','冲洗'], ['full flush','充分冲洗'], ['infuse','浸润'], ['infusing','浸润'],
+  ['initial fill','初始注水'], ['initial prefill','初始预注水'], ['long flush','长冲洗'], ['low resistance','低阻力'],
+  ['main water','主注水'], ['p decline','降压'], ['p fast decline','快速降压'], ['p slow decline','缓慢降压'],
+  ['pause','暂停'], ['pause at hr','高阻暂停'], ['percolation (flat)','恒定渗滤'], ['pouring','出液'],
+  ['pre fill','预注水'], ['prefill','预注水'], ['pressure decline','降压'], ['pressure hold','保压'],
+  ['pressure up','升压'], ['pressure release','泄压'], ['pressure rise','升压'], ['pressurize','加压'],
+  ['prewet','预湿'], ['release pressure','泄压'], ['reset temperature','温度复位'], ['short flush','短冲洗'],
+  ['soak (zero flow)','停水浸泡'], ['wet','润湿'], ['[ spin at end]*','结束时旋转*'], ['bloom*','闷蒸*'],
+  ['dynamic bloom','动态闷蒸'], ['fast pressure','快速加压'], ['fast rise','快速升压'], ['final slow rise','末段缓升'],
+  ['flat flow','恒流'], ['flow','控流'], ['hold at no flow','停水保持'], ['last resort','备用阶段'],
+  ['high pressure ramp','高压爬升'], ['percolation','渗滤'], ['pressure limit','限压'], ['puck wetting','润湿粉饼'],
+  ['pulse','脉冲'], ['pulse*','脉冲*'], ['ramp','渐升'], ['ramp-down','渐降'], ['saturation','饱和'],
+  ['rise to 0.5 bar and hold','升至 0.5 bar 并保持'], ['temp comp','温度补偿'], ['2nd fill','第二次注水'],
+  ['0.1 ml/s bloom','闷蒸 0.1 mL/s']
+])
+
+export function stageName(value) {
+  const name = String(value || '').trim()
+  const key = name.toLowerCase()
+  const numbered = key.match(/^(.+?) #?(\d+[ab]?)$/)
+  if (numbered && stageNames.has(numbered[1])) return stageNames.get(numbered[1]) + ' ' + numbered[2]
+  if (stageNames.has(key)) return stageNames.get(key)
+  return name.replace(/^scan ([\d.]+) ml\.s$/i, '扫描 $1 mL/s')
+    .replace(/^(\d+) bar hold$/i, '保压 $1 bar')
+    .replace(/^hold at ([\d.]+) ml\/s$/i, '恒流 $1 mL/s')
+    .replace(/^(\d+) mlps$/i, '$1 mL/s')
+    .replace(/^(\d+)c$/i, '$1 °C')
+}
+
+export function ruleSummary(step) {
+  const rules = []
+  if (step.exit) rules.push(exits[exitKey(step)] + ' ' + pretty(+step.exit.value) + ' ' + units[step.exit.type])
+  if (+step.weight > 0) rules.push('液重 ≥ ' + pretty(+step.weight) + ' g')
+  if (+step.volume > 0) rules.push(pretty(+step.volume) + ' mL')
+  return rules.join(' / ') || (step.transition === 'smooth' ? '平滑过渡' : '快速过渡')
+}
