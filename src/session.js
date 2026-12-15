@@ -112,6 +112,8 @@ export class Recorder {
 
 function detectDrop(points) {
   let base = null
+  const cupTolerance = 2
+  let liftedCup = null
   const initial = []
   let start = null
   let count = 0
@@ -119,6 +121,7 @@ function detectDrop(points) {
   for (const point of points) {
     if (point.gap || point.weight == null) {
       base = null
+      liftedCup = null
       initial.length = 0
       lastScaleTime = -Infinity
       count = 0
@@ -129,6 +132,7 @@ function detectDrop(points) {
       lastScaleTime = point.scaleTime
     }
     if (base != null && Math.abs(base) >= .5 && Math.abs(point.weight) < .5) {
+      liftedCup = base > 2 * cupTolerance ? base : null
       base = point.weight
       count = 0
       continue
@@ -143,12 +147,18 @@ function detectDrop(points) {
       }
       continue
     }
+    if (liftedCup != null && Math.abs(point.weight - liftedCup) <= cupTolerance) {
+      base = liftedCup
+      liftedCup = null
+      count = 0
+      continue
+    }
     if (point.weight < base + .3) { count = 0; continue }
     if (!count) start = point
     count++
     if (count >= 3 && point.weight >= start.weight + .1) return { first:start.time, offset:Math.abs(base) >= .5 ? base : 0 }
   }
-  return { first:null, offset:0 }
+  return { first:null, offset:Math.abs(base) >= .5 ? base : 0 }
 }
 
 export function firstDrop(points) {

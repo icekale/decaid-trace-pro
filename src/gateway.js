@@ -1,5 +1,5 @@
 import { localizedError, t } from './i18n.js'
-import { checkPlan, fingerprint, metric, patchOf, planOf } from './recipe.js'
+import { checkPlan, copy, fingerprint, metric, patchOf, planOf } from './recipe.js'
 
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
 const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', scale: 'scale/snapshot', shot: 'machine/shotState', workflow: 'app/events', devices: 'devices' }
@@ -11,8 +11,12 @@ const startMessages = {
   manual: '请按机头键', profile: '检查配方', scale: '等待电子秤'
 }
 
-function unconfirmedWrite(message) {
-  return Object.assign(new Error(message), { writeUnconfirmed: true })
+function writeError(cause, suffix) {
+  return localizedError(() => (cause.localize?.() ?? t(cause.message)) + t(suffix))
+}
+
+function unconfirmedWrite(error) {
+  return Object.assign(error, { writeUnconfirmed:true })
 }
 
 const stamp = info => JSON.stringify([info?.model, info?.serialNumber, info?.GHC])
@@ -311,7 +315,7 @@ export class Gateway {
         this.settings = result
         if (keys.some(key => result[key] !== patch[key])) throw localizedError('回读值与选择不一致')
       } catch (error) {
-        throw new Error(error.message + t('。部分更改可能已生效，请重新读取核对。'))
+        throw writeError(error, '。部分更改可能已生效，请重新读取核对。')
       }
     } finally {
       this.operation = ''
@@ -396,8 +400,10 @@ export class Gateway {
 
   async apply(plan, key) {
     if (this.busy) throw localizedError('操作进行中')
-    const problem = checkPlan(plan)
-    if (problem) throw new Error(problem)
+    if (checkPlan(plan)) {
+      const invalidPlan = copy(plan ?? null)
+      throw localizedError(() => checkPlan(invalidPlan))
+    }
     this.operation = 'apply'
     try {
       await this.checkIdle(key)
@@ -415,12 +421,12 @@ export class Gateway {
       result = await this.request('workflow', 'PUT', patch, 45000)
     } catch (error) {
       this.loadWorkflow()
-      throw unconfirmedWrite(error.message + t('。写入可能不完整，请在 Decaid 核对后再萃取'))
+      throw unconfirmedWrite(writeError(error, '。写入可能不完整，请在 Decaid 核对后再萃取'))
     }
     if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online) {
       this.workflowReady = false
       this.loadWorkflow()
-      throw unconfirmedWrite(t('配方写入未确认，请在 Decaid 核对'))
+      throw unconfirmedWrite(localizedError('配方写入未确认，请在 Decaid 核对'))
     }
     if (serial === this.workflowSerial) this.setWorkflow(result)
     if (fingerprint(result) !== fingerprint(this.workflow)) throw localizedError(changed)

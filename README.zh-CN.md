@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.6.0 双语安装包](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[观看 1080p 演示](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.6.1 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.6.1/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[观看 1080p 演示](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 

@@ -158,6 +158,38 @@ test('a delayed scale tare replaces the cup baseline before first drop', () => {
   assert.equal(stats.average.toFixed(2), '5.33')
 })
 
+test('lifting and replacing an untared cup before flow preserves its baseline', () => {
+  for (const lifted of [1, 5, 15]) {
+    const recorder = new Recorder()
+    const plan = planOf(original)
+    const weights = [
+      ...Array(20).fill(120),
+      ...Array(lifted).fill(.1),
+      ...Array.from({length:30 - lifted}, (_,i) => 120 + (i % 3) * .06),
+      ...Array.from({length:100}, (_,i) => 120 + i * .4)
+    ]
+    weights.forEach((weight, index) => {
+      const frame = machine(index * 100, index < 30 ? 0 : 1)
+      recorder.receive(frame, plan, {weight, timestamp:frame.timestamp})
+    })
+    const stats = summary(recorder.points)
+    assert.equal(stats.first, 5.1)
+    assert.equal(stats.netWeight.toFixed(1), '39.6')
+    assert.equal(stats.average.toFixed(2), '4.04')
+    assert.equal(summary(recorder.points.slice(0, 50)).first, null)
+  }
+})
+
+test('a real tare clears the old offset even if the shot later reaches that weight', () => {
+  for (const initial of [1.2, 7, 120]) {
+    const weights = [initial,initial,initial,initial,0,0,.4,.8,1.2,2,5,7,8]
+    const points = weights.map((weight,index) => ({time:index/5,weight}))
+    const stats = summary(points)
+    assert.equal(stats.first, 1.2)
+    assert.equal(stats.netWeight, 8)
+  }
+})
+
 test('repeated machine frames cannot turn one scale reading into a stable baseline', () => {
   const recorder = new Recorder()
   const plan = planOf(original)

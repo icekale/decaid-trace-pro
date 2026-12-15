@@ -8,7 +8,7 @@ import { titles, categoryIds } from '../src/catalog.js'
 import { milestones } from '../src/studio.js'
 import { readFile, readdir } from 'node:fs/promises'
 import { firstDrop, summary } from '../src/session.js'
-import { setLanguage, resolveLanguage, t } from '../src/i18n.js'
+import { localizedError, setLanguage, resolveLanguage, t } from '../src/i18n.js'
 
 test('language follows the device by default and persists alongside old preferences', () => {
   const values = new Map([['trace-pro:preferences:unified', JSON.stringify({ theme: 'day', layout: 'classic' })]])
@@ -67,6 +67,32 @@ test('a pending gateway warning follows language switches', async () => {
   assert.equal(offline.localize(),t('连接已断开，请在机器上确认状态'))
   setLanguage('zh')
   assert.equal(offline.localize(),offline.message)
+})
+
+test('workflow, settings and recipe errors can be retranslated after the operation ends', async () => {
+  const host = new Gateway('http://localhost', () => {})
+  Object.assign(host, { online:true, state:'idle', machineTime:performance.now() })
+  host.loadWorkflow = () => {}
+  const before = {keepAwake:false}
+  for (const language of ['zh','en']) {
+    setLanguage(language)
+    host.request = async (path, method) => {
+      if (method === 'POST' || method === 'PUT') throw localizedError('等待 Decaid 超时')
+      return path === 'settings' ? before : {state:{state:'idle'}}
+    }
+    const workflow = await host.writeWorkflow({}).catch(error => error)
+    const settings = await host.saveSettings(before,{keepAwake:true}).catch(error => error)
+    const recipe = await host.apply({profile:{}}).catch(error => error)
+    host.request = async () => null
+    const missing = await host.writeWorkflow({}).catch(error => error)
+    assert.equal(workflow.writeUnconfirmed, true)
+    assert.equal(missing.writeUnconfirmed, true)
+    setLanguage(language === 'zh' ? 'en' : 'zh')
+    assert.equal(workflow.localize(),t('等待 Decaid 超时') + t('。写入可能不完整，请在 Decaid 核对后再萃取'))
+    assert.equal(settings.localize(),t('等待 Decaid 超时') + t('。部分更改可能已生效，请重新读取核对。'))
+    assert.equal(recipe.localize(),t('请先在 Decaid 选择配方'))
+    assert.equal(missing.localize(),t('配方写入未确认，请在 Decaid 核对'))
+  }
 })
 
 test('an initial stable offset can establish the baseline, but a rising partial shot cannot', () => {

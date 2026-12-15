@@ -631,7 +631,7 @@ export function t(source, values) {
 }
 
 export function localizedError(source, values) {
-  const localize = () => t(source, values)
+  const localize = typeof source === 'function' ? source : () => t(source, values)
   return Object.assign(new Error(localize()), { localize })
 }
 
