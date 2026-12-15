@@ -45,7 +45,7 @@ const profileButton = get('#profiles')
 const readings = Object.fromEntries(many('[data-read]').map(node => [node.dataset.read, node]))
 const names = { idle: '就绪', booting: '启动中', sleeping: '休眠', heating: '加热中', preheating: '预热中',
   steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam: '蒸汽', hotWater: '热水', flush: '冲洗', cleaning: '清洁', descaling: '除垢', needsWater: '请加水', error: '机器异常' }
-const reasons = { stoppingBackstop:'停机超时保护', targetWeight: '达到目标液重', targetVolume: '达到目标水量', apiStop: '手动停止', appStop: 'App 停止',
+const reasons = { stoppingBackstop:'液重稳定等待结束', targetWeight: '达到目标液重', targetVolume: '达到目标水量', apiStop: '手动停止', appStop: 'App 停止',
   machineEnded: '机器结束', noScale: '未连接秤', tareUnconfirmed: '秤未归零', disconnected: '设备断开', error: '机器报错' }
 const recorder = new Recorder()
 const completion = new Completion()

@@ -190,3 +190,22 @@ test('a cup lift after the first drop leaves comparison cells blank even when th
   assert.equal(result.issue,'changed')
   assert.equal(result.netWeight,null)
 })
+
+
+test('settling timeout only supplies a fallback until the matching saved reason arrives', () => {
+  for (const reason of ['targetWeight','apiStop']) {
+    const recorder = new Recorder()
+    recorder.reset(null,'cup')
+    recorder.points = [{time:1,weight:30}]
+    const finalize = {shotId:'cup',decision:{kind:'finalize',reason:'stoppingBackstop'}}
+    recorder.shotEvent({shotId:'cup',decision:{kind:'stop',reason}})
+    recorder.shotEvent(finalize)
+    assert.equal(recorder.reason,reason)
+    recorder.reason = ''
+    recorder.shotEvent(finalize)
+    assert.equal(recorder.reason,'stoppingBackstop')
+    recorder.saved({id:'cup',stopReason:reason})
+    recorder.shotEvent(finalize)
+    assert.equal(recorder.reason,reason)
+  }
+})

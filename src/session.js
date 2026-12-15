@@ -73,7 +73,8 @@ export class Recorder {
     if (this.shotId && frame.shotId && frame.shotId !== this.shotId) return
     if (frame.scaleLost) this.scaleLost = true
     const decision = frame.decision
-    if (['stop', 'abort', 'terminal', 'finalize'].includes(decision?.kind)) this.reason = decision.reason
+    if (['stop', 'abort', 'terminal'].includes(decision?.kind)) this.reason = decision.reason
+    if (decision?.kind === 'finalize' && !this.reason) this.reason = decision.reason
   }
 
   receive(frame, plan, scale) {
@@ -137,7 +138,7 @@ export class Recorder {
       this.finalMass = yieldWeight
       this.verified = true
     }
-    if (record.stopReason && this.reason !== 'stoppingBackstop') this.reason = record.stopReason
+    if (record.stopReason) this.reason = record.stopReason
   }
 }
 

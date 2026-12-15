@@ -7,7 +7,7 @@ const english = {
   "当前浏览器无法播放提示音，请检查声音权限。": "Audio unavailable. Check browser sound permissions.",
   "蒸汽冲洗": "Steam rinse",
   "空气排放": "Air purge",
-  "停机超时保护": "Stop timeout",
+  "液重稳定等待结束": "Yield settling window ended",
   "已确认停机。": "Machine stopped.",
   "稳定液重": "Settled yield",
   "正在请求停机，请核对机器状态。": "Stop requested. Check the machine.",
