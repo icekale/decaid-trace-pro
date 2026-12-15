@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.6.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.6.3/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.0/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -33,7 +33,15 @@ On smaller screens, tap **Expand** to give the chart more room. Hold a purple ha
 
 **Keep five profiles within reach.** Tap an empty pin to assign a profile. Hold a pin to replace or clear it, or drag it to reorder. On a small screen, select an assigned pin in **Settings → Chart → Pinned profiles** and tap **Move left** or **Move right**. The 94 stock profiles in Decaid 0.9.5 have Chinese display names and retain their original names in English. The library opens on Espresso. Swipe the category bar for pour-over, tea and service profiles. Those use their dedicated Decaid tools or machine controls.
 
+Open **···** beside a profile to review its versions or copy it to a draft. Change a stage and save a copy to keep the previous version. Decaid reuses profiles with identical execution parameters. Rename or archive custom profiles here and use **Archived** to bring them back. Usage counts and the latest rating come from shot history.
+
 ## Compare two shots
+
+Open **History → Filters** to narrow the list by beans, batch, grinder, exact profile name or rating. Keywords also search tasting notes. Select a shot, tap **Compare as A**, then choose B. Align the curves by start or first drop and drag the cursor to read both samples. Gaps and missing values show a dash. Set either shot as a reference to keep it across restarts.
+
+**Shot recap** appears in the toolbar after a complete shot with measured yield has been saved. Review target error, rate the shot, add notes or compare with the previous shot. **Brew again** opens the usual confirmation for the current recipe. **History → Trends** shows 7 or 30 local calendar days. Variation is the population standard deviation of available values. Coffee usage uses the recorded dose or the recipe dose.
+
+Export a page, a pair or a reporting period as CSV or JSON. JSON includes the original records and samples. Open a single shot for a PNG pressure chart. In a WebView that blocks downloads, select the text or save the image from the preview.
 
 After a shot, drag across the chart to inspect a sample. Open **History**, select an earlier shot and tap **Overlay reference**. Tap **Reference** on the dashboard to see the numbers or remove the overlay.
 
@@ -64,12 +72,13 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Pro gives the chart the fu
 | --- | --- |
 | ![Light Classic layout with the cup beside the pressure chart](media/en-classic-light.png) | ![Dark Minimal layout with four large readings](media/en-minimal-dark.png) |
 
-- **Beans** tracks roast batches, roast date, grinder and setting. Select **Use batch** to prepare the next shot. To update inventory manually, choose **Adjust stock → Deduct one dose → Save batch**.
+- **Beans** tracks roast batches, roast date, grinder and setting. Select **Use batch** to prepare the next shot. Check remaining doses, reuse a grind setting and see the top-rated shot. The low-stock threshold defaults to 54 g. Use **Adjust stock** for corrections.
+- **Stock deduction** in Trace Pro is off by default. When DYE2 manages inventory, Trace Pro leaves deductions to DYE2. Otherwise confirm a deduction in the shot details or enable **Settings → Display → Deduct after a shot** on one device. Each shot ID is recorded in Decaid. If a write is uncertain, check the batch balance. Decaid offers no atomic cross-device stock update.
 - **History** stores ratings and tasting notes. Mark a favorite shot for a bean to find it again from the bean details.
 - **Shot sound** is on by default. To disable it or try the sound, open **Settings → Display → Shot sound**. Trace Pro tries to enable audio on opening or resuming, including for shots started at the group head. If the browser requires a gesture, tap the page or choose **Preview sound**. A single local chime follows sustained weight gain, a matching shot completion event and an idle machine. Preheat cancellations, maintenance, disconnects and history playback stay silent. The demo supports the same chime. Use your device’s media volume.
-- **Display** controls language, theme, layout, reading order, precision and automatic replay. **Chart** controls trace visibility, colors, line weight, pressure error and pins. **Devices** shows connections and offers tank-level calibration after a refill.
+- **Display** controls language, theme, layout, reading visibility and order, precision, focus during shots and automatic replay. **Chart** controls trace visibility, colors, line weight, pressure error and pins. **Devices** shows connections and offers tank-level calibration after a refill.
 
-Decaid stores profiles, beans, batches, grinders and shot records. This device stores display preferences, pins, favorites, recently used profiles and best-shot marks under the skin ID `trace-pro`. Before switching tablets or browsers, choose **Settings → Display → Favorites and bookmarks → Back up to Decaid**. Connect to the same Decaid instance and choose **Restore from Decaid** to recover pins, favorites, recent profiles and best-shot marks. Each backup replaces the previous one. If this device has no pins, favorites or best-shot marks, Trace Pro asks again before replacing the backup, even when recent profiles are present. Restoring replaces local bookmarks. Appearance and tank calibration stay on this device.
+Decaid stores profiles, beans, batches, grinders and shot records. This device stores display preferences, pins, favorites, recently used profiles and best-shot marks under the skin ID `trace-pro`. Before switching tablets or browsers, choose **Settings → Display → Favorites and bookmarks → Back up to Decaid**. Connect to the same Decaid instance and choose **Restore from Decaid** to recover pins, favorites, recent profiles and best-shot marks. Each backup replaces the previous one. If this device has no pins, favorites or best-shot marks, Trace Pro asks again before replacing the backup, even when recent profiles are present. New backups include display preferences, colors, sound, tank calibration and the reference shot. After restoring on another device, check tank calibration and enable automatic deduction only on your chosen device. Earlier backups restore bookmarks only.
 
 ## Machine controls and stopping
 

@@ -1,6 +1,10 @@
+import { dyeManagesStock, beanPatch, remaining, saveMark, shotDose, deduct } from './inventory.js'
 import { countLabel, language, t } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
-import { recordedShot, summary, weightNotice } from './session.js'
+import { analyze, detailsFor, metadata, statsFor } from './analysis.js'
+import { compareShots, exportActions, numbers, ratioText, trends } from './reports.js'
+import { titles } from './catalog.js'
+import { weightNotice } from './session.js'
 
 const id = encodeURIComponent
 const compact = items => items.filter(Boolean).join(' · ')
@@ -77,7 +81,13 @@ export function journal(ui) {
     submit(panel,t('保存咖啡豆'),async()=>{
       if (!name.value.trim() || !roaster.value.trim()) throw Error(t('请填写豆名和烘焙商。'))
       const data = {name:name.value.trim(),roaster:roaster.value.trim(),region:region.value,processing:processing.value,notes:notes.value}
-      const saved = await request(bean ? 'beans/'+id(bean.id) : 'beans',bean ? 'PUT' : 'POST',data)
+      let saved
+      if (bean) {
+        const path = 'beans/'+id(bean.id)
+        const fresh = await request(path)
+        const patch = beanPatch(bean,fresh,data)
+        saved = Object.keys(patch).length ? await request(path,'PUT',patch) : fresh
+      } else saved = await request('beans','POST',data)
       if (panel.isConnected) saved?.id ? details(saved) : beans()
     })
   }
@@ -92,20 +102,41 @@ export function journal(ui) {
     button(actions,t('＋ 添加批次'),()=>batchForm(bean))
     button(actions,t('萃取记录'),()=>history(bean.id))
     try {
-      const [stock,page] = await Promise.all([request('beans/'+id(bean.id)+'/batches'),request('shots?beanId='+id(bean.id)+'&limit=1')])
+      filters = {beanId:bean.id}
+      offset = 0
+      pick = null
+      const [stock,rows] = await Promise.all([request('beans/'+id(bean.id)+'/batches'),metadata(gateway,()=>panel.isConnected,filters)])
       if (!panel.isConnected) return
-      const last = page.items[0]
-      if (last) {
-        const plan = planOf(last.workflow)
-        item(panel, t('上次 · ') + shortName(plan.profile.title), contextLine(gateway.displayContext(plan.context)),
-          () => shot(last.id,bean.id), doseLine(plan), date(last.timestamp))
+      const {rating,common,highest} = statsFor(rows)
+      numbers(ui,panel,[[t('杯数'),rows.length],[t('平均评分'),pretty(rating)],[t('常用曲线'),shortName(common?.title) || '—']])
+      const marked = rows.find(row=>row.id===best.get(bean.id))
+      const featured = new Map()
+      for (const [label,record] of [[t('上次 · '),rows[0]],[t('最高分 · '),highest],[t('★ 最佳')+' · ',marked]]) {
+        if (record) featured.set(record,(featured.get(record) || '')+label)
       }
-      if (best.get(bean.id)) button(panel,t('查看最佳记录'),()=>shot(best.get(bean.id),bean.id))
+      for (const [record,title] of featured) {
+        const plan = planOf(record.workflow)
+        const ctx = plan.context
+        const rating = record.annotations?.enjoyment
+        item(panel,title+shortName(plan.profile.title),contextLine(gateway.displayContext(ctx)),
+          ()=>shot(record.id),doseLine(plan),compact([rating!=null ? rating+t(' 分') : '',date(record.timestamp)]))
+        if (ctx.grinderSetting) {
+          button(panel,t('复用研磨刻度')+' · '+ctx.grinderSetting,()=>{
+            const {grinderSetting,grinderId,grinderModel,grinderBurrs,grinderRpm} = ctx
+            try { ui.setContext({grinderSetting,grinderId,grinderModel,grinderBurrs,grinderRpm}) }
+            catch (err) { error(panel,err) }
+          })
+        }
+      }
       append('h3',t('烘焙批次'),panel)
       if (!stock.length) append('p',t('添加烘焙批次后即可选用这款豆子。'),panel)
       for (const batch of stock) {
         const row = append('div','',panel,'stock')
-        append('p',batchLine(batch),row)
+        const dose = gateway.plan?.dose
+        const left = batch.weightRemaining
+        const cups = dose > 0 && left != null ? t('约 {n} 杯',{n:Math.floor(left/dose)}) : ''
+        const low = ui.preferences.lowStock > 0 && left != null && left <= ui.preferences.lowStock
+        append('p',compact([batchLine(batch),cups,low ? t('低库存') : '']),row,low ? 'warning' : '')
         button(row,t('选用此批'),()=>grinders(bean,batch))
         button(row,t('调整库存'),()=>batchForm(bean,batch))
       }
@@ -120,9 +151,19 @@ export function journal(ui) {
     const weight = field(panel,batch ? t('剩余克数') : t('初始克数'),batch?.weightRemaining,'number',0,1000000,.1)
     if (batch) {
       const dose = gateway.plan?.dose
-      if (dose > 0 && batch.weightRemaining != null) button(panel,t('扣除一杯 ') + pretty(dose) + ' g',()=>{
-        weight.value = Math.max(0, Math.round((+weight.value-dose)*10)/10)
-      })
+      if (dose > 0 && batch.weightRemaining != null) {
+        const subtract = button(panel,t('扣除一杯 ') + pretty(dose) + ' g',()=>{
+          try {
+            if (!weight.checkValidity()) throw Error(t('请输入有效克数。'))
+            weight.value = remaining(weight.value,dose)
+          } catch (err) { error(panel,err) }
+        })
+        subtract.disabled = true
+        dyeManagesStock(gateway).then(managed=>{
+          subtract.disabled = managed
+          if (managed) subtract.textContent = t('库存由 DYE2 管理，请查看批次余量。')
+        }).catch(err=>error(panel,err))
+      }
     }
     submit(panel,t('保存批次'),async()=>{
       if (!weight.value || !weight.checkValidity()) throw Error(t('请输入有效克数。'))
@@ -170,82 +211,234 @@ export function journal(ui) {
     } catch (err) { error(panel,err) }
   }
 
-  async function history(beanId = '', offset = 0) {
-    const panel = sheet('shots',beanId ? t('这款豆子的记录') : t('萃取历史'))
+  let filters = {}
+  let offset = 0
+  let pick = null
+
+  function history(beanId = '') {
+    filters = beanId ? {beanId} : {}
+    offset = 0
+    pick = null
+    return list()
+  }
+
+  async function list() {
+    const panel = sheet('shots',pick ? t('选择第二杯 B') : t('萃取历史'))
     if (!panel) return
     const actions = append('div','',panel,'filters')
-    if (beanId) button(actions,t('全部记录'),()=>history())
-    if (ui.ghost()) button(actions,t('移除参考曲线'),()=>{setGhost(null);close()})
-    const status = append('p',t('读取中…'),panel)
+    const open = button(actions,t('筛选'),()=>{form.hidden = controls.hidden = !form.hidden})
+    const favorites = button(actions,t('★ 最佳'),()=>{
+      filters.best = !filters.best
+      offset = 0
+      list()
+    })
+    favorites.setAttribute('aria-pressed',!!filters.best)
+    button(actions,t('萃取统计'),()=>trends(ui,list))
+    if (pick) button(actions,t('取消对比'),()=>{pick=null;list()})
+    if (ui.reference?.() || ui.ghost()) button(actions,t('移除参考曲线'),()=>{setGhost(null);close()})
+    const form = append('div','',panel,'history-filters')
+    const inputs = {}
+    for (const [key,label] of [['search',t('关键词')],['profileTitle',t('曲线名称')]]) {
+      const input = append('input','',form,'entry')
+      input.type = 'search'
+      input.placeholder = label
+      input.setAttribute('aria-label',label)
+      input.value = filters[key] || ''
+      inputs[key] = input
+    }
+    const options = (key,label,items)=>{
+      const select = append('select','',form,'entry')
+      select.setAttribute('aria-label',label)
+      append('option',label,select).value = ''
+      for (const [value,text] of items) append('option',text,select).value = value
+      if (filters[key] && !items.some(([value])=>value===filters[key])) append('option',filters[key],select).value=filters[key]
+      select.value = filters[key] || ''
+      inputs[key] = select
+      return select
+    }
+    options('minEnjoyment',t('最低评分'),[5,6,7,8,9,10].map(n=>[String(n),'≥ '+n+t(' 分')]))
+    options('order',t('最新在前'),[['asc',t('最早在前')]])
+    const controls = append('div','',panel,'filters')
+    const apply = button(controls,t('应用筛选'),()=>{
+      filters = {best:filters.best}
+      for (const [key,input] of Object.entries(inputs)) if (input.value.trim()) filters[key] = input.value.trim()
+      offset = 0
+      list()
+    },'emphasis')
+    button(controls,t('重置'),()=>{filters={};offset=0;list()})
+    form.onkeydown = event=>{if (event.key==='Enter') apply.click()}
+    const filtered = Object.keys(filters).some(key=>key!=='best')
+    open.setAttribute('aria-pressed',filtered)
+    form.hidden = controls.hidden = !filtered
+    const wait = append('p',t('读取中…'),panel)
+    const rows = append('div','',panel)
+    const active = ()=>panel.isConnected
+    async function choices() {
+      const [beans,batches,mills] = await Promise.all(['beans','bean-batches','grinders'].map(path=>request(path).catch(()=>[])))
+      if (!active()) return
+      const bean = options('beanId',t('全部豆子'),beans.map(row=>[row.id,row.name]))
+      const batch = options('beanBatchId',t('烘焙批次'),batches.map(row=>[row.id,compact([beans.find(b=>b.id===row.beanId)?.name,roastDay(row),row.roastLevel]) || row.id]))
+      options('grinderId',t('磨豆机'),mills.map(row=>[row.id,row.model]))
+      bean.onchange = ()=>{
+        for (const [i,item] of batches.entries()) batch.options[i+1].hidden = !!bean.value && item.beanId!==bean.value
+        if (batch.selectedOptions[0]?.hidden) batch.value = ''
+      }
+      bean.onchange()
+    }
+    apply.disabled = true
+    choices().catch(err=>error(panel,err)).finally(()=>{apply.disabled=false})
     try {
-      const query = new URLSearchParams({offset,limit:20})
-      if (beanId) query.set('beanId',beanId)
-      const page = await request('shots?'+query)
-      if (!panel.isConnected) return
-      status.textContent = page.items.length ? (offset+1)+'–'+(offset+page.items.length)+' / '+countLabel(page.total,'杯') : t('暂无记录。')
+      const {best:onlyBest,...query} = filters
+      if (query.profileTitle) query.profileTitle = Object.keys(titles).find(key=>titles[key]===query.profileTitle) || query.profileTitle
+      const size = 20
+      let page
+      const stars = new Set(best.values())
+      if (onlyBest) {
+        const matches = stars.size ? (await metadata(gateway,active,query)).filter(row=>stars.has(row.id)) : []
+        page = {total:matches.length,items:matches.slice(offset,offset+size)}
+      } else page = await request('shots?'+new URLSearchParams({...query,offset,limit:size}))
+      if (!active()) return
+      if (offset && !page.items.length) { offset = Math.max(0,offset-size); return list() }
+      wait.textContent = page.items.length ? (offset+1)+'–'+(offset+page.items.length)+' / '+countLabel(page.total,'杯') : t('暂无记录。')
+      const stats = []
       for (const record of page.items) {
         const plan = planOf(record.workflow)
         const rating = record.annotations?.enjoyment
-        const row = item(panel, shortName(plan.profile.title), contextLine(gateway.displayContext(plan.context)),
-          () => shot(record.id,beanId,offset), rating != null ? rating + t(' 分') : '', doseLine(plan))
-        append('small', date(record.timestamp), row.firstElementChild, 'journal-date')
-        if ([...best.values()].includes(record.id)) {
-          append('span', t('★ 最佳'), row.querySelector('strong'), 'journal-best')
-        }
+        const row = item(rows,shortName(plan.profile.title),contextLine(gateway.displayContext(plan.context)),
+          ()=>shot(record.id),rating!=null ? rating+t(' 分') : '',pretty(shotDose(record))+' g → …')
+        if (pick?.record.id===record.id) row.disabled = true
+        append('small',date(record.timestamp),row.firstElementChild,'journal-date')
+        if (stars.has(record.id)) append('span',t('★ 最佳'),row.querySelector('strong'),'journal-best')
+        stats.push(row.querySelector('.journal-aside small'))
       }
-      if (offset) button(panel,t('上一页'),()=>history(beanId,offset-20))
-      if (offset+20 < page.total) button(panel,t('下一页'),()=>history(beanId,offset+20))
+      if (offset) button(panel,t('上一页'),()=>{offset-=size;list()})
+      if (offset+size < page.total) button(panel,t('下一页'),()=>{offset+=size;list()})
+      const results = []
+      await detailsFor(gateway,page.items,active,(value,i)=>{
+        stats[i].textContent = value ? pretty(value.dose)+' → '+pretty(value.stats.netWeight)+' g · '+ratioText(value)+' · '+pretty(value.stats.duration)+' s' : '—'
+        results[i] = value
+      })
+      if (active() && results.length && results.every(Boolean)) {
+        append('small',t('导出本页记录'),panel)
+        exportActions(ui,panel,results)
+      }
     } catch (err) { error(panel,err) }
   }
 
-  async function shot(shotId,beanId='',offset=0) {
-    const panel = sheet('record',t('萃取详情'))
+  async function shot(shotId,recap=false,stockMessage='') {
+    if (recap) { pick=null; filters={}; offset=0 }
+    const panel = sheet('record',recap ? t('萃取总结') : t('萃取详情'))
     if (!panel) return
-    button(panel,t('返回历史'),()=>history(beanId,offset))
+    if (stockMessage) append('p',stockMessage,panel)
+    if (recap) button(panel,t('收起'),close)
+    else button(panel,t('返回历史'),list)
     try {
       const path = 'shots/'+id(shotId)
       const record = await request(path)
       if (!panel.isConnected) return
-      const plan = planOf(record.workflow)
-      const shotData = recordedShot(record)
-      const samples = shotData.points
-      const stats = summary(samples, shotData.finalMass)
-      const title = shortName(plan.profile.title)
-      append('h3',title+' · '+doseLine(plan),panel)
+      const data = analyze(record,recap && ui.recorder.shotId===shotId ? ui.recorder : null)
+      const {plan,stats,points,dose,delta} = data
+      if (!recap && pick && pick.record.id!==shotId) {
+        const first = pick
+        pick = null
+        return compareShots(ui,first,data,comparison,list)
+      }
+      append('h3',shortName(data.title),panel)
       append('p',compact([date(record.timestamp),contextLine(gateway.displayContext(plan.context))]),panel)
+      numbers(ui,panel,[[t('粉量'),pretty(dose)+' g'],[t('液重'),pretty(stats.netWeight)+' g'],[t('粉液比'),ratioText(data)],
+        [t('总时长'),pretty(stats.duration)+' s'],[t('首滴估算 s'),pretty(stats.first)],[t('出液时长 s'),pretty(stats.output)],
+        [t('平均杯流 g/s'),pretty(stats.average)],[t('峰压'),pretty(stats.peak)+' bar'],[t('液重偏差'),(delta>0?'+':'')+pretty(delta)+' g']])
+      if (stats.issue) append('p',weightNotice(stats.issue),panel,'warning')
       const actions = append('div','',panel,'filters')
-      if (samples.length) button(actions,t('叠加参考曲线'),()=>{setGhost({title:plan.profile.title,points:samples.map((point,i)=>({...point,weight:stats.net[i]})),stats});close()})
-      button(actions,t('复用配方'),()=>selectProfile(plan.profile,plan))
-      const bucket = beanId || (plan.context.beanBatchId ? (await request('bean-batches/'+id(plan.context.beanBatchId)).catch(()=>null))?.beanId : '')
+      if (recap) {
+        button(actions,t('再来一杯'),ui.confirmStart).disabled = !ui.canStart()
+        button(actions,t('对比上一杯'),async()=>{
+          try {
+            const page = await request('shots?limit=2')
+            const previous = page.items.find(row=>row.id!==shotId && Date.parse(row.timestamp)<=Date.parse(record.timestamp))
+            if (!previous) throw Error(t('暂无记录。'))
+            const prior = await request('shots/'+id(previous.id))
+            if (panel.isConnected) compareShots(ui,analyze(prior),data,comparison,list)
+          } catch (err) { error(panel,err) }
+        })
+      }
+      if (points.length) button(actions,t('叠加参考曲线'),()=>{setGhost(data);close()})
+      button(actions,t('选为 A 对比'),()=>{pick=data;offset=0;list()})
+      button(actions,t('复用配方'),()=>selectProfile(plan.profile,plan,null,record.workflow?.profileHash))
+      const batchId = plan.context.beanBatchId
+      const bucket = batchId ? (await request('bean-batches/'+id(batchId)).catch(()=>null))?.beanId : null
       if (!panel.isConnected) return
-      if (bucket) button(actions,best.get(bucket) === shotId ? t('取消最佳') : t('设为此豆最佳'),()=>{
-        if (best.get(bucket) === shotId) best.delete(bucket)
-        else best.set(bucket,shotId)
-        try { if (!gateway.demo) localStorage.setItem(bestKey,JSON.stringify([...best])) } catch { return error(panel,Error(t('最佳记录仅在本次打开期间有效。'))) }
-        shot(shotId,beanId,offset)
-      })
-      comparison(panel,stats,current())
+      if (bucket && dose) {
+        const stock = button(actions,t('扣除一杯 ')+pretty(dose)+' g',async()=>{
+          if (!stock.dataset.confirm) {
+            stock.dataset.confirm = 'true'
+            stock.textContent = t('确认从这杯的批次扣减 {dose} g？',{dose:pretty(dose)})
+            return
+          }
+          stock.disabled = true
+          try {
+            stock.textContent = await deduct(gateway,record) ? t('已扣库存') : t('此杯已扣库存')
+          } catch (err) { error(panel,err); stock.disabled=false }
+        })
+        dyeManagesStock(gateway).then(managed=>{
+          if (!managed || !stock.isConnected) return
+          stock.disabled = true
+          stock.textContent = t('库存由 DYE2 管理，请查看批次余量。')
+        }).catch(()=>{})
+      }
+      if (bucket) {
+        const label = ()=>best.get(bucket) === shotId ? t('取消最佳') : t('设为此豆最佳')
+        const mark = button(actions,label(),()=>{
+          try {
+            saveMark(best,bucket,shotId,entries=>{
+              if (!gateway.demo) localStorage.setItem(bestKey,JSON.stringify(entries))
+            })
+            mark.textContent = label()
+          } catch { error(panel,Error(t('本机存储空间不足，标记未保存。'))) }
+        })
+      }
       const rating = field(panel,t('评分 · 0–10'),record.annotations?.enjoyment,'number',0,10,.1)
       const notes = field(panel,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
       submit(panel,t('保存评分与笔记'),async()=>{
         if (!rating.checkValidity()) throw Error(t('请填写 0 至 10 的分数。'))
         const fresh = await request(path)
-        if (fresh.updatedAt !== record.updatedAt) throw Error(t('记录已更新，请重新打开。'))
+        if (fresh.updatedAt !== record.updatedAt || fresh.annotations?.enjoyment !== record.annotations?.enjoyment ||
+            (fresh.annotations?.espressoNotes ?? fresh.shotNotes) !== (record.annotations?.espressoNotes ?? record.shotNotes)) {
+          throw Error(t('记录已更新，请重新打开。'))
+        }
         await request(path,'PUT',{annotations:{enjoyment:rating.value ? +rating.value : null,espressoNotes:notes.value}})
-        if (panel.isConnected) history(beanId,offset)
+        if (panel.isConnected) {
+          if (recap) close()
+          else list()
+          ui.notice(t('评分和笔记已保存。'))
+        }
       })
+      if (!recap) comparison(panel,stats,current())
+      exportActions(ui,panel,[data])
     } catch (err) { error(panel,err) }
   }
 
-  function comparison(panel,reference,actual) {
+  function comparison(panel,reference,actual,pair) {
     if (reference.issue || actual.issue) append('p',weightNotice(reference.issue || actual.issue),panel,'warning')
     const table = append('table','',panel,'comparison')
     const header = append('tr','',table)
-    for (const label of [t('指标'),t('所选记录'),t('本页上杯'),t('差值')]) append('th',label,header)
+    for (const label of [t('指标'),pair ? 'A' : t('所选记录'),pair ? 'B' : t('本页上杯'),t('差值')]) append('th',label,header)
     const metrics = [
       ['first', t('首滴估算 s'), 1], ['peak', t('峰压 bar'), 2], ['average', t('平均杯流 g/s'), 2],
       ['duration', t('总时长 s'), 1], ['output', t('出液时长 s'), 1], ['weight', t('液重 g'), 1]
     ]
+    if (pair) {
+      const row = append('tr','',table)
+      for (const text of [t('研磨刻度'),...pair.map(shot=>shot.plan.context.grinderSetting || '—'),'—']) append('td',text,row)
+      const mean = (shot,key)=>{
+        const values = shot.points.map(point=>point[key]).filter(Number.isFinite)
+        return values.length ? values.reduce((sum,value)=>sum+value,0)/values.length : null
+      }
+      const measures = shot=>({...shot.stats,dose:shot.dose,temperature:mean(shot,'temperature'),inlet:mean(shot,'inlet'),rating:shot.record.annotations?.enjoyment})
+      reference = measures(pair[0])
+      actual = measures(pair[1])
+      metrics.push(['dose',t('粉量')+' g',1],['temperature',t('平均水温')+' °C',1],['inlet',t('平均进水')+' mL/s',2],['rating',t('评分'),1])
+    }
     const valueOf = (stats, key) => key === 'weight' && 'netWeight' in stats ? stats.netWeight : stats[key]
     for (const [key, label, digits] of metrics) {
       const row = append('tr', '', table)
@@ -261,5 +454,5 @@ export function journal(ui) {
     best.clear()
     for (const [bean,shot] of entries) best.set(bean,shot)
   }
-  return { beans, history, comparison, snapshot:()=>[...best], restore }
+  return { beans, history, shot, comparison, snapshot:()=>[...best], restore }
 }

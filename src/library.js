@@ -1,5 +1,6 @@
 import { countLabel, t } from './i18n.js'
 import { baseline, pretty, shortName, stageName, segments, fingerprint, control, copy, checkPlan } from './recipe.js'
+import { catalogStats, metadata } from './analysis.js'
 import { categories, categoryIds, categoryLabels, titles, uses } from './catalog.js'
 
 function preview(canvas, profile) {
@@ -21,6 +22,10 @@ function preview(canvas, profile) {
   pen.lineJoin = 'round'
   let prior
   for (const stage of stages) {
+    if (stage.start) {
+      pen.fillStyle = colors.getPropertyValue('--line')
+      pen.fillRect(4+stage.start*210/duration,0,2,90)
+    }
     pen.strokeStyle = colors.getPropertyValue(stage.mode === 'flow' ? '--inlet' : '--pressure')
     const x = 4 + stage.start * 210 / duration
     pen.beginPath()
@@ -149,7 +154,7 @@ export function library(ui) {
   function choose(item) {
     const profile = item.profile
     if (!gateway.workflowReady) { close(); notice(() => t('请等待读取当前工作流。'),true); return }
-    if (profile.beverage_type === 'espresso') return selectProfile(profile, null, () => remember(item.id))
+    if (profile.beverage_type === 'espresso') return selectProfile(profile, null, () => remember(item.id), item.id)
     if (ui.changed()) {
       const message = sheet('draft',t('请先处理当前草稿'))
       if (message) append('p',t('请先应用或还原意式草稿，再切换专用方案。'),message)
@@ -179,7 +184,16 @@ export function library(ui) {
     ui.submit(panel,t('保存到曲线库'),async()=>{
       if (!name.value.trim()) throw Error(t('请填写曲线名称。'))
       const profile = {...copy(plan.profile),title:name.value.trim(),notes:notes.value}
-      const result = await gateway.request('profiles','POST',{profile})
+      let parentId = ui.parentProfile()
+      if (parentId) {
+        try { await gateway.request('profiles/'+encodeURIComponent(parentId)) }
+        catch (err) {
+          if (err.status!==404) throw err
+          parentId = null
+        }
+      }
+      if (!panel.isConnected) return
+      const result = await gateway.request('profiles','POST',parentId ? {profile,parentId} : {profile})
       if (!panel.isConnected) return
       if (!result?.profile) throw Error(t('保存结果未确认，请重新读取曲线库。'))
       close()
@@ -187,7 +201,54 @@ export function library(ui) {
     })
   }
 
-  async function open(slot = null) {
+  async function versions(item) {
+    const {id,profile} = item
+    const path = 'profiles/'+encodeURIComponent(id)
+    const panel = sheet('versions',shortName(profile.title))
+    if (!panel) return
+    button(panel,t('返回曲线库'),()=>open())
+    if (profile.beverage_type==='espresso') button(panel,t('复制到草稿'),()=>choose(item))
+    if (!item.isDefault) {
+      const name = ui.field(panel,t('曲线名称'),profile.title)
+      ui.submit(panel,t('重命名'),async()=>{
+        const title = name.value.trim()
+        if (!title) throw Error(t('请填写曲线名称。'))
+        const fresh = await gateway.request(path)
+        if (fresh.profile.title!==profile.title) throw Error(t('记录已更新，请重新打开。'))
+        const result = await gateway.request(path,'PUT',{profile:{...fresh.profile,title}})
+        if (result?.profile?.title!==title) throw Error(t('保存结果未确认，请重新读取曲线库。'))
+        for (const pin of pins) if (pin?.id===id) pin.title = title
+        save()
+        if (panel.isConnected) open()
+      })
+      const hidden = item.visibility==='hidden'
+      const toggle = ui.submit(panel,hidden ? t('恢复到曲线库') : t('归档曲线'),async()=>{
+        if (!hidden && !toggle.dataset.confirm) {
+          toggle.dataset.confirm = 'true'
+          toggle.textContent = t('确认归档')
+          return
+        }
+        await gateway.request(path+'/visibility','PUT',{visibility:hidden?'visible':'hidden'})
+        if (panel.isConnected) open()
+      })
+    }
+    append('h3',t('曲线版本'),panel)
+    try {
+      const family = await gateway.request(path+'/lineage')
+      if (!panel.isConnected) return
+      for (const row of family) {
+        const draft = row.profile
+        if (!draft?.steps || row.visibility==='deleted') continue
+        const title = (row.id===id ? t('当前 · ') : '')+shortName(draft.title)
+        const entry = button(panel,title,()=>choose(row),'journal-row')
+        append('small',countLabel(draft.steps.length,'段')+' · '+pretty(baseline({profile:draft}))+' °C · '+row.id.slice(0,8),entry)
+        entry.disabled = draft.beverage_type!=='espresso'
+      }
+      append('small',t('选择版本载入草稿。调整分段后另存为新版本。'),panel)
+    } catch (err) { ui.error(panel,err) }
+  }
+
+  async function open(slot = null, archived = false) {
     const pinning = Number.isInteger(slot)
     const panel = sheet('profiles', pinning ? t('绑定常用曲线 ') + (slot + 1) : t('曲线库'))
     if (!panel) return
@@ -198,17 +259,19 @@ export function library(ui) {
     search.placeholder = t('中文、原名或作者')
     search.setAttribute('aria-label',t('搜索曲线'))
     if (!pinning && !checkPlan(ui.draftPlan())) button(toolbar,t('另存当前曲线'),saveCustom)
+    if (!pinning) button(toolbar,archived ? t('返回曲线库') : t('已归档'),()=>open(null,!archived))
     const tabs = append('div','',panel,'filters')
     const status = append('p',t('读取中…'),panel)
     const list = append('div','',panel,'profile-list')
     list.id = 'list'
-    let filter = 'espresso'
+    let filter = archived ? 'all' : 'espresso'
+    let usage = null
     const token = ++serial
     let records
     try {
-      const loaded = await gateway.profiles(true)
+      const loaded = archived ? await gateway.request('profiles?visibility=hidden') : await gateway.profiles(true)
       if (!panel.isConnected || token !== serial) return
-      records = loaded
+      records = loaded.filter(item=>Array.isArray(item.profile?.steps) && (!archived || !item.isDefault))
     } catch (error) {
       if (!panel.isConnected) return
       status.textContent = error.message
@@ -245,6 +308,7 @@ export function library(ui) {
           save()
           close()
         })
+        if (archived) entry.onclick = ()=>versions(item)
         entry.setAttribute('aria-current',item.id === gateway.workflow?.profileHash)
         if (!previews.has(item)) {
           const canvas = append('canvas','',entry)
@@ -260,7 +324,14 @@ export function library(ui) {
         append('small', detail.filter(Boolean).join(' · '), label)
         const specs = append('span', '', entry, 'profile-specs')
         append('span', countLabel(profile.steps.length,'段') + ' · ' + pretty(baseline({profile})) + ' °C', specs)
-        append('small', profile.author || 'Decaid', specs)
+        const used = append('small',profile.author || 'Decaid',specs)
+        used.dataset.profileId = item.id
+        used.dataset.profileTitle = profile.title
+        if (usage) fillUsage(used)
+        if (!pinning) {
+          const more = button(row,'···',()=>versions(item),'profile-more')
+          more.setAttribute('aria-label',t('曲线版本')+' · '+title)
+        }
         const fav = button(row,stars.has(item.id) ? '★' : '☆',()=>{
           if (stars.has(item.id)) stars.delete(item.id)
           else stars.add(item.id)
@@ -282,6 +353,15 @@ export function library(ui) {
       searchTimer = setTimeout(populate,120)
     }
     populate()
+    function fillUsage(node) {
+      const stats = usage.get(node.dataset.profileId) || usage.get(node.dataset.profileTitle)
+      node.textContent = countLabel(stats?.count || 0,'杯')+' · '+t('上次评分')+' '+pretty(stats?.rating)
+    }
+    if (!pinning) metadata(gateway,()=>panel.isConnected && token===serial).then(rows=>{
+      if (!panel.isConnected) return
+      usage = catalogStats(rows)
+      for (const node of list.querySelectorAll('[data-profile-id]')) fillUsage(node)
+    }).catch(()=>{})
   }
   renderSlots()
   return { open: () => open(), manage, renderSlots, snapshot, restore }

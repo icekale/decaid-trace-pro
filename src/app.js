@@ -60,6 +60,7 @@ let tankLevelBeforeDemo
 const layerKeys = many('[data-layer]').map(button => button.dataset.layer)
 const layers = new Set(layerKeys.filter(key => preferences[key]))
 let working = null
+let parentProfile = null
 let original = null
 let selected = 0
 let editing = false
@@ -129,6 +130,7 @@ function receive(kind, frame, localize) {
     if (started || gateway.dispensing && sheet.open) {
       closeSheet()
       if (started) {
+        workspace?.resetShot()
         cursor = null
         review = false
         notice()
@@ -147,6 +149,7 @@ function receive(kind, frame, localize) {
     recorder.settle(frame)
   } else if (kind === 'saved') {
     recorder.saved(frame)
+    workspace?.saved(frame)
   } else if (kind === 'shot') {
     recorder.shotEvent(frame)
   } else if (kind === 'gap') {
@@ -154,6 +157,7 @@ function receive(kind, frame, localize) {
     if (['start','apply','control','special'].includes(sheet.dataset.type)) closeSheet()
   } else if (kind === 'machineChanged') {
     recorder.reset()
+    workspace?.resetShot()
     review = false
     cursor = null
     if (working) notice(() => t('设备已变更，请核对配方后再应用'), true)
@@ -164,7 +168,10 @@ function receive(kind, frame, localize) {
       else if (sheet.dataset.type === 'apply') closeSheet()
     }
   } else if (kind === 'warning') notice(localize || frame, true)
-  if (completion.observe(kind,frame,recorder) && preferences.chime && !document.hidden) bell.play()
+  if (completion.observe(kind,frame,recorder) && !document.hidden) {
+    if (preferences.chime) bell.play()
+    workspace?.completed()
+  }
   const idle = kind === 'machine' || kind === 'scale' ? idleReadings(gateway,preferences.precision) : null
   if (idle && idle === previousIdle && priorMass === recorder.finalMass) return
   previousIdle = idle
@@ -220,6 +227,11 @@ function showReadings(view) {
   const pressure = point ? point.pressure : snapshot?.pressure
   const inlet = point ? point.inlet : snapshot?.flow
   const temperature = point ? point.temperature : snapshot?.mixTemperature
+  const targetTemp = point?.targetTemp ?? (point ? +plan?.profile.steps[point.phase]?.temperature : baseline(plan))
+  const showTemp = targetTemp > 0 && Number.isFinite(temperature) && (!live || fresh || inspector)
+  get('#tempDelta').hidden = !showTemp
+  get('.numbers .temperature').classList.toggle('has-target',showTemp)
+  if (showTemp) put(get('#tempDelta'),one(targetTemp)+'° · Δ '+(temperature>targetTemp?'+':'')+one(temperature-targetTemp))
   const outlet = point ? point.outlet : scale?.weightFlow
   const delta = point?.difference
   const stale = live && !fresh && !inspector
@@ -400,6 +412,7 @@ function clearDraft() {
   editing = false
   original = null
   working = null
+  parentProfile = null
   comparing = true
   selected = 0
   resetEditor()
@@ -410,6 +423,7 @@ function openEditor(index, next = 'target') {
   if (editing && !validFields()) { get('#fields input[aria-invalid=true]')?.focus(); return }
   if (!working) {
     working = copy(gateway.plan)
+    parentProfile = gateway.workflow?.profileHash
     original = copy(gateway.workflow)
   }
   editing = true
@@ -863,7 +877,7 @@ function confirmStart() {
   overview(gateway.plan)
 }
 
-function selectProfile(profile, historical = null, accepted) {
+function selectProfile(profile, historical = null, accepted, parent = null) {
   const key = fingerprint(gateway.workflow)
   if (!gateway.workflowReady) { notice(() => t('请先连接 Decaid 读取当前工作流。'), true); return }
   const next = historical ? copy(historical) : planOf({ profile, context:gateway.workflow?.context })
@@ -885,6 +899,7 @@ function selectProfile(profile, historical = null, accepted) {
     clearDraft()
     original = copy(gateway.workflow)
     working = next
+    parentProfile = parent
     openEditor(0, 'brew')
   })) return
   append('p',historical ? t('复用历史配方、粉量、目标液重、豆批次和研磨信息。') : t('沿用当前工作流的粉量和目标液重。确认应用后才会写入。'))
@@ -1062,6 +1077,7 @@ function resume() {
   if (document.visibilityState === 'hidden') return
   void bell.prepare(preferences.chime)
   gateway.connect()
+  void workspace.loadReference()
   requestDraw()
 }
 document.addEventListener('visibilitychange', () => {
@@ -1076,14 +1092,23 @@ function applyAppearance() {
   for (const key of ['pressure','target','inlet','outlet','temperature','weight','draft']) {
     screenPanel.style.setProperty('--'+key,preferences.colors[key] || '')
   }
-  preferences.order.forEach((key,index)=>{get('.numbers .'+key).style.order = index})
+  const count = preferences.order.length-preferences.hidden.length
+  const numbers = get('.numbers')
+  numbers.style.setProperty('--metrics',count)
+  numbers.style.setProperty('--compact',Math.min(count,3))
+  numbers.classList.toggle('single-row',count<=3)
+  preferences.order.forEach((key,index)=>{
+    const node = get('.numbers .'+key)
+    node.style.order = index
+    node.hidden = preferences.hidden.includes(key)
+  })
 }
 
 function connectWorkspace() {
   const draftContext = () => gateway.displayContext(working?.context || gateway.plan?.context || {})
   workspace = studio({
     gateway, get, put, openSheet, close:closeSheet, append, preferences, update:updatePreferences, recorder,
-    draw, notice, selectProfile, draftContext, draftPlan:()=>working || gateway.plan, changed, demo:toggleDemo,
+    draw, notice, selectProfile, draftContext, confirmStart, canStart:()=>!action.disabled && !gateway.canStop, draftPlan:()=>working || gateway.plan, parentProfile:()=>working ? parentProfile : gateway.workflow?.profileHash, changed, demo:toggleDemo,
     setContext: patch => {
       if (!usable(working || gateway.plan) || conflict() || (editing && !validFields())) throw Error(t('请先核对当前意式配方和草稿。'))
       closeSheet()
@@ -1114,12 +1139,14 @@ function toggleDemo() {
     }
     gateway = leaving ? new Gateway(location.href,receive) : new Demo(receive)
     recorder.reset()
+    workspace?.resetShot()
     review = false
     cursor = drag = null
     clearDraft()
     connectWorkspace()
     notice()
     gateway.connect()
+    void workspace.loadReference()
   })) append('p',t('切换会清空本页草稿和单杯回看。演示使用独立模拟数据，退出时清空。'))
 }
 

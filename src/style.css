@@ -858,3 +858,67 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen.editing .dock:not(.dispensing) { position:static }
   .screen.editing #shortcuts { display:none }
 }
+
+.screen .numbers { grid-template-columns:repeat(var(--metrics,6),minmax(0,1fr)) }
+.screen.focused #shortcuts,.screen.focused .workflow,.screen.focused #milestones { display:none }
+.screen.focused .chart-shell { flex:1 1 auto }
+#workbar #recap { color:var(--pressure); background:var(--active); font-weight:560 }
+#tempDelta { color:var(--soft); font-size:var(--caption); line-height:1.2 }
+.temperature.kpi { gap:2px }
+.coffee:before { content:''; position:absolute; inset:0 0 auto; height:11%; background:linear-gradient(#f6d29a,#db9848); border-radius:50% }
+.dripping .coffee:before { animation:crema 1.6s ease-in-out infinite alternate }
+@keyframes crema { from { transform:rotate(-2deg) } to { transform:rotate(2deg) } }
+@media (prefers-reduced-motion:reduce) {
+  .screen *,.screen *:before,.screen *:after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+}
+.metric-order { display:flex; align-items:center; gap:10px }
+.metric-order + .metric-order { border-top:1px solid var(--line) }
+.metric-toggle { flex:none; color:var(--pressure); text-align:center; min-width:52px; min-height:44px }
+#sheet[data-type=pair],#sheet[data-type=trends] { width:min(760px,95vw) }
+#sheet .entry,#sheet .workspace button,#sheet .setting-row select { min-height:44px }
+#list .profile-more { flex:none; width:44px; text-align:center; font-size:19px; color:var(--soft) }
+.history-filters,.report-numbers { display:grid; gap:8px; grid-template-columns:repeat(3,minmax(0,1fr)); padding:6px 0 }
+.report-numbers > div { padding:12px; border-radius:12px; background:var(--quiet); overflow-wrap:anywhere }
+.report-numbers small { margin:0 0 5px; color:var(--soft) }
+.report-numbers strong { font-size:clamp(16px,2.25vw,22px); font-weight:540 }
+.pair-key { display:flex; gap:10px; align-items:center; justify-content:space-between; margin-block:7px; overflow-wrap:anywhere }
+.pair-key button { flex:none }
+.pair-key strong { font-weight:530; color:var(--pressure) }
+.pair-key + .pair-key strong { color:var(--inlet) }
+.pair-chart,.share-card,.pair-range { width:100%; display:block }
+.pair-chart { touch-action:none; cursor:crosshair }
+.pair-range { accent-color:var(--pressure); margin:0; min-height:44px }
+.pair-head,.pair-samples > div { display:grid; grid-template-columns:1.5fr repeat(5,1fr); gap:5px; text-align:right; padding:8px 0; font-size:clamp(12px,2vw,15px) }
+.pair-head small { overflow-wrap:anywhere }
+.pair-head small:first-child { text-align:left }
+.pair-samples strong { text-align:left; color:var(--pressure) }
+.pair-samples div + div strong { color:var(--inlet) }
+.daily-chart { display:flex; gap:4px; height:152px; align-items:stretch; margin-top:12px }
+.daily-chart > div { flex:1; display:flex; flex-direction:column; justify-content:flex-end; text-align:center; font-size:12px }
+.daily-chart span { background:var(--pressure); color:var(--contrast); border-radius:5px 5px 0 0; position:relative }
+.daily-chart small { height:18px }
+.export-preview { overflow-wrap:anywhere }
+.export-preview a { display:block; padding:12px 0 }
+.comparison td { overflow-wrap:anywhere }
+@media (max-width:599px) and (orientation:portrait) {
+  .screen .numbers { grid-template-columns:repeat(var(--compact,3),minmax(0,1fr)) }
+  .screen .numbers.single-row { height:52px }
+}
+@media (max-height:820px), (max-width:920px) {
+  .numbers #tempDelta { font-size:11px }
+  .numbers .temperature { position:relative }
+  .numbers .temperature.has-target .label { display:none }
+  .numbers .temperature.has-target { gap:2px }
+}
+@media (max-width:550px) {
+  .history-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .report-numbers { gap:5px }
+  .report-numbers > div { padding:9px 6px }
+  .library-toolbar { flex-wrap:wrap; gap:6px }
+  .library-toolbar input { width:100%; flex-basis:100% }
+  .profile-row { gap:3px }
+  #list .profile-row button:first-child { padding-inline:0 }
+  .pair-head,.pair-samples > div { gap:2px; overflow-wrap:anywhere }
+  .daily-chart { gap:2px; overflow-x:auto }
+  .daily-chart > div { min-width:17px }
+}

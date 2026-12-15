@@ -3,7 +3,7 @@ import { localizedError } from './i18n.js'
 export const metrics = ['pressure','goal','deviation','inlet','outlet','temperature']
 
 export function defaults(theme) {
-  return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', colors: {}, stroke: 1, fullLevel: 0, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, chime: true, precision: 2 }
+  return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', focus: false, hidden: [], autoStock: false, lowStock: 54, colors: {}, stroke: 1, fullLevel: 0, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, chime: true, precision: 2 }
 }
 
 export function readPreferences(edition, storage) {
@@ -15,6 +15,8 @@ export function readPreferences(edition, storage) {
     const theme = saved?.theme ?? store.getItem('trace-pro:theme:' + edition)
     if (['night', 'day', 'auto'].includes(theme)) preferences.theme = theme
     if (['pro','classic','simple'].includes(saved?.layout)) preferences.layout = saved.layout
+    if ([0,36,54,72,90,180].includes(saved?.lowStock)) preferences.lowStock = saved.lowStock
+    if (Array.isArray(saved?.hidden)) preferences.hidden = metrics.filter(key=>saved.hidden.includes(key)).slice(0,metrics.length-1)
     if ([.75,1,1.5,2].includes(saved?.stroke)) preferences.stroke = saved.stroke
     if (Number.isFinite(saved?.fullLevel) && saved.fullLevel > 0) preferences.fullLevel = saved.fullLevel
     if (Array.isArray(saved?.order) && saved.order.length === metrics.length && metrics.every(key => saved.order.includes(key))) preferences.order = saved.order
@@ -58,8 +60,23 @@ export async function saveBookmarks(host, data, allowEmpty = false) {
   if (host.demo) throw localizedError('演示数据仅在本页使用。')
   const { library, best } = validateBookmarks(data)
   if (!allowEmpty && !library.pins.some(Boolean) && !library.stars.length && !best.length) return false
-  await host.request(bookmarkPath,'POST',{version:1,library,best})
+  const payload = data.preferences ? {version:2,library,best,...displayBackup(data)} : {version:1,library,best}
+  await host.request(bookmarkPath,'POST',payload)
   return true
+}
+
+function displayBackup(data) {
+  if (!data.preferences || !Array.isArray(data.preferences.order) || (data.reference != null && !validId(data.reference))) {
+    throw localizedError('未找到可用的收藏备份。')
+  }
+  const preferences = readPreferences('unified',{getItem:()=>JSON.stringify(data.preferences)})
+  for (const [key,value] of Object.entries(preferences)) {
+    const source = data.preferences[key]
+    const valid = key==='colors' ? source && Object.keys(source).length===Object.keys(value).length : JSON.stringify(source)===JSON.stringify(value)
+    if (!valid) throw localizedError('未找到可用的收藏备份。')
+  }
+  preferences.autoStock = false
+  return {preferences,reference:data.reference ?? null}
 }
 
 export async function loadBookmarks(host) {
@@ -68,19 +85,29 @@ export async function loadBookmarks(host) {
     if (error.status === 404) return null
     throw error
   })
-  if (saved?.version !== 1) throw localizedError('未找到可用的收藏备份。')
-  return validateBookmarks({library:saved.library, best:saved.best})
+  if (![1,2].includes(saved?.version)) throw localizedError('未找到可用的收藏备份。')
+  return validateBookmarks({library:saved.library, best:saved.best,...(saved.version === 2 ? displayBackup(saved) : {})})
 }
 
 export function restoreBookmarks(data, storage = localStorage) {
   validateBookmarks(data)
-  const old = storage.getItem('trace-pro:library')
-  storage.setItem('trace-pro:library',JSON.stringify(data.library))
+  const changes = new Map([['trace-pro:library',JSON.stringify(data.library)],['trace-pro:best',JSON.stringify(data.best)]])
+  if (data.preferences) {
+    changes.set('trace-pro:preferences:unified',JSON.stringify(data.preferences))
+    changes.set('trace-pro:reference',data.reference || '')
+  }
+  const previous = new Map()
   try {
-    storage.setItem('trace-pro:best',JSON.stringify(data.best))
+    for (const [key,value] of changes) {
+      const old = storage.getItem(key)
+      storage.setItem(key,value)
+      previous.set(key,old)
+    }
   } catch {
-    if (old == null) storage.removeItem('trace-pro:library')
-    else storage.setItem('trace-pro:library',old)
+    for (const [key,value] of [...previous].reverse()) {
+      if (value == null) storage.removeItem(key)
+      else storage.setItem(key,value)
+    }
     throw localizedError('本机存储空间不足，恢复失败。')
   }
 }

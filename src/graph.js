@@ -163,7 +163,7 @@ export function drawGraph(canvas, scene) {
   for (let row = 0; row <= rows; row++) {
     const fraction = row / rows
     const ordinate = levelAt(fraction * levelMax)
-    segment(left, ordinate, right, ordinate, grid, Math.max(.7, unit * .82))
+    segment(left, ordinate, right, ordinate, grid, Math.max(.8, unit * .9))
     label(pretty(fraction * levelMax), left - size * .52, ordinate, muted, 'right', size * .94)
     if (layers.has('weight')) label(pretty(tenthMass(fraction * weightMax)) + (row === rows ? 'g' : ''), right + size * .48, ordinate, color('weight'), 'left', annotation)
   }
@@ -196,7 +196,7 @@ export function drawGraph(canvas, scene) {
     label(text, position, ordinate, ink, 'center', labelSize, 600)
   }
   if (focus && !tuning) {
-    segment(cursor, edge + size * .3, cursor, bottom, color(inspector ? 'ink' : 'soft') + '91', 1.24 * unit, [2 * unit, 3.7 * unit])
+    segment(cursor, edge + size * .3, cursor, bottom, color(inspector ? 'ink' : 'soft') + '91', (inspector ? 1.9 : 1.24) * unit, [3 * unit, 3 * unit])
     if (inspector) bubble(one(focus.time) + ' s', capX, baseline - size * .27, color('ink'), color('paper'), annotation)
   }
   context.save()

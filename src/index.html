@@ -32,7 +32,7 @@
    </header>
    <div id="shortcuts">
    <nav id="workbar" aria-label="工作台">
-    <button id="beans">咖啡豆</button><button id="shots">历史</button><button id="ghost" hidden>参考曲线</button>
+    <button id="recap" hidden>萃取总结</button><button id="beans">咖啡豆</button><button id="shots">历史</button><button id="ghost" hidden>参考曲线</button>
     <button id="layout">专业</button><button id="demo" hidden>离线演示</button>
     <span id="devices"><span id="waterLevel"></span><span id="scaleStatus"><span id="scaleName"></span><span id="battery"></span></span></span>
    </nav>
@@ -44,7 +44,7 @@
     <div class="kpi deviation"><span class="label" id="differenceName">压力偏差</span><div class="value"><b data-read="difference">—</b><small id="differenceUnit">bar</small></div></div>
     <button class="kpi inlet" data-layer="inlet" aria-pressed="true" title="切换进水流量曲线"><span class="label">进水</span><div class="value"><b data-read="inlet">—</b><small>mL/s</small></div></button>
     <button class="kpi outlet" data-layer="outlet" aria-pressed="true" title="切换杯中流速曲线"><span class="label">杯流</span><div class="value"><b data-read="outlet">—</b><small>g/s</small></div></button>
-    <button class="kpi temperature" data-layer="temperature" aria-pressed="true" title="切换水温曲线"><span class="label">水温</span><div class="value"><b data-read="temperature">—</b><small>°C</small></div></button>
+    <button class="kpi temperature" data-layer="temperature" aria-pressed="true" title="切换水温曲线"><span class="label">水温</span><div class="value"><b data-read="temperature">—</b><small>°C</small></div><small id="tempDelta" hidden></small></button>
    </div>
    <div class="chart-shell" id="plot">
     <div id="cup" aria-label="出液进度"><div class="stream"></div><div class="glass"><div class="coffee"></div></div><span></span></div>

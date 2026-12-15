@@ -1,4 +1,4 @@
-import { copy, metric, tenth } from './recipe.js'
+import { copy, metric } from './recipe.js'
 import { t } from './i18n.js'
 
 const settlingLoss = .5
@@ -147,7 +147,7 @@ export class Recorder {
     if (base == null || Math.abs(base) >= .5 || issue === 'changed') {
       const couldIncludeCup = weight => {
         if (!Number.isFinite(weight)) return false
-        if (base == null) return tenth(saved) === tenth(weight)
+        if (base == null) return Math.abs(saved-weight) <= .05 + 1e-9
         return saved >= weight - settlingLoss && saved <= weight + settlingGain
       }
       if (couldIncludeCup(lastWeight)) return

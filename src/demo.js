@@ -38,6 +38,7 @@ export class Demo extends Gateway {
     this.workflow = {id:'demo',profile:copy(profiles[0]),profileHash:'demo0',context:{targetDoseWeight:18,targetYield:36,coffeeName:t('花园拼配'),coffeeRoaster:t('示例烘焙'),beanBatchId:'batch'},
       steamSettings:{targetTemperature:150,duration:30,flow:.8},hotWaterData:{targetTemperature:80,duration:25,volume:60,flow:6},rinseData:{targetTemperature:90,duration:3,flow:5}}
     this.library = copy(profiles.map((profile,i)=>({profile,id:'demo'+i,isDefault:true})))
+    this.store = new Map()
     this.data = {
       beans:[{id:'bean',name:t('花园拼配'),roaster:t('示例烘焙'),processing:t('水洗')}],
       'bean-batches':[{id:'batch',beanId:'bean',roastDate:new Date(Date.now()-864000000).toISOString(),weightRemaining:168,weight:250,roastLevel:t('中烘')}],
@@ -47,6 +48,18 @@ export class Demo extends Gateway {
     const plan = planOf(this.workflow)
     this.shots = [{id:'example',timestamp:new Date(origin).toISOString(),workflow:copy(this.workflow),annotations:{actualYield:36,enjoyment:8},
       measurements:Array.from({length:261},(_,i)=>sample(plan,i/10,origin,Math.max(0,i-40)*36/220))}]
+    const previous = copy(this.shots[0])
+    previous.id = 'previous'
+    previous.timestamp = new Date(origin-86400000).toISOString()
+    previous.workflow.profile = copy(profiles[1])
+    previous.workflow.profileHash = 'demo1'
+    previous.workflow.context.grinderId = 'mill'
+    previous.workflow.context.grinderModel = t('演示磨豆机')
+    previous.workflow.context.grinderSetting = '4.2'
+    previous.annotations = {actualYield:32,enjoyment:7.5}
+    const earlier = planOf(previous.workflow)
+    previous.measurements = Array.from({length:281},(_,i)=>sample(earlier,i/10,origin-86400000,Math.max(0,i-50)*32/230))
+    this.shots.push(previous)
   }
 
   get scaleName() { return t('演示秤') }
@@ -138,9 +151,30 @@ export class Demo extends Gateway {
     if (!this.online) throw localizedError('演示已关闭')
     const url = new URL(path,'http://localhost/')
     const [type,key,extra] = url.pathname.slice(1).split('/')
+    if (type === 'store') {
+      if (method === 'POST') this.store.set(path,copy(body))
+      return copy(this.store.get(path) ?? null)
+    }
     if (type === 'profiles') {
-      if (method !== 'POST') return copy(this.library)
-      const record = {profile:copy(body.profile),id:'demo'+this.library.length,isDefault:false}
+      if (key) {
+        const item = this.library.find(row=>row.id===key)
+        if (!item) throw localizedError('记录不存在')
+        if (extra === 'lineage') {
+          const family = [item]
+          let parent = item.parentId
+          while (parent) {
+            const row = this.library.find(candidate=>candidate.id===parent)
+            if (!row || family.includes(row)) break
+            family.unshift(row)
+            parent = row.parentId
+          }
+          return copy(family.concat(this.library.filter(row=>row.parentId===key)))
+        }
+        if (method === 'PUT' && !item.isDefault) Object.assign(item,copy(body))
+        return copy(item)
+      }
+      if (method !== 'POST') return copy(this.library.filter(row=>(row.visibility || 'visible') === (url.searchParams.get('visibility') || 'visible')))
+      const record = {profile:copy(body.profile),id:'demo'+this.library.length,isDefault:false,parentId:body.parentId}
       this.library.push(record)
       return copy(record)
     }
@@ -162,8 +196,19 @@ export class Demo extends Gateway {
     if (type === 'shots' && !key) {
       const filters = url.searchParams
       const offset = +filters.get('offset')
-      const rows = this.shots.filter(row=>!filters.has('beanId') || this.data['bean-batches'].some(batch=>batch.beanId===filters.get('beanId') && batch.id===row.workflow.context.beanBatchId))
-      return {total:rows.length,items:copy(rows.slice(offset,offset+(+filters.get('limit')||20)))}
+      const rows = this.shots.filter(row=>{
+        const ctx = row.workflow.context
+        if (filters.has('beanId') && !this.data['bean-batches'].some(batch=>batch.beanId===filters.get('beanId') && batch.id===ctx.beanBatchId)) return false
+        for (const key of ['grinderId','beanBatchId']) if (filters.has(key) && filters.get(key)!==ctx[key]) return false
+        if (filters.has('minEnjoyment') && !(row.annotations.enjoyment>=+filters.get('minEnjoyment'))) return false
+        const name = row.workflow.profile.title.toLowerCase()
+        if (filters.has('profileTitle') && !name.includes(filters.get('profileTitle').toLowerCase())) return false
+        const text = [name,ctx.coffeeName,ctx.coffeeRoaster,ctx.grinderModel,row.annotations.espressoNotes].join(' ')
+        return text.toLowerCase().includes((filters.get('search') || '').toLowerCase())
+      })
+      if (filters.get('order')==='asc') rows.reverse()
+      const items = rows.slice(offset,offset+(+filters.get('limit')||20)).map(({measurements,...record})=>record)
+      return {total:rows.length,items:copy(items)}
     }
     const batches = extra==='batches'
     const rows = type === 'shots' ? this.shots : this.data[batches?'bean-batches':type]

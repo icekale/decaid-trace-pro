@@ -370,7 +370,7 @@ test('missing tail samples keep a tared saved yield but reject gross cup reading
 
 test('a late scale connection keeps distinct saved yields without inferring a first drop', () => {
   const measurements = samples(readings(()=>0).fill(null,0,80))
-  for (const [actualYield,expected] of [[39.6,null],[40,40],[41.6,41.6]]) {
+  for (const [actualYield,expected] of [[39.6,null],[39.65,null],[39.55,null],[39.7,39.7],[40,40],[41.6,41.6]]) {
     const record = {id:'late',measurements,annotations:{actualYield}}
     const shot = recordedShot(record)
     const stats = summary(shot.points,shot.finalMass)

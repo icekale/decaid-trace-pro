@@ -1,4 +1,5 @@
 import { t } from './i18n.js'
+import { dyeManagesStock } from './inventory.js'
 import { defaults } from './preferences.js'
 
 export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, bell }) {
@@ -97,6 +98,17 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     localOption(display, 'layout', t('首页布局'), {pro:t('专业'),classic:t('经典'),simple:t('极简')})
     localOption(display, 'precision', t('压力与流量精度'), { 1: t('一位小数'), 2: t('两位小数') })
     localOption(display, 'review', t('萃取后自动回看'), null, t('关闭后直接显示下一杯，仍可点「上杯曲线」回看。'))
+    localOption(display,'focus',t('萃取时自动专注'),null,t('萃取时放大图表，保留停止和警示。'))
+    const stock = group(t('豆子库存'))
+    localOption(stock,'lowStock',t('低库存提醒'),Object.fromEntries([0,36,54,72,90,180].map(g=>[g,g ? g+' g' : t('关闭')])))
+    if (!gateway.demo) {
+      const line = localOption(stock,'autoStock',t('完成后自动扣库存'),null,t('仅在一台设备上开启。优先按登记粉量扣减，缺失时用配方粉量。'))
+      dyeManagesStock(gateway).then(managed=>{
+        if (!managed || !line.isConnected) return
+        line.querySelector('small').textContent = t('库存由 DYE2 管理，请查看批次余量。')
+        line.querySelector('input').disabled = !preferences.autoStock
+      }).catch(()=>{})
+    }
     const audio = group(t('萃取提示音'))
     option(audio,'chime',t('萃取结束响一声'),preferences.chime,null,(_,enabled)=>{
       if (!update({chime:enabled})) storageWarning.hidden = false
@@ -117,13 +129,24 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     function arrange() {
       order.replaceChildren()
       preferences.order.forEach((key,index) => {
-        option(order,key,t('第 {n} 位', {n:index+1}),key,names,(_,chosen)=>{
+        const line = option(order,key,t('第 {n} 位', {n:index+1}),key,names,(_,chosen)=>{
           const next = [...preferences.order]
           next[next.indexOf(chosen)] = key
           next[index] = chosen
           update({order:next})
           arrange()
         })
+        const toggle = append('button',preferences.hidden.includes(key) ? t('显示') : t('隐藏'),line.parentElement,'metric-toggle')
+        toggle.setAttribute('aria-label',toggle.textContent+' · '+names[key])
+        toggle.disabled = !preferences.hidden.includes(key) && preferences.hidden.length === preferences.order.length-1
+        toggle.onclick = ()=>{
+          const hidden = new Set(preferences.hidden)
+          if (!hidden.delete(key)) hidden.add(key)
+          update({hidden:[...hidden]})
+          arrange()
+        }
+        const pair = append('div','',order,'metric-order')
+        pair.append(line,toggle)
       })
     }
     arrange()

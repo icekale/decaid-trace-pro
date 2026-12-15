@@ -3,6 +3,8 @@ import { saveBookmarks, loadBookmarks, restoreBookmarks } from './preferences.js
 import { library } from './library.js'
 import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
+import { analyze } from './analysis.js'
+import { deduct, shotDose } from './inventory.js'
 import { summary } from './session.js'
 import { one, pretty, clamp, shortName } from './recipe.js'
 
@@ -58,9 +60,62 @@ export function studio(options) {
     },'emphasis')
     return node
   }
-  const ui = {...options,slots,button,sheet,field,error,submit,current,ghost:()=>ghost,setGhost:value=>{ghost=value;draw()}}
+  const referenceKey = 'trace-pro:reference'
+  let reference = ''
+  let loading = false
+  try { if (!gateway.demo) reference = localStorage.getItem(referenceKey) || '' } catch {}
+  function setGhost(value) {
+    ghost = value
+    reference = value?.record.id || ''
+    try { if (!gateway.demo) localStorage.setItem(referenceKey,reference) }
+    catch { options.notice(t('参考曲线仅在本次打开期间有效。')) }
+    draw()
+  }
+  async function loadReference() {
+    if (!reference || ghost || loading || gateway.demo || !gateway.online) return
+    loading = true
+    const key = reference
+    try {
+      const record = await gateway.request('shots/'+encodeURIComponent(key))
+      if (key!==reference || !gateway.online || record?.id!==key) return
+      ghost = analyze(record)
+      draw()
+    } catch (err) {
+      if (key===reference && err.status===404) setGhost(null)
+    } finally { loading = false }
+  }
+  const ui = {...options,slots,button,sheet,field,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference}
   const curves = library(ui)
   const book = journal(ui)
+  let finished = ''
+  let savedRecord = null
+  let recap = ''
+  let stockMessage = ''
+  function resetShot() {
+    finished = recap = stockMessage = ''
+    savedRecord = null
+  }
+  function showRecap() {
+    const record = savedRecord
+    if (!finished || !record || finished!==record.id || recap===finished || recorder.shotId!==finished) return
+    recap = finished
+    if (!preferences.autoStock || gateway.demo || !shotDose(record) || !record.workflow?.context?.beanBatchId) return
+    deduct(gateway,record).then(()=>{
+      if (recap===record.id) stockMessage = t('已扣库存')
+    }).catch(err=>{
+      if (recap===record.id) stockMessage = err.message
+    }).finally(draw)
+  }
+  function completed() {
+    finished = recorder.shotId
+    showRecap()
+  }
+  function saved(record) {
+    if (recorder.active || record?.id!==recorder.shotId) return
+    savedRecord = record
+    showRecap()
+  }
+  get('#recap').onclick = ()=>book.shot(recap,true,stockMessage)
   get('#beans').onclick = book.beans
   get('#shots').onclick = ()=>book.history()
   get('#ghost').onclick = ()=>{
@@ -91,6 +146,12 @@ export function studio(options) {
     const aux = gateway.dispensing && !gateway.brewing
     const layout = editing || view.inspector ? 'pro' : preferences.layout
     screen.dataset.layout = layout
+    screen.classList.toggle('focused',preferences.focus && view.live && !editing)
+    get('#recap').hidden = !recap || editing || busy || gateway.canStop
+    if (recap) {
+      const mass = view.points.length ? view.statsSummary.netWeight : current().netWeight
+      put(get('#recap'),t('萃取总结')+' · '+one(mass)+' g')
+    }
     screen.classList.toggle('aux',aux)
     screen.classList.toggle('demoing',!!gateway.demo)
     slots.hidden = editing || busy
@@ -140,7 +201,7 @@ export function studio(options) {
     const title = restore ? t('从 Decaid 恢复') : t('备份到 Decaid')
     const panel = sheet('bookmarks',title)
     if (!panel) return
-    append('p',restore ? t('恢复将替换本机的常用曲线、收藏、最近使用和最佳记录标记。') : t('将本机的常用曲线、收藏、最近使用和最佳记录标记保存到当前 Decaid，覆盖上次备份。'),panel)
+    append('p',restore ? t('恢复会替换收藏和标记。新版备份也会恢复界面设置和参考曲线，自动扣库存需在本机重新开启。') : t('将界面设置、参考曲线、常用位、收藏、最近使用和最佳标记备份到 Decaid，覆盖上次备份。'),panel)
     submit(panel,title,async()=>{
       if (restore) {
         const data = await loadBookmarks(gateway)
@@ -148,8 +209,14 @@ export function studio(options) {
         restoreBookmarks(data)
         curves.restore(data.library)
         book.restore(data.best)
+        if (data.preferences) {
+          ghost = null
+          reference = data.reference || ''
+          update(data.preferences)
+          void loadReference()
+        }
       } else {
-        const data = {library:curves.snapshot(), best:book.snapshot()}
+        const data = {library:curves.snapshot(), best:book.snapshot(),preferences:{...preferences},reference:reference || null}
         if (!await saveBookmarks(gateway,data)) {
           if (!panel.isConnected) return
           const confirm = sheet('bookmarks',t('本机收藏为空'),t('确认覆盖备份'),async()=>{
@@ -166,5 +233,5 @@ export function studio(options) {
       }
     })
   }
-  return {curves,render,translate,bookmarks,ghost:()=>ghost}
+  return {curves,render,translate,bookmarks,loadReference,resetShot,completed,saved,ghost:()=>ghost}
 }
