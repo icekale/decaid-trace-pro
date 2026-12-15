@@ -331,18 +331,62 @@ test('an empty tablet cannot silently replace a backup', async () => {
   const calls = []
   const host = {request:async (path,method) => calls.push(method)}
   assert.equal(await saveBookmarks(host,empty),false)
+  empty.library.recent.push('recent-profile')
+  assert.equal(await saveBookmarks(host,empty),false)
   assert.deepEqual(calls,[])
   await saveBookmarks(host,empty,true)
   assert.deepEqual(calls,['POST'])
 })
 
-test('saved gross yield from a settling sample cannot replace net yield after cup removal', () => {
+test('unrecorded drips cannot turn the gross scale reading into a saved net yield', () => {
   const measurements = samples(readings(()=>120))
-  for (const [index,weight] of [160.2,160.6,160.8,0].entries()) {
-    const timestamp = stamp(150 + index)
-    measurements.push({machine:{state:{state:'idle'},timestamp},scale:{timestamp,weight}})
+  const live = new Recorder()
+  live.upcoming = 'cup'
+  for (const {machine,scale} of measurements) live.receive(machine,null,scale)
+  live.receive({state:{state:'idle'},timestamp:stamp(150)},null,null)
+  for (let i=150;i<170;i++) live.settle({timestamp:stamp(i),weight:160.8})
+  for (const actualYield of [159.1,159.7,160.2,160.8,169.6]) {
+    const record = {id:'cup',measurements,annotations:{actualYield}}
+    const history = recordedShot(record)
+    live.saved(record)
+    assert.equal(history.verified,false)
+    assert.equal(summary(history.points,history.finalMass).netWeight.toFixed(1),'39.6')
+    assert.equal(live.verified,false)
+    assert.equal(live.finalMass.toFixed(1),'40.8')
   }
-  const shot = recordedShot({measurements,annotations:{actualYield:160.6}})
-  assert.equal(shot.verified,false)
-  assert.equal(summary(shot.points,shot.finalMass).netWeight.toFixed(1),'39.6')
+})
+
+test('missing tail samples keep a tared saved yield but reject gross cup readings', () => {
+  for (const offset of [0,120]) {
+    const weights = readings(()=>offset).fill(null,140)
+    const measurements = samples(weights)
+    const shot = recordedShot({measurements,annotations:{actualYield:offset+35.6}})
+    assert.equal(shot.verified,offset===0)
+    assert.equal(summary(shot.points,shot.finalMass).netWeight,offset ? null : 35.6)
+    const manual = recordedShot({measurements,annotations:{actualYield:36.2}})
+    assert.equal(manual.finalMass,36.2)
+  }
+})
+
+test('resume accepts fresh snapshots but checks identity before stopping without device info', async t => {
+  const host = connected()
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  host.loadInfo = host.loadWorkflow = () => {}
+  host.subscribe('devices','devices')
+  host.links.get('devices').socket.onmessage({data:'{"devices":[]}'})
+  assert.equal(host.machineDisconnected,true)
+  host.disconnect()
+  host.connect()
+  try {
+    host.links.get('machine').socket.onmessage({data:JSON.stringify(samples([0])[0].machine)})
+    assert.equal(host.fresh,true)
+    assert.equal(host.lastSerial,'A')
+    const writes = []
+    host.request = async (path,method) => {
+      if (method === 'PUT') writes.push(path)
+      return {serialNumber:'B'}
+    }
+    await assert.rejects(host.stop())
+    assert.deepEqual(writes,[])
+  } finally { host.disconnect() }
 })

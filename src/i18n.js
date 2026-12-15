@@ -8,7 +8,7 @@ const english = {
   "右移": "Move right",
   "本机收藏为空": "No bookmarks on this device",
   "确认覆盖备份": "Replace backup",
-  "继续将用空列表覆盖 Decaid 上的备份。换设备后，请取消并选择「从 Decaid 恢复」。": "Continuing will replace the Decaid backup with an empty list. On a new device, cancel and choose Restore from Decaid.",
+  "本机没有常用曲线、收藏或最佳标记。继续会覆盖 Decaid 上的备份。换设备后，请取消并选择「从 Decaid 恢复」。": "This device has no pins, favorites or best-shot marks. Continuing will replace the Decaid backup. On a new device, cancel and choose Restore from Decaid.",
   "试听": "Preview sound",
   "已播放提示音。": "Sound played.",
   "当前浏览器无法播放提示音，请检查声音权限。": "Audio unavailable. Check browser sound permissions.",

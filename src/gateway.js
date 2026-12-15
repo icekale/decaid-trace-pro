@@ -163,6 +163,7 @@ export class Gateway {
 
   disconnect() {
     this.online = false
+    this.machineDisconnected = false
     this.epoch++
     clearInterval(this.watch)
     clearInterval(this.resync)
@@ -508,7 +509,7 @@ export class Gateway {
     this.pending = 'stop'
     this.deadline = performance.now() + (this.state === 'steam' || previous === 'steam' ? 8000 : 4000)
     try {
-      if (!this.fresh) {
+      if (!this.fresh || (!this.info && this.lastSerial)) {
         const info = await this.request('machine/info', 'GET', undefined, 1200)
         if (!serial || info?.serialNumber !== serial || machineId !== this.machineId || epoch !== this.epoch || this.pending !== 'stop') {
           throw localizedError(unavailable)

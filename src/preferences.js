@@ -57,7 +57,7 @@ function validateBookmarks(data) {
 export async function saveBookmarks(host, data, allowEmpty = false) {
   if (host.demo) throw localizedError('演示数据仅在本页使用。')
   const { library, best } = validateBookmarks(data)
-  if (!allowEmpty && !library.pins.some(Boolean) && !library.stars.length && !library.recent.length && !best.length) return false
+  if (!allowEmpty && !library.pins.some(Boolean) && !library.stars.length && !best.length) return false
   await host.request(bookmarkPath,'POST',{version:1,library,best})
   return true
 }

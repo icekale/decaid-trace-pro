@@ -156,7 +156,7 @@ export function studio(options) {
             await saveBookmarks(gateway,data,true)
             options.notice(t('已备份到 Decaid。'))
           })
-          if (confirm) append('p',t('继续将用空列表覆盖 Decaid 上的备份。换设备后，请取消并选择「从 Decaid 恢复」。'),confirm)
+          if (confirm) append('p',t('本机没有常用曲线、收藏或最佳标记。继续会覆盖 Decaid 上的备份。换设备后，请取消并选择「从 Decaid 恢复」。'),confirm)
           return
         }
       }

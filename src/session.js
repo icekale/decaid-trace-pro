@@ -1,6 +1,9 @@
 import { copy, metric } from './recipe.js'
 import { t } from './i18n.js'
 
+const settlingLoss = .5
+const settlingGain = 10
+
 export function weightNotice(issue) {
   return issue === 'changed' ? t('检测到换杯或重量突变，液重和平均杯流无法确认。') : t('秤数据不足，暂时无法确认净液重。')
 }
@@ -117,8 +120,8 @@ export class Recorder {
     const last = this.points[this.points.length - 1]
     const prior = this.tail[this.tail.length - 1]
     if (!Number.isFinite(time) || elapsed < 0 || time <= (prior?.time ?? last.scaleTime)) return
-    if (elapsed > 4000 || last.weight == null || scale.weight < last.weight - .5 ||
-        scale.weight > last.weight + Math.min(10, 2 + elapsed / 100)) {
+    if (elapsed > 4000 || last.weight == null || scale.weight < last.weight - settlingLoss ||
+        scale.weight > last.weight + Math.min(settlingGain, 2 + elapsed / 100)) {
       this.tailClosed = true
       return
     }
@@ -140,17 +143,16 @@ export class Recorder {
   acceptYield(record) {
     const saved = metric(record.annotations?.actualYield)
     if (!(saved > 0)) return
-    const stats = summary(this.points)
-    const last = this.points[this.points.length - 1]?.weight
-    const offset = stats.netWeight != null && last != null ? last - stats.netWeight : 0
-    if (stats.issue || Math.abs(offset) >= .5) {
-      const matches = value => Number.isFinite(value) && Math.abs(value - saved) <= .051
-      if (matches(last) || this.tail.some(point => matches(point.weight))) return
+    const { base, lastWeight, issue } = detectDrop(this.points)
+    if (base == null || Math.abs(base) >= .5 || issue === 'changed') {
+      const couldIncludeCup = weight => Number.isFinite(weight) &&
+        saved >= weight - settlingLoss && saved <= weight + settlingGain
+      if (couldIncludeCup(lastWeight)) return
       const samples = record.measurements ?? []
       for (let i = samples.length - 1; i >= 0; i--) {
-        const sample = samples[i]
-        if (matches(sample.scale?.weight)) return
-        if (['preinfusion','pouring'].includes(sample.machine?.state?.substate) && sample.scale?.weight > 0) break
+        const weight = metric(samples[i].scale?.weight)
+        if (couldIncludeCup(weight)) return
+        if (weight > 0) break
       }
     }
     this.finalMass = saved
@@ -221,7 +223,7 @@ function detectDrop(points) {
     if (count >= 3 && weight >= start.weight + .1) first = start.time
   }
   if (!issue && points.length && net[net.length - 1] == null) issue = 'unknown'
-  return { first, net, issue }
+  return { first, net, issue, base, lastWeight:previous?.weight }
 }
 
 export function firstDrop(points) {
