@@ -58,6 +58,17 @@ test('start blocks and unconfirmed workflow writes have language-independent ide
   }
 })
 
+test('a pending gateway warning follows language switches', async () => {
+  const host = new Gateway('http://localhost', () => {})
+  setLanguage('zh')
+  const offline = await host.request('workflow').catch(error => error)
+  assert.match(offline.message,/连接已断开/)
+  setLanguage('en')
+  assert.equal(offline.localize(),t('连接已断开，请在机器上确认状态'))
+  setLanguage('zh')
+  assert.equal(offline.localize(),offline.message)
+})
+
 test('an initial stable offset can establish the baseline, but a rising partial shot cannot', () => {
   const points = weights => weights.map((weight, index) => ({ time:index / 10, weight }))
   assert.equal(firstDrop(points([7,7,7.02,7,7.4,7.6,8])), .4)
@@ -99,7 +110,7 @@ test('English covers static labels and preserves every translation placeholder',
   for (const name of await readdir(directory)) {
     if (!name.endsWith('.js')) continue
     const source = await readFile(new URL(name, directory), 'utf8')
-    for (const match of source.matchAll(/\bt\('([^']+)'/g)) labels.add(match[1])
+    for (const match of source.matchAll(/\b(?:t|localizedError)\('([^']+)'/g)) labels.add(match[1])
   }
   const slots = text => (text.match(/\{\w+\}/g) || []).sort()
   setLanguage('en')

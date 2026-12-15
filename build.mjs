@@ -28,9 +28,13 @@ function classicStyles(css, breakpoints) {
       breakpoints.add(token)
       return '[data-size~="' + token + '"]'
     })
-    const prefix = ':where(' + limits.join('') + ') '
+    const prefix = ':where(' + limits.join('') + ')'
     return rules.replace(/([^{}]+)\{([^{}]*)\}/g, (_, selectors, body) => {
-      const scoped = selectors.split(',').map(selector => prefix + selector.trim())
+      const scoped = selectors.split(',').map(selector => {
+        const rule = selector.trim()
+        const language = rule.match(/^:lang\([^)]+\)(?=\s)/)?.[0]
+        return prefix + (language ? rule : ' ' + rule)
+      })
       return '\n' + scoped.join(',') + '{' + body + '}'
     })
   })

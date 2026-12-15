@@ -126,7 +126,7 @@ export function library(ui) {
 
   function choose(item) {
     const profile = item.profile
-    if (!gateway.workflowReady) { close(); notice(t('请等待读取当前工作流。'),true); return }
+    if (!gateway.workflowReady) { close(); notice(() => t('请等待读取当前工作流。'),true); return }
     if (profile.beverage_type === 'espresso') return selectProfile(profile, null, () => remember(item.id))
     if (ui.changed()) {
       const message = sheet('draft',t('请先处理当前草稿'))
@@ -148,7 +148,7 @@ export function library(ui) {
   function saveCustom() {
     const plan = ui.draftPlan()
     const issue = checkPlan(plan)
-    if (issue) { notice(issue,true); close(); return }
+    if (issue) { notice(() => checkPlan(plan),true); close(); return }
     const panel = sheet('custom',t('保存自定义曲线'))
     if (!panel) return
     const name = ui.field(panel,t('曲线名称'),shortName(plan.profile.title) + t(' · 自定义'))

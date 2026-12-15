@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { planOf, patchOf, checkPlan, baseline, changeTemp, changePump, rearrange, segments, setExit, fingerprint } from '../src/recipe.js'
-import { Recorder, scaleReading, readSample, statsAt } from '../src/session.js'
+import { Recorder, scaleReading, readSample, statsAt, summary } from '../src/session.js'
 
 const defaults = { sensor: 'coffee', transition: 'fast', temperature: '94', volume: 0, weight: 0 }
 const wetting = { ...defaults, pump: 'flow', flow: '8.0', exit: { type: 'pressure', condition: 'over', value: '4' } }
@@ -142,6 +142,32 @@ test('shot uses the actual timestamps and profile frames; no preheat time, no id
   recorder.receive(machine(4000,0),plan,null)
   assert.equal(recorder.points.length,1)
   assert.equal(recorder.points[0].time,0)
+})
+
+test('a delayed scale tare replaces the cup baseline before first drop', () => {
+  const recorder = new Recorder()
+  const plan = planOf(original)
+  const weights = [...Array(12).fill(120), 0, 0, 0, 0, .4, .8, 1.2, 1.6]
+  weights.forEach((weight, index) => {
+    const frame = machine(index * 100, index < 12 ? 0 : 1)
+    recorder.receive(frame, plan, {weight, timestamp:frame.timestamp})
+  })
+  const stats = summary(recorder.points)
+  assert.equal(stats.first, 1.6)
+  assert.equal(stats.output.toFixed(1), '0.3')
+  assert.equal(stats.average.toFixed(2), '5.33')
+})
+
+test('repeated machine frames cannot turn one scale reading into a stable baseline', () => {
+  const recorder = new Recorder()
+  const plan = planOf(original)
+  const stale = {weight:7, timestamp:machine(0,0).timestamp}
+  for (let i = 0; i < 4; i++) recorder.receive(machine(i * 100,0),plan,stale)
+  for (let i = 4; i < 8; i++) {
+    const frame = machine(i * 100,0)
+    recorder.receive(frame,plan,{weight:7 + i / 10, timestamp:frame.timestamp})
+  }
+  assert.equal(summary(recorder.points).first,null)
 })
 
 test('only the matching saved shot can replace the last measured weight',()=>{

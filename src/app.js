@@ -114,7 +114,7 @@ function notice(value = '', danger = false) {
   requestDraw()
 }
 
-function receive(kind, frame) {
+function receive(kind, frame, localize) {
   if (kind === 'machine') {
     const started = gateway.brewing && !recorder.active
     const wasActive = recorder.active
@@ -148,14 +148,14 @@ function receive(kind, frame) {
       review = false
       cursor = null
     }
-    if (working) notice(t('设备已变更，请核对配方后再应用'), true)
+    if (working) notice(() => t('设备已变更，请核对配方后再应用'), true)
   } else if (kind === 'workflow') {
     if (recorder.active && !recorder.plan) recorder.plan = usable(gateway.plan) ? copy(gateway.plan) : null
     if (working && conflict() && gateway.operation !== 'apply') {
       if (!changed()) clearDraft()
       else if (sheet.dataset.type === 'apply') closeSheet()
     }
-  } else if (kind === 'warning') notice(frame, true)
+  } else if (kind === 'warning') notice(localize || frame, true)
   requestDraw()
 }
 
@@ -555,7 +555,7 @@ fields.onclick = event => {
     input.value = pretty(fieldSpec(trim).value)
   } else if (!validFields()) return
   else if (mode && mode !== step.pump) {
-    if (!changePump(step, mode)) notice(t('请先在「条件」中移除自定上限，再切换控压或控流。'), true)
+    if (!changePump(step, mode)) notice(() => t('请先在「条件」中移除自定上限，再切换控压或控流。'), true)
     else notice(t('已切换单位，请检查新的目标值与退出条件。'))
   } else if (transition) step.transition = transition
   else if (button.id === 'limiter') {
@@ -674,7 +674,7 @@ function showHelp(view) {
   else if (!view.live && gateway.settings && gateway.settings.gatewayMode !== 'tracking') {
     note = t('请在「设置 → 萃取与秤」中将网关模式设为「跟踪」并保存。')
     warn = true
-  } else if (tip) note = tip
+  } else if (tip) note = typeof tip === 'function' ? tip() : tip
   else if (view.inspector) note = t('回看 ') + one(view.point.time) + ' s · ' + (view.live ? t('仍在萃取，停止键始终有效。') : t('点「退出回看」回到末帧。'))
   else if (editing) {
     const step = currentStep()
@@ -801,7 +801,7 @@ function confirmApply() {
       notice(t('配方已应用。没有启动萃取。'))
     } catch (error) {
       if (error.writeUnconfirmed) appliedUnknown = true
-      notice(error.message, true)
+      notice(error.localize || error.message, true)
     } finally { draw() }
   })) return
   append('p', t('确认后把下列设定交给 Decaid，不会自动开始萃取，也不改写配方库中的原件。'))
@@ -815,7 +815,7 @@ function confirmStart() {
     if (!gateway.idle || gateway.busy || editing || changed()) return
     notice()
     try { await gateway.start(key) }
-    catch (error) { notice(error.message + t('。请核对机器状态。'), true) }
+    catch (error) { notice(() => (error.localize?.() ?? error.message) + t('。请核对机器状态。'), true) }
     finally { draw() }
   })) return
   append('p', t('请确认机器已就绪、手柄已锁紧、秤和杯子已放好。确认后机器将出水。'))
@@ -824,12 +824,12 @@ function confirmStart() {
 
 function selectProfile(profile, historical = null, accepted) {
   const key = fingerprint(gateway.workflow)
-  if (!gateway.workflowReady) { notice(t('请先连接 Decaid 读取当前工作流。'), true); return }
+  if (!gateway.workflowReady) { notice(() => t('请先连接 Decaid 读取当前工作流。'), true); return }
   const next = historical || planOf({ profile, context:gateway.workflow?.context })
   if (!historical && working && !conflict()) next.context = copy(working.context)
-  if (checkPlan(next)) { closeSheet(); notice(checkPlan(next), true); return }
+  if (checkPlan(next)) { closeSheet(); notice(() => checkPlan(next), true); return }
   if (!openSheet('choose', t('载入下一杯草稿？'), t('载入草稿'), () => {
-    if (key !== fingerprint(gateway.workflow)) { notice(t('当前工作流有变，请重新选择。'), true); return }
+    if (key !== fingerprint(gateway.workflow)) { notice(() => t('当前工作流有变，请重新选择。'), true); return }
     if (gateway.dispensing || !gateway.workflowReady) return
     accepted?.()
     clearDraft()
@@ -882,7 +882,7 @@ get('#confirm').onclick = () => {
   closeSheet()
   Promise.resolve(callback?.()).catch(error => {
     if (error.writeUnconfirmed) appliedUnknown = true
-    notice(error.message, true)
+    notice(error.localize || error.message, true)
   }).finally(requestDraw)
   draw()
 }
@@ -959,7 +959,7 @@ action.onclick = async () => {
     const request = gateway.stop()
     draw()
     await request
-  } catch (error) { notice(error.message, true) }
+  } catch (error) { notice(error.localize || error.message, true) }
   finally { draw() }
 }
 

@@ -33,6 +33,8 @@ test('one installable skin supports both themes and rebuilds consistently', asyn
   const classic = contents(shipped, 'classic.css').toString()
   assert.doesNotMatch(classic, /@container|[0-9]cqw/)
   assert.ok(classic.includes(':where([data-size~="min-600"][data-size~="max-899"]) .screen'))
+  assert.ok(classic.includes(':where([data-size~="max-599"]):lang(en) .screen .stage-kind'))
+  assert.ok(!classic.includes(') :lang(en) .screen'))
   assert.match(classic, /@media\(prefers-reduced-motion:reduce\)/)
   const html = contents(shipped, 'index.html').toString()
   assert.match(html, /data-breakpoints="[^"]*min-600 max-899/)

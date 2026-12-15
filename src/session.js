@@ -1,9 +1,10 @@
 import { copy, metric } from './recipe.js'
 
 export function scaleReading(frame, at) {
-  const age = at - Date.parse(frame?.timestamp)
+  const scaleTime = Date.parse(frame?.timestamp)
+  const age = at - scaleTime
   if (!frame || !Number.isFinite(age) || age > 1500 || age < -750) return { weight: null, outlet: null }
-  return { weight: metric(frame.weight), outlet: metric(frame.weightFlow) }
+  return { weight: metric(frame.weight), outlet: metric(frame.weightFlow), scaleTime }
 }
 
 export function readSample(frame, plan, scale) {
@@ -114,14 +115,20 @@ function detectDrop(points) {
   const initial = []
   let start = null
   let count = 0
+  let lastScaleTime = -Infinity
   for (const point of points) {
     if (point.gap || point.weight == null) {
       base = null
       initial.length = 0
+      lastScaleTime = -Infinity
       count = 0
       continue
     }
-    if (base != null && Math.abs(base) >= .5 && Math.abs(point.weight) < .5 && point.time <= 1) {
+    if (point.scaleTime != null) {
+      if (point.scaleTime <= lastScaleTime) continue
+      lastScaleTime = point.scaleTime
+    }
+    if (base != null && Math.abs(base) >= .5 && Math.abs(point.weight) < .5) {
       base = point.weight
       count = 0
       continue
@@ -176,7 +183,7 @@ export function summary(points, mass = null) {
   const duration = end?.time ?? null
   const weight = mass ?? end?.weight ?? null
   const output = first == null ? null : duration - first
-  const net = mass ?? (weight == null ? null : weight - offset)
-  const average = output > 0 && net != null && net >= 0 ? net / output : null
-  return { first, peak, peakTime, main, decline, duration, weight, output, average }
+  const netWeight = mass ?? (weight == null ? null : weight - offset)
+  const average = output > 0 && netWeight != null && netWeight >= 0 ? netWeight / output : null
+  return { first, peak, peakTime, main, decline, duration, weight, netWeight, output, average }
 }

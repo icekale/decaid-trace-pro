@@ -46,6 +46,21 @@ test('shot comparison aligns precision and signs with displayed measurements', (
   ])
 })
 
+test('comparison uses the same net yield as average flow and preserves the raw scale reading', () => {
+  const points = [200,200,200,200,200.4,201,239.6].map((weight,index)=>({weight,time:index/5}))
+  const current = summary(points)
+  assert.equal(current.weight,239.6)
+  assert.equal(current.netWeight.toFixed(1),'39.6')
+  assert.equal(summary(points,40).netWeight,40)
+  const rows = []
+  const append = (tag,text) => {
+    if (tag === 'tr') rows.push([])
+    if (tag === 'td') rows.at(-1).push(text)
+  }
+  journal({gateway:{demo:true},append}).comparison({}, {weight:38.6},current)
+  assert.deepEqual(rows.at(-1),['液重 g','38.6','39.6','+1.0'])
+})
+
 test('94 unique translations and classified library', () => {
   assert.equal(Object.keys(titles).length, 94)
   for (const text of Object.values(titles)) assert.match(text, /[一-龥]/)

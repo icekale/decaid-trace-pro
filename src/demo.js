@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { localizedError, t } from './i18n.js'
 import { Gateway, operations } from './gateway.js'
 import { copy, segments, clamp, planOf } from './recipe.js'
 
@@ -134,7 +134,7 @@ export class Demo extends Gateway {
   }
 
   async request(path,method='GET',body) {
-    if (!this.online) throw Error(t('演示已关闭'))
+    if (!this.online) throw localizedError('演示已关闭')
     const url = new URL(path,'http://localhost/')
     const [type,key,extra] = url.pathname.slice(1).split('/')
     if (type === 'profiles') {
@@ -166,7 +166,7 @@ export class Demo extends Gateway {
     }
     const batches = extra==='batches'
     const rows = type === 'shots' ? this.shots : this.data[batches?'bean-batches':type]
-    if (!Array.isArray(rows)) throw Error(t('演示不支持此操作'))
+    if (!Array.isArray(rows)) throw localizedError('演示不支持此操作')
     if (method==='POST') {
       const value = {id:type+rows.length,...body}
       if (batches) Object.assign(value,{beanId:key,weightRemaining:body.weight})
@@ -176,7 +176,7 @@ export class Demo extends Gateway {
     if (batches) return rows.filter(row=>row.beanId===key).map(row=>this.sampleRow(row))
     if (!key) return rows.map(row=>this.sampleRow(row))
     const row = rows.find(row=>row.id===key)
-    if (!row) throw Error(t('记录不存在'))
+    if (!row) throw localizedError('记录不存在')
     if (body?.annotations) Object.assign(row.annotations,body.annotations)
     else if (body) Object.assign(row,body)
     return this.sampleRow(row)

@@ -221,8 +221,7 @@ const english = {
   "请按机头键": "Use head key",
   "检查配方": "Check recipe",
   "Decaid 要求先连接电子秤": "Connect a scale in Decaid first.",
-  "Decaid 请求失败（": "Decaid request failed (",
-  "）": ")",
+  "Decaid 请求失败（{status}）": "Decaid request failed ({status})",
   "等待 Decaid 超时": "Decaid timed out",
   "未确认停机，请立即在机身检查": "Stop unconfirmed. Check the machine immediately.",
   "启动状态未确认，请检查机器，勿重复启动": "Start unconfirmed. Check the machine before trying again.",
@@ -629,6 +628,11 @@ export function t(source, values) {
   const text = language === 'en' && Object.prototype.hasOwnProperty.call(english, source) ? english[source] : source
   if (!values) return text
   return text.replace(/\{(\w+)\}/g, (_, name) => values[name])
+}
+
+export function localizedError(source, values) {
+  const localize = () => t(source, values)
+  return Object.assign(new Error(localize()), { localize })
 }
 
 const nouns = { 天:['day','days'], 批:['batch','batches'], 杯:['shot','shots'], 条:['profile','profiles'], 段:['stage','stages'] }

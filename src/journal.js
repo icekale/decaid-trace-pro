@@ -244,11 +244,12 @@ export function journal(ui) {
       ['first', t('首滴估算 s'), 1], ['peak', t('峰压 bar'), 2], ['average', t('平均杯流 g/s'), 2],
       ['duration', t('总时长 s'), 1], ['output', t('出液时长 s'), 1], ['weight', t('液重 g'), 1]
     ]
+    const valueOf = (stats, key) => key === 'weight' ? stats.netWeight ?? stats.weight : stats[key]
     for (const [key, label, digits] of metrics) {
       const row = append('tr', '', table)
       const format = value => Number.isFinite(value) ? value.toFixed(digits) : '—'
-      const from = format(reference[key])
-      const to = format(actual[key])
+      const from = format(valueOf(reference, key))
+      const to = format(valueOf(actual, key))
       const delta = Number(to) - Number(from)
       const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
       for (const text of [label, from, to, sign + format(Math.abs(delta))]) append('td', text, row)
