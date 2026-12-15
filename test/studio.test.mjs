@@ -148,3 +148,43 @@ test('demo uses an isolated workflow, history and inventory', async()=>{
     await assert.rejects(demo.request('unhandled'))
   } finally { demo.disconnect() }
 })
+
+test('pin management can move a profile both ways without a drag gesture', async () => {
+  const { library } = await import('../src/library.js')
+  const controls = []
+  const curves = library({
+    gateway:{demo:true}, slots:{replaceChildren() {}}, append:()=>({}),
+    sheet:()=>{ controls.length = 0; return {} },
+    button(parent,label,onclick) {
+      const node = {label,onclick,dataset:{}}
+      if (label) controls.push(node)
+      return node
+    }
+  })
+  curves.restore({pins:[{id:'a',title:'A'},{id:'b',title:'B'},null,null,null],stars:[],recent:[]})
+  curves.manage(0)
+  assert.ok(controls.find(node=>node.label==='左移').disabled)
+  controls.find(node=>node.label==='右移').onclick()
+  assert.deepEqual(curves.snapshot().pins.map(pin=>pin?.id),['b','a',undefined,undefined,undefined])
+  controls.find(node=>node.label==='左移').onclick()
+  assert.equal(curves.snapshot().pins[0].id,'a')
+})
+
+test('idle frames redraw only for visible changes while live frames always redraw', async () => {
+  const { idleReadings } = await import('../src/machine.js')
+  const host = new Gateway('http://localhost',()=>{})
+  Object.assign(host,{online:true,state:'idle',machineTime:performance.now(),scaleTime:performance.now(),scaleConnected:true,
+    snapshot:{mixTemperature:92.01,pressure:0,flow:0},scale:{weight:1.02,weightFlow:0,battery:87}})
+  const initial = idleReadings(host,2)
+  assert.ok(initial)
+  host.scale.weight = 1.03
+  host.snapshot.mixTemperature = 92.02
+  assert.equal(idleReadings(host,2),initial)
+  host.scale.weight = 1.2
+  assert.notEqual(idleReadings(host,2),initial)
+  host.pending = 'start'
+  assert.equal(idleReadings(host,2),null)
+  host.pending = ''
+  host.state = 'espresso'
+  assert.equal(idleReadings(host,2),null)
+})

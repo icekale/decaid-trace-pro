@@ -102,12 +102,18 @@ export function library(ui) {
         held = true
         node.style.pointerEvents = 'none'
         const target = document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-slot]')
-        if (target) pins.splice(+target.dataset.slot, 0, ...pins.splice(index,1))
-        save()
+        if (target) move(index,Number(target.dataset.slot))
+        else renderSlots()
       }
       node.onpointercancel = () => { clearTimeout(timer); renderSlots() }
       node.oncontextmenu = event => { event.preventDefault(); clearTimeout(timer); if (!held) manage(index); held = true }
     })
+  }
+
+  function move(index,to) {
+    const [pin] = pins.splice(index,1)
+    pins.splice(to,0,pin)
+    save()
   }
 
   function manage(index) {
@@ -115,6 +121,12 @@ export function library(ui) {
     const panel = sheet('manage',t('常用曲线 ') + (index + 1))
     if (!panel) return
     append('h3',shortName(pins[index].title),panel)
+    for (const [label,to] of [[t('左移'),index-1],[t('右移'),index+1]]) {
+      button(panel,label,()=>{
+        move(index,to)
+        manage(to)
+      }).disabled = to < 0 || to >= pins.length
+    }
     button(panel,t('更换曲线'),()=>open(index))
     button(panel,t('清空位置'),()=>{ pins[index] = null; save(); close() })
   }

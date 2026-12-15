@@ -4,6 +4,26 @@ import { copy, one, pretty } from './recipe.js'
 
 const titles = { cleaning:'清洁', descaling:'除垢', steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam:'蒸汽', hotWater:'热水', flush:'冲洗', sleeping:'休眠', wake:'唤醒', tare:'秤归零' }
 
+export function idleReadings(gateway, precision) {
+  if (!gateway.idle || gateway.busy) return null
+  const scale = gateway.latestScale()
+  const frame = gateway.snapshot
+  const reading = value => Number.isFinite(value) ? value.toFixed(precision) : '—'
+  return [reading(frame?.pressure), reading(frame?.flow), one(frame?.mixTemperature),
+    Boolean(scale), one(scale?.weight), reading(scale?.weightFlow), scale?.battery, gateway.scaleName].join('|')
+}
+
+export function machineWarning(gateway) {
+  if (!gateway.canStop) return ''
+  if (gateway.machineDisconnected) return t('咖啡机已断开，请立即检查机身并手动停止，勿依赖按重停机。')
+  if (!gateway.fresh) return t('机器数据中断，可尝试停止。请立即核对机器状态。')
+  if (gateway.pending !== 'stop') return ''
+  if (gateway.state === 'steam' && ['puffing','pausedSteam'].includes(gateway.snapshot?.state.substate)) {
+    return t('蒸汽正在收尾，等待机器确认停机。')
+  }
+  return t('正在请求停机，请核对机器状态。')
+}
+
 export function machinePanel(ui,kind) {
   const {gateway,append,button,sheet,field,submit,notice,close} = ui
   if (kind === 'sleeping' && gateway.state === 'sleeping') kind = 'wake'

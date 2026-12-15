@@ -209,8 +209,7 @@ export function journal(ui) {
       const plan = planOf(record.workflow)
       const shotData = recordedShot(record)
       const samples = shotData.points
-      const saved = record.annotations?.actualYield
-      const stats = summary(samples, saved > 0 ? saved : shotData.finalMass)
+      const stats = summary(samples, shotData.finalMass)
       const title = shortName(plan.profile.title)
       append('h3',title+' · '+doseLine(plan),panel)
       append('p',compact([date(record.timestamp),contextLine(gateway.displayContext(plan.context))]),panel)

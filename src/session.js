@@ -133,12 +133,28 @@ export class Recorder {
 
   saved(record) {
     if (this.active || !this.shotId || this.shotId !== record?.id || !this.points.length) return
-    const yieldWeight = metric(record.annotations?.actualYield)
-    if (yieldWeight != null && yieldWeight > 0) {
-      this.finalMass = yieldWeight
-      this.verified = true
-    }
+    this.acceptYield(record)
     if (record.stopReason) this.reason = record.stopReason
+  }
+
+  acceptYield(record) {
+    const saved = metric(record.annotations?.actualYield)
+    if (!(saved > 0)) return
+    const stats = summary(this.points)
+    const last = this.points[this.points.length - 1]?.weight
+    const offset = stats.netWeight != null && last != null ? last - stats.netWeight : 0
+    if (stats.issue || Math.abs(offset) >= .5) {
+      const matches = value => Number.isFinite(value) && Math.abs(value - saved) <= .051
+      if (matches(last) || this.tail.some(point => matches(point.weight))) return
+      const samples = record.measurements ?? []
+      for (let i = samples.length - 1; i >= 0; i--) {
+        const sample = samples[i]
+        if (matches(sample.scale?.weight)) return
+        if (['preinfusion','pouring'].includes(sample.machine?.state?.substate) && sample.scale?.weight > 0) break
+      }
+    }
+    this.finalMass = saved
+    this.verified = true
   }
 }
 
@@ -171,7 +187,8 @@ function detectDrop(points) {
       lastScaleTime = point.scaleTime
     }
     const dt = previous ? point.time - previous.time : 0
-    const jump = previous && Math.abs(weight - previous.weight) > 2 + 20 * dt
+    const maxRate = missing && dt > .85 ? 8 : 20
+    const jump = previous && Math.abs(weight - previous.weight) > 2 + maxRate * dt
     const zero = Math.abs(weight) < .5
     const tare = zero && base != null && Math.abs(base) >= .5
     previous = point
@@ -221,6 +238,7 @@ export function recordedShot(record) {
   for (const item of record.measurements || []) {
     if (item.machine?.state) recorder.receive(item.machine, plan, item.scale)
   }
+  recorder.acceptYield(record)
   return recorder
 }
 

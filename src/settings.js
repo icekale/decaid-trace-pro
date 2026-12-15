@@ -99,9 +99,8 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     localOption(display, 'review', t('萃取后自动回看'), null, t('关闭后直接显示下一杯，仍可点「上杯曲线」回看。'))
     const audio = group(t('萃取提示音'))
     option(audio,'chime',t('萃取结束响一声'),preferences.chime,null,(_,enabled)=>{
-      if (enabled) void bell.unlock()
       if (!update({chime:enabled})) storageWarning.hidden = false
-    },t('确认出液和停机后播放。首次打开请先轻触页面。'))
+    },t('出液并确认结束后响一声。若没有声音，请点试听。'))
     const preview = action(audio,t('试听'),async()=>{
       preview.disabled = true
       const ready = await bell.unlock()
@@ -164,7 +163,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     localOption(group(t('偏差标记')), 'threshold', t('压力偏差阈值'), { '0.5': '0.5 bar', 1: '1 bar', '1.5': '1.5 bar', 2: '2 bar' }, t('控压时超过阈值的区间以橙色标出。'))
     localNotice()
     const favorites = group(t('绑定与排序'))
-    for (let i=0;i<5;i++) action(favorites,t('常用曲线 ')+(i+1),()=>manage(i),t('首页长按换绑，左右拖动排序。'))
+    for (let i=0;i<5;i++) action(favorites,t('常用曲线 ')+(i+1),()=>manage(i),t('点此换绑、左移或右移。'))
     action(content, t('打开曲线库'), library, t('选择下一杯的意式萃取曲线。')).disabled = !gateway.workflowReady
   }
 

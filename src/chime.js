@@ -13,7 +13,7 @@ export class Completion {
   }
 
   observe(kind, frame, recorder) {
-    if (['gap','machineChanged','shotGap'].includes(kind)) {
+    if (['gap','machineChanged','shotGap'].includes(kind) || (kind === 'scale' && !frame)) {
       this.reset()
       return false
     }
@@ -47,7 +47,14 @@ export class Completion {
 }
 
 export class Bell {
+  prepare(enabled) {
+    if (!enabled || this.context?.state === 'running') return
+    if (!this.preparing) this.preparing = this.unlock().finally(() => { this.preparing = null })
+    return this.preparing
+  }
+
   async unlock() {
+    let timeout
     try {
       if (!this.context || this.context.state === 'closed') {
         const Audio = globalThis.AudioContext || globalThis.webkitAudioContext
@@ -56,14 +63,12 @@ export class Bell {
         this.buffer = null
       }
       if (this.context.state !== 'running') {
-        if (this.resuming) return this.resuming
-        this.resuming = Promise.race([this.context.resume(),new Promise(resolve=>setTimeout(resolve,700))])
-          .then(()=>this.context.state === 'running',()=>false)
-          .finally(()=>{ this.resuming = null })
-        return this.resuming
+        const limit = new Promise(resolve => { timeout = setTimeout(resolve,700) })
+        await Promise.race([this.context.resume(),limit])
       }
       return this.context.state === 'running'
     } catch { return false }
+    finally { clearTimeout(timeout) }
   }
 
   play() {

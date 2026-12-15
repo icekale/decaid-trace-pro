@@ -149,7 +149,16 @@ export function studio(options) {
         curves.restore(data.library)
         book.restore(data.best)
       } else {
-        await saveBookmarks(gateway,{library:curves.snapshot(), best:book.snapshot()})
+        const data = {library:curves.snapshot(), best:book.snapshot()}
+        if (!await saveBookmarks(gateway,data)) {
+          if (!panel.isConnected) return
+          const confirm = sheet('bookmarks',t('本机收藏为空'),t('确认覆盖备份'),async()=>{
+            await saveBookmarks(gateway,data,true)
+            options.notice(t('已备份到 Decaid。'))
+          })
+          if (confirm) append('p',t('继续将用空列表覆盖 Decaid 上的备份。换设备后，请取消并选择「从 Decaid 恢复」。'),confirm)
+          return
+        }
       }
       if (panel.isConnected) {
         close()

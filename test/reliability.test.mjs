@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Gateway } from '../src/gateway.js'
 import { patchOf, planOf } from '../src/recipe.js'
-import { Recorder, recordedPoints, summary } from '../src/session.js'
+import { Recorder, recordedPoints, recordedShot, summary } from '../src/session.js'
 import * as graph from '../src/graph.js'
 
 function connected(state='espresso') {
@@ -208,4 +208,141 @@ test('settling timeout only supplies a fallback until the matching saved reason 
     recorder.shotEvent(finalize)
     assert.equal(recorder.reason,reason)
   }
+})
+
+test('a scale outage cannot hide a cup swap after first drop', () => {
+  for (const [seconds, extra] of [[7,100],[3,40],[7,-100],[7,0]]) {
+    const weights = Array.from({length:301}, (_,i) => {
+      if (i >= 120 && i < 120 + seconds * 10) return null
+      return 120 + Math.max(0, i - 60) * .15 + (i >= 120 ? extra : 0)
+    })
+    const result = stats(weights)
+    assert.equal(result.first, 6.2)
+    assert.equal(result.netWeight, extra ? null : 36)
+    assert.equal(result.issue, extra ? 'changed' : '')
+    if (extra) assert.equal(result.average, null)
+  }
+})
+
+test('history and the live recorder distinguish automatic gross readings from saved net yield', () => {
+  const measurements = samples(readings(()=>120))
+  const points = recordedPoints({measurements})
+  const recorder = new Recorder()
+  recorder.reset(null,'cup')
+  recorder.points = points
+  for (const [actualYield,expected] of [[159.6,39.6],[40.3,40.3]]) {
+    const record = {id:'cup',measurements,annotations:{actualYield}}
+    recorder.saved(record)
+    const history = recordedShot(record)
+    for (const shot of [recorder,history]) {
+      const result = summary(shot.points,shot.finalMass)
+      assert.equal(result.netWeight.toFixed(1),expected.toFixed(1))
+      assert.equal(result.average.toFixed(2),(expected / 9.8).toFixed(2))
+      assert.equal(shot.verified,actualYield === expected)
+    }
+  }
+})
+
+test('a saved last scale sample does not erase a cup change warning', () => {
+  const measurements = samples(readings(i=>i<80?0:100))
+  const shot = recordedShot({measurements,annotations:{actualYield:139.6}})
+  const result = summary(shot.points,shot.finalMass)
+  assert.equal(result.netWeight,null)
+  assert.equal(result.issue,'changed')
+})
+
+test('a device dropout preserves the current shot until another machine is identified', async t => {
+  const { machineWarning } = await import('../src/machine.js')
+  const host = connected()
+  const recorder = new Recorder()
+  let replacements = 0
+  host.notify = (kind, frame) => {
+    if (kind === 'gap' && recorder.active) recorder.gap = true
+    if (kind === 'machine') recorder.receive(frame,null,null)
+    if (kind === 'machineChanged') { replacements++; recorder.reset() }
+  }
+  host.loadInfo = () => {}
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  for (const kind of ['machine','devices']) host.subscribe(kind,kind)
+  const emit = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  const device = (id,state) => emit('devices',{devices:[{id,state,type:'machine'}]})
+  const frames = samples([0,0,0])
+  emit('machine',frames[0].machine)
+  device('machine-a','disconnected')
+  assert.equal(host.machineId,'machine-a')
+  assert.equal(host.lastSerial,'A')
+  assert.equal(host.canStop,true)
+  assert.equal(replacements,0)
+  assert.match(machineWarning(host),/咖啡机已断开/)
+  emit('machine',{timestamp:stamp(1),state:{state:'idle'}})
+  assert.equal(host.fresh,false)
+  device('machine-a','connected')
+  emit('machine',frames[2].machine)
+  assert.equal(recorder.points.length,2)
+  assert.ok(recorder.points[1].gap)
+  assert.equal(machineWarning(host),'')
+  device('machine-a','disconnected')
+  device('machine-b','connected')
+  assert.equal(replacements,1)
+  assert.equal(recorder.points.length,0)
+  assert.equal(host.canStop,false)
+  assert.equal(host.lastSerial,null)
+  host.disconnect()
+})
+
+test('stop warnings distinguish a stalled channel, a command and an active steam cooldown', async () => {
+  const { machineWarning } = await import('../src/machine.js')
+  const host = connected('steam')
+  host.request = async () => ({serialNumber:'A'})
+  host.forgetMachine()
+  assert.match(machineWarning(host),/机器数据中断/)
+  host.machineTime = performance.now()
+  await host.stop()
+  assert.match(machineWarning(host),/请求停机/)
+  for (const substate of ['puffing','pausedSteam']) {
+    host.snapshot = {state:{state:'steam',substate}}
+    assert.match(machineWarning(host),/蒸汽/)
+    assert.ok(host.deadline - performance.now() > 6000)
+  }
+})
+
+test('a slow host can publish a shot on the fourth read and retries stop after disconnect', async t => {
+  const host = connected('idle')
+  const saved = []
+  host.notify = (kind,frame) => { if (kind === 'saved') saved.push(frame.id) }
+  let reads = 0
+  host.request = async () => ({id: ++reads === 4 ? 'cup' : 'older'})
+  t.mock.timers.enable({apis:['setTimeout']})
+  host.loadRecord(host.epoch,'cup')
+  for (const delay of [480,1250,3000,6000]) {
+    t.mock.timers.tick(delay)
+    await Promise.resolve()
+  }
+  assert.deepEqual(saved,['cup'])
+  host.loadRecord(host.epoch,'another')
+  host.disconnect()
+  t.mock.timers.tick(20000)
+  assert.equal(reads,4)
+})
+
+test('an empty tablet cannot silently replace a backup', async () => {
+  const { saveBookmarks } = await import('../src/preferences.js')
+  const empty = {library:{pins:Array(5).fill(null),stars:[],recent:[]},best:[]}
+  const calls = []
+  const host = {request:async (path,method) => calls.push(method)}
+  assert.equal(await saveBookmarks(host,empty),false)
+  assert.deepEqual(calls,[])
+  await saveBookmarks(host,empty,true)
+  assert.deepEqual(calls,['POST'])
+})
+
+test('saved gross yield from a settling sample cannot replace net yield after cup removal', () => {
+  const measurements = samples(readings(()=>120))
+  for (const [index,weight] of [160.2,160.6,160.8,0].entries()) {
+    const timestamp = stamp(150 + index)
+    measurements.push({machine:{state:{state:'idle'},timestamp},scale:{timestamp,weight}})
+  }
+  const shot = recordedShot({measurements,annotations:{actualYield:160.6}})
+  assert.equal(shot.verified,false)
+  assert.equal(summary(shot.points,shot.finalMass).netWeight.toFixed(1),'39.6')
 })

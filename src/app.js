@@ -2,6 +2,7 @@ import { bindPage, localizedError, language, resolveLanguage, setLanguage, t } f
 import { readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
 import { Gateway } from './gateway.js'
+import { idleReadings, machineWarning } from './machine.js'
 import { studio } from './studio.js'
 import { Completion, Bell } from './chime.js'
 import { Demo } from './demo.js'
@@ -75,6 +76,7 @@ let tip = ''
 let warning = false
 let tipTimer = 0
 let redraw = 0
+let previousIdle = null
 let appliedUnknown = false
 let onConfirm = null
 
@@ -118,6 +120,7 @@ function notice(value = '', danger = false) {
 }
 
 function receive(kind, frame, localize) {
+  const priorMass = recorder.finalMass
   if (kind === 'machine') {
     const started = gateway.brewing && !recorder.active
     const wasActive = recorder.active
@@ -162,6 +165,9 @@ function receive(kind, frame, localize) {
     }
   } else if (kind === 'warning') notice(localize || frame, true)
   if (completion.observe(kind,frame,recorder) && preferences.chime && !document.hidden) bell.play()
+  const idle = kind === 'machine' || kind === 'scale' ? idleReadings(gateway,preferences.precision) : null
+  if (idle && idle === previousIdle && priorMass === recorder.finalMass) return
+  previousIdle = idle
   requestDraw()
 }
 
@@ -681,12 +687,12 @@ for (const surface of [chart, handles]) {
 
 function showHelp(view) {
   const invalid = get('#fields input[aria-invalid=true]')
+  const machineAlert = machineWarning(gateway)
   let note = ''
   let warn = warning
   if (!gateway.available) note = t('请在 Decaid 安装 ZIP，或点「离线演示」体验。')
-  else if (gateway.pending === 'stop') { note = t('正在请求停机，请核对机器状态。'); warn = true }
+  else if (machineAlert) { note = machineAlert; warn = true }
   else if (warning && tip && gateway.canStop) note = typeof tip === 'function' ? tip() : tip
-  else if (!gateway.fresh && gateway.canStop) { note = t('机器数据中断，可尝试停止。请立即核对机器状态。'); warn = true }
   else if (view.live && (recorder.scaleLost || !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
   else if (view.live && gateway.settings?.gatewayMode === 'full') { note = t('完整网关模式：请手动停止，不要依赖按重停机。'); warn = true }
   else if (appliedUnknown) {
@@ -973,6 +979,7 @@ get('#home').onclick = () => {
 get('#reconnect').onclick = reconnect
 function updatePreferences(patch) {
   Object.assign(preferences, patch)
+  if (patch.chime) void bell.prepare(true)
   if (Object.prototype.hasOwnProperty.call(patch, 'language') && resolveLanguage(preferences.language, navigator.language) !== language) {
     applyLanguage()
     if (sheet.open && sheet.dataset.type === 'settings') openSettings()
@@ -1053,6 +1060,7 @@ for (const event of ['pointerdown','pointerup','keydown','click']) {
 }
 function resume() {
   if (document.visibilityState === 'hidden') return
+  void bell.prepare(preferences.chime)
   gateway.connect()
   requestDraw()
 }

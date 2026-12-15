@@ -100,3 +100,56 @@ test('audio errors are contained and a disabled or locked context never schedule
   assert.equal(bell.play(),false)
   assert.equal(starts,0)
 })
+
+test('losing only the scale channel while waiting for completion cancels the chime', () => {
+  for (const idleFirst of [true,false]) {
+    const cup = shot()
+    if (idleFirst) cup.machine('idle')
+    else cup.finish()
+    cup.emit('scale',null)
+    cup.emit('scale',{weight:1.6})
+    cup.machine('idle')
+    cup.finish()
+    assert.equal(cup.count(),0)
+  }
+})
+
+test('automatic audio preparation respects the switch and resumes a gesture-free WebView', async t => {
+  let created = 0
+  const original = globalThis.AudioContext
+  t.after(() => {
+    if (original) globalThis.AudioContext = original
+    else delete globalThis.AudioContext
+  })
+  globalThis.AudioContext = class {
+    constructor() { created++; this.state='suspended' }
+    async resume() { this.state='running' }
+  }
+  const bell = new Bell()
+  await bell.prepare(false)
+  assert.equal(created,0)
+  await bell.prepare(true)
+  assert.equal(bell.context.state,'running')
+  bell.context.state = 'suspended'
+  await bell.prepare(true)
+  assert.equal(bell.context.state,'running')
+  assert.equal(created,1)
+})
+
+test('a first touch can unlock audio while the automatic attempt is still pending', async () => {
+  const bell = new Bell()
+  let calls = 0
+  let release
+  bell.context = {
+    state:'suspended',
+    async resume() {
+      if (++calls === 1) await new Promise(resolve=>{ release = resolve })
+      this.state = 'running'
+    }
+  }
+  const startup = bell.prepare(true)
+  assert.equal(await bell.unlock(),true)
+  release()
+  await startup
+  assert.equal(calls,2)
+})

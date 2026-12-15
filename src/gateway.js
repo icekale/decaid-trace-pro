@@ -7,6 +7,7 @@ const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', sca
 const unavailable = '连接已断开，请在机器上确认状态'
 const changed = '配方已被更新，请还原草稿后重新调整'
 const notIdle = '请等机器空闲后再操作'
+const recordDelays = [480, 1250, 3000, 6000]
 const startMessages = {
   offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
   manual: '请按机头键', profile: '检查配方', scale: '等待电子秤'
@@ -39,6 +40,7 @@ export class Gateway {
     this.unconfirmedStart = false
     this.online = false
     this.machineId = null
+    this.machineDisconnected = false
     this.lastSerial = null
     this.stopInFlight = false
     this.recordRevision = 0
@@ -264,17 +266,29 @@ export class Gateway {
         const scales = frame.devices.filter(device => device.type === 'scale' && device.state === 'connected')
         this.scaleName = scales.length === 1 ? scales[0].name : null
         const next = frame.devices.find(device => device.type === 'machine' && device.state === 'connected')?.id ?? null
+        if (this.machineId && !next) {
+          if (!this.machineDisconnected) {
+            this.machineDisconnected = true
+            this.forgetMachine()
+          }
+          return
+        }
+        this.machineDisconnected = false
         if (this.machineId && next !== this.machineId) {
           this.forgetMachine()
           this.lastSerial = null
           this.state = ''
           this.pending = ''
           this.unconfirmedStart = false
+          this.sequence = 'idle'
+          clearTimeout(this.recordTimer)
+          this.recordRevision++
           this.clearScale()
           this.notify('machineChanged', next)
         }
         this.machineId = next
       } else if (kind === 'machine') {
+        if (this.machineDisconnected) return
         if (!frame.state?.state || !Number.isFinite(Date.parse(frame.timestamp))) return
         const first = !this.fresh
         this.snapshot = frame
@@ -303,7 +317,7 @@ export class Gateway {
     }
   }
 
-  loadRecord(epoch, shotId, delay = 480) {
+  loadRecord(epoch, shotId, attempt = 0) {
     clearTimeout(this.recordTimer)
     const revision = ++this.recordRevision
     this.recordTimer = setTimeout(async () => {
@@ -313,8 +327,10 @@ export class Gateway {
         if (epoch !== this.epoch || revision !== this.recordRevision) return
         if (record?.id === shotId && !this.brewing) return this.notify('saved', record)
       } catch {}
-      if (delay < 1000 && revision === this.recordRevision && epoch === this.epoch && this.online) this.loadRecord(epoch, shotId, 1250)
-    }, delay)
+      if (attempt + 1 < recordDelays.length && revision === this.recordRevision && epoch === this.epoch && this.online) {
+        this.loadRecord(epoch, shotId, attempt + 1)
+      }
+    }, recordDelays[attempt])
   }
 
   async profiles(all = false) {
@@ -490,7 +506,7 @@ export class Gateway {
     const priorDeadline = this.deadline
     this.stopInFlight = true
     this.pending = 'stop'
-    this.deadline = performance.now() + 4000
+    this.deadline = performance.now() + (this.state === 'steam' || previous === 'steam' ? 8000 : 4000)
     try {
       if (!this.fresh) {
         const info = await this.request('machine/info', 'GET', undefined, 1200)
