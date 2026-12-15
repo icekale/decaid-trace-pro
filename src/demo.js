@@ -128,6 +128,7 @@ export class Demo extends Gateway {
     if (!this.brewing && this.shot) {
       this.shot.annotations.actualYield = this.mass
       this.shots.unshift(this.shot)
+      this.notify('shot',{state:'finished',shotId:this.shot.id})
       this.notify('saved',this.shot)
       this.shot = null
     }

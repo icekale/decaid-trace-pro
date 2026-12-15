@@ -49,8 +49,18 @@ export function library(ui) {
     if (Array.isArray(data?.recent)) recent = data.recent.slice(0,12)
   } catch {}
 
+  const snapshot = () => ({pins:[...pins], stars:[...stars], recent:[...recent]})
+
+  function restore(data) {
+    pins.splice(0,5,...data.pins)
+    stars.clear()
+    for (const id of data.stars) stars.add(id)
+    recent = data.recent.slice(0,12)
+    renderSlots()
+  }
+
   function save() {
-    try { if (!gateway.demo) localStorage.setItem(key, JSON.stringify({pins, stars:[...stars], recent})) }
+    try { if (!gateway.demo) localStorage.setItem(key, JSON.stringify(snapshot())) }
     catch { notice(t('快捷栏仅在本次打开期间有效。')) }
     renderSlots()
   }
@@ -193,7 +203,11 @@ export function library(ui) {
       button(panel,t('重新读取'),()=>open(slot))
       return
     }
+    const previews = new Map()
+    let searchTimer
     function populate() {
+      clearTimeout(searchTimer)
+      if (!panel.isConnected || token !== serial) return
       const query = search.value.trim().toLowerCase()
       const results = records.filter(item => {
         const profile = item.profile
@@ -220,7 +234,12 @@ export function library(ui) {
           close()
         })
         entry.setAttribute('aria-current',item.id === gateway.workflow?.profileHash)
-        const limits = preview(append('canvas','',entry), profile)
+        if (!previews.has(item)) {
+          const canvas = append('canvas','',entry)
+          previews.set(item,{canvas,limits:preview(canvas,profile)})
+        }
+        const {canvas,limits} = previews.get(item)
+        entry.append(canvas)
         const label = append('div','',entry)
         const active = item.id === gateway.workflow?.profileHash ? t('当前 · ') : ''
         const title = shortName(profile.title)
@@ -247,10 +266,11 @@ export function library(ui) {
     search.oninput = () => {
       filter = 'all'
       tabs.scrollLeft = 0
-      populate()
+      clearTimeout(searchTimer)
+      searchTimer = setTimeout(populate,120)
     }
     populate()
   }
   renderSlots()
-  return { open: () => open(), manage, renderSlots }
+  return { open: () => open(), manage, renderSlots, snapshot, restore }
 }

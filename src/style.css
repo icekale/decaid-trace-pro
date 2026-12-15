@@ -57,7 +57,7 @@ button[data-layer][aria-pressed=false] .label{color:var(--faint);text-decoration
 #compare:before,.swatch{display:block;content:'';width:2.48cqw;border-top:.32cqw solid var(--draft);border-radius:2cqw}#compare[aria-pressed=false]{opacity:.7;text-decoration:line-through}
 .phases{display:grid;grid-template-columns:repeat(var(--count,4),minmax(0,1fr));gap:1.05cqw;align-items:stretch;height:9.85cqw}
 .phase{--step:var(--pressure);position:relative;text-align:left;border-radius:1.44cqw;background:var(--quiet);padding:1.03cqw 1.47cqw;display:flex;flex-direction:column;justify-content:space-between;gap:.31cqw;line-height:1.2;color:var(--ink);overflow:hidden;box-shadow:inset 0 0 0 1px var(--line);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 55%,transparent)}
-.phase[data-control=flow]{--step:var(--inlet)}.phase:hover{background:var(--surface)}.phase.current{background:var(--active);box-shadow:inset 0 0 0 .14cqw color-mix(in srgb,var(--step) 72%,transparent)}.phase.current[data-control=flow]{background:var(--blueBg)}
+.phase[data-control=flow]{--step:var(--inlet)}.phase:hover{background:var(--surface)}.phase.current{background:var(--active);box-shadow:inset 0 0 0 .14cqw var(--step);box-shadow:inset 0 0 0 .14cqw color-mix(in srgb,var(--step) 72%,transparent)}.phase.current[data-control=flow]{background:var(--blueBg)}
 .phase-line,.phase-info{gap:.82cqw;justify-content:space-between;width:100%}.phase-line strong{font-size:1.91cqw;letter-spacing:.015em;font-weight:550}.ordinal{font:490 1.5cqw/1 Inter,sans-serif;letter-spacing:-.01em;color:var(--faint);margin-right:.68cqw}
 .stage-kind{color:var(--muted);gap:.45cqw;font-size:1.53cqw;letter-spacing:-.02em;font-weight:475}
 .stage-kind i{font-size:1.86cqw;opacity:.8;margin-right:0}.phase-info{align-items:baseline}.phase-info .value{font-size:2.87cqw;color:var(--ink);gap:.5cqw}.phase-info .value small{font-size:1.53cqw}.estimate{font-size:1.64cqw;color:var(--soft);font-weight:475;letter-spacing:-.015em}
@@ -664,7 +664,7 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen:not(.editing) .chart-shell { min-height:145px }
 }
 
-@media(max-height:720px) and (max-width:614px) {
+@media(max-height:800px) and (max-width:614px) {
   .screen:not(.editing) .phases { display:flex; height:76px }
   .screen:not(.editing) .phases .phase { min-width:calc(50% - 4px); padding:6px 8px }
   .screen:not(.editing) .workflow { height:112px }
@@ -762,7 +762,29 @@ textarea.entry { min-height:78px; resize:vertical }
 :lang(en) #beans.selected-bean::before { content:'Bean' }
 :lang(en) .top .state { max-width:15cqw }
 :lang(en) .mode-pair button { padding-inline:.4em; flex:auto }
-:lang(en) .support.warn #hint { white-space:normal }
+.support #hint { overflow-wrap:anywhere; white-space:normal; text-overflow:clip }
+.support.warn #hint { overflow:visible }
+.screen .foot .weight { min-height:var(--touch); justify-content:center }
+#verify,#enlarge { min-width:44px; min-height:44px; flex:none; color:var(--accentBlue); padding-inline:5px; font-size:var(--label) }
+#enlarge { display:none }
+#nodeTip {
+  position:absolute; transform:translateX(-50%); z-index:3; pointer-events:none;
+  border:1px solid var(--draft); border-radius:10px; background:var(--paper); color:var(--ink);
+  font-size:var(--label); line-height:1.3; padding:6px 10px; width:max-content; max-width:100%;
+  white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+}
+#handles.moving .node[aria-pressed=false] { opacity:.45 }
+@container (max-width:899px) {
+  .screen #enlarge { display:block; margin-left:auto }
+  .screen.editing .stage-times { min-height:44px }
+  .screen.editing.enlarged :is(.numbers,#shortcuts) { display:none }
+  .screen.editing.enlarged .chart-shell { min-height:clamp(225px,46vh,480px); max-height:none }
+  .screen:not(.editing) .support:not(.warn) #hint { line-height:1.3 }
+}
+@container (max-width:599px) {
+  .screen.editing .stage-times #planTime { display:none }
+  .screen .support #linkState { display:none }
+}
 :lang(en) .stage-kind { max-width:42%; text-overflow:ellipsis; overflow:hidden }
 :lang(en) #slots button span { overflow-wrap:normal; white-space:normal }
 .screen .node,.editor-controls button,.screen.editing .phases,.screen #options,.screen .operations button,.screen .mode-pair button {
@@ -823,7 +845,7 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen #shortcuts #workbar { flex:none; width:max-content; max-width:none; padding-block:2px; overflow:visible }
   .screen #shortcuts #slots { flex:none; width:100%; padding-block:2px }
   .screen #shortcuts #slots button { touch-action:auto }
-  .screen:not(.editing) .chart-shell { min-height:115px }
+  .screen:not(.editing) .chart-shell { min-height:105px }
   .screen .support { min-height:18px }
   .screen.editing .dock:not(.dispensing) { position:static }
 }

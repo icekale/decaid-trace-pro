@@ -1,7 +1,7 @@
 import { t } from './i18n.js'
 import { defaults } from './preferences.js'
 
-export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage }) {
+export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, bell }) {
   const modes = { tracking: t('跟踪'), disabled: t('关闭'), full: t('完整') }
   const powerModes = { disabled: t('保持现状'), displayOff: t('关闭秤屏幕'), disconnect: t('断开电子秤') }
   const channels = { inlet: t('进水流量'), outlet: t('杯中流速'), temperature: t('水温'), weight: t('液重') }
@@ -97,6 +97,21 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     localOption(display, 'layout', t('首页布局'), {pro:t('专业'),classic:t('经典'),simple:t('极简')})
     localOption(display, 'precision', t('压力与流量精度'), { 1: t('一位小数'), 2: t('两位小数') })
     localOption(display, 'review', t('萃取后自动回看'), null, t('关闭后直接显示下一杯，仍可点「上杯曲线」回看。'))
+    const audio = group(t('萃取提示音'))
+    option(audio,'chime',t('萃取结束响一声'),preferences.chime,null,(_,enabled)=>{
+      if (enabled) void bell.unlock()
+      if (!update({chime:enabled})) storageWarning.hidden = false
+    },t('确认出液和停机后播放。首次打开请先轻触页面。'))
+    const preview = action(audio,t('试听'),async()=>{
+      preview.disabled = true
+      const ready = await bell.unlock()
+      if (!preview.isConnected) return
+      const played = ready && bell.play()
+      result.textContent = played ? t('已播放提示音。') : t('当前浏览器无法播放提示音，请检查声音权限。')
+      preview.disabled = false
+    })
+    const result = append('p','',content)
+    result.setAttribute('role','status')
     localNotice()
     const names = {pressure:t('实测压力'),goal:t('目标'),deviation:t('偏差'),inlet:t('进水'),outlet:t('杯流'),temperature:t('水温')}
     const order = group(t('首页读数顺序'))
@@ -113,6 +128,11 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
       })
     }
     arrange()
+    if (!gateway.demo && bookmarks) {
+      const collection = group(t('收藏与标记'))
+      action(collection,t('备份到 Decaid'),()=>bookmarks(false))
+      action(collection,t('从 Decaid 恢复'),()=>bookmarks(true))
+    }
     const reset = action(group(t('本机偏好')), t('恢复皮肤默认设置'), () => {
       reset.hidden = true
       const confirm = append('div', '', reset.parentElement, 'settings-actions')

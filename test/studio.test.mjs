@@ -47,7 +47,7 @@ test('shot comparison aligns precision and signs with displayed measurements', (
 })
 
 test('comparison uses the same net yield as average flow and preserves the raw scale reading', () => {
-  const points = [200,200,200,200,200.4,201,239.6].map((weight,index)=>({weight,time:index/5}))
+  const points = [200,200,200,200,200.4,201,201.6,239.6].map((weight,index)=>({weight,time:index === 7 ? 11 : index/5}))
   const current = summary(points)
   assert.equal(current.weight,239.6)
   assert.equal(current.netWeight.toFixed(1),'39.6')

@@ -51,12 +51,14 @@
     <div id="bigReadings"></div>
     <canvas id="chart" role="slider" tabindex="0" aria-label="拖动曲线查看本杯读数" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
     <div id="handles"></div>
+    <output id="nodeTip" hidden></output>
    </div>
    <div id="milestones"><span id="events"></span> <span id="durations"></span></div>
    <section id="process" hidden><h2></h2><strong></strong><span></span></section>
    <div class="workflow">
     <div class="stage-times">
      <h2 id="stepsTitle">分段调压</h2><span id="phaseHint" hidden></span><span id="contextLine"></span>
+     <button id="enlarge" hidden>放大</button>
      <button id="compare" hidden></button>
      <button id="history" hidden></button>
      <span class="timing" id="planTime"></span>
@@ -83,7 +85,7 @@
      </div>
      <button class="primary" id="action" disabled><span>连接中</span></button>
     </footer>
-    <div class="support"><span class="link-state" id="linkState">Decaid</span><span id="hint" role="status"></span></div>
+    <div class="support"><span class="link-state" id="linkState">Decaid</span><span id="hint" role="status"></span><button id="verify" hidden>重新读取</button></div>
    </div>
    <dialog id="sheet" aria-labelledby="sheetTitle">
     <div class="sheet-head"><h2 id="sheetTitle" tabindex="-1" autofocus></h2><button id="close" aria-label="关闭弹窗">×</button></div>

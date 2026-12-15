@@ -38,8 +38,8 @@ export function patchOf(workflow, plan) {
     if (plan.context && plan.context[key] !== before.context[key]) context[key] = plan.context[key]
   }
   if (!equal(plan.profile, before.profile)) patch.profile = copy(plan.profile)
-  if (plan.dose !== before.dose) context.targetDoseWeight = plan.dose
-  if (plan.weight !== before.weight) context.targetYield = plan.weight
+  if (plan.dose != null && plan.dose !== before.dose) context.targetDoseWeight = plan.dose
+  if (plan.weight != null && plan.weight !== before.weight) context.targetYield = plan.weight
   if (Object.keys(context).length) patch.context = context
   return patch
 }

@@ -1,6 +1,6 @@
 import { countLabel, language, t } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
-import { recordedPoints, summary } from './session.js'
+import { recordedShot, summary, weightNotice } from './session.js'
 
 const id = encodeURIComponent
 const compact = items => items.filter(Boolean).join(' · ')
@@ -207,13 +207,15 @@ export function journal(ui) {
       const record = await request(path)
       if (!panel.isConnected) return
       const plan = planOf(record.workflow)
-      const samples = recordedPoints(record)
-      const stats = summary(samples,record.annotations?.actualYield)
+      const shotData = recordedShot(record)
+      const samples = shotData.points
+      const saved = record.annotations?.actualYield
+      const stats = summary(samples, saved > 0 ? saved : shotData.finalMass)
       const title = shortName(plan.profile.title)
       append('h3',title+' · '+doseLine(plan),panel)
       append('p',compact([date(record.timestamp),contextLine(gateway.displayContext(plan.context))]),panel)
       const actions = append('div','',panel,'filters')
-      if (samples.length) button(actions,t('叠加参考曲线'),()=>{setGhost({title:plan.profile.title,points:samples,stats});close()})
+      if (samples.length) button(actions,t('叠加参考曲线'),()=>{setGhost({title:plan.profile.title,points:samples.map((point,i)=>({...point,weight:stats.net[i]})),stats});close()})
       button(actions,t('复用配方'),()=>selectProfile(plan.profile,plan))
       const bucket = beanId || (plan.context.beanBatchId ? (await request('bean-batches/'+id(plan.context.beanBatchId)).catch(()=>null))?.beanId : '')
       if (!panel.isConnected) return
@@ -237,6 +239,7 @@ export function journal(ui) {
   }
 
   function comparison(panel,reference,actual) {
+    if (reference.issue || actual.issue) append('p',weightNotice(reference.issue || actual.issue),panel,'warning')
     const table = append('table','',panel,'comparison')
     const header = append('tr','',table)
     for (const label of [t('指标'),t('所选记录'),t('本页上杯'),t('差值')]) append('th',label,header)
@@ -244,7 +247,7 @@ export function journal(ui) {
       ['first', t('首滴估算 s'), 1], ['peak', t('峰压 bar'), 2], ['average', t('平均杯流 g/s'), 2],
       ['duration', t('总时长 s'), 1], ['output', t('出液时长 s'), 1], ['weight', t('液重 g'), 1]
     ]
-    const valueOf = (stats, key) => key === 'weight' ? stats.netWeight ?? stats.weight : stats[key]
+    const valueOf = (stats, key) => key === 'weight' && 'netWeight' in stats ? stats.netWeight : stats[key]
     for (const [key, label, digits] of metrics) {
       const row = append('tr', '', table)
       const format = value => Number.isFinite(value) ? value.toFixed(digits) : '—'
@@ -255,5 +258,9 @@ export function journal(ui) {
       for (const text of [label, from, to, sign + format(Math.abs(delta))]) append('td', text, row)
     }
   }
-  return { beans, history, comparison }
+  function restore(entries) {
+    best.clear()
+    for (const [bean,shot] of entries) best.set(bean,shot)
+  }
+  return { beans, history, comparison, snapshot:()=>[...best], restore }
 }

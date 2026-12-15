@@ -2,6 +2,7 @@ import { localizedError, t } from './i18n.js'
 import { checkPlan, fingerprint, metric, patchOf, planIssue, planOf } from './recipe.js'
 
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
+const maintenance = new Set(['cleaning','descaling','steamRinse','airPurge'])
 const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', scale: 'scale/snapshot', shot: 'machine/shotState', workflow: 'app/events', devices: 'devices' }
 const unavailable = '连接已断开，请在机器上确认状态'
 const changed = '配方已被更新，请还原草稿后重新调整'
@@ -35,8 +36,12 @@ export class Gateway {
     this.workflowReady = false
     this.operation = ''
     this.pending = ''
+    this.unconfirmedStart = false
     this.online = false
     this.machineId = null
+    this.lastSerial = null
+    this.stopInFlight = false
+    this.recordRevision = 0
     this.machineTime = null
     this.scaleTime = null
     this.scaleConnected = false
@@ -61,7 +66,12 @@ export class Gateway {
   }
 
   get dispensing() {
-    return this.brewing || Object.prototype.hasOwnProperty.call(operations, this.state)
+    return this.brewing || Object.prototype.hasOwnProperty.call(operations, this.state) || maintenance.has(this.state)
+  }
+
+  get canStop() {
+    return this.online && (this.dispensing || this.unconfirmedStart || this.pending === 'start' || this.pending === 'stop' ||
+      Object.prototype.hasOwnProperty.call(operations, this.pending))
   }
 
   get idle() {
@@ -73,7 +83,7 @@ export class Gateway {
   }
 
   get busy() {
-    return Boolean(this.operation || this.pending)
+    return Boolean(this.operation || this.pending || this.unconfirmedStart)
   }
 
   get canWrite() {
@@ -109,8 +119,13 @@ export class Gateway {
       })
       const content = await response.text()
       if (!response.ok) {
-        if (content.includes('block_no_scale')) throw localizedError('Decaid 要求先连接电子秤')
-        throw localizedError('Decaid 请求失败（{status}）', {status:response.status})
+        const status = response.status
+        let error = localizedError('Decaid 请求失败（{status}）', {status})
+        if (content.includes('block_no_scale')) error = localizedError('Decaid 要求先连接电子秤')
+        else if (status === 400 && path === 'workflow') error = localizedError('配方参数未通过检查，请核对后再应用。')
+        else if (status === 409) error = localizedError('其他操作已更新数据，请重新读取后核对。')
+        else if (status === 503) error = localizedError('机器忙或暂时不可用，请检查连接并稍后重试。')
+        throw Object.assign(error, {status})
       }
       return content ? JSON.parse(content) : null
     } catch (error) {
@@ -132,6 +147,7 @@ export class Gateway {
       if (this.scaleTime != null && !this.latestScale()) this.clearScale()
       if (this.pending && performance.now() > this.deadline) {
         const was = this.pending
+        if (!this.fresh && this.canStop) this.unconfirmedStart = true
         this.pending = ''
         const message = was === 'stop' ? '未确认停机，请立即在机身检查' : '启动状态未确认，请检查机器，勿重复启动'
         this.notify('warning', t(message), () => t(message))
@@ -161,6 +177,7 @@ export class Gateway {
   }
 
   forgetMachine() {
+    this.lastSerial = this.info?.serialNumber || this.lastSerial
     this.machineTime = null
     this.water = null
     this.generation++
@@ -202,6 +219,7 @@ export class Gateway {
       const [info, settings] = await Promise.all([this.request('machine/info'), this.request('settings')])
       if (generation !== this.generation || revision !== this.settingsRevision) return
       this.info = info
+      this.lastSerial = info?.serialNumber || null
       this.settings = settings
       this.notify('status')
     } catch {}
@@ -217,6 +235,7 @@ export class Gateway {
     const retry = () => {
       if (!current()) return
       if (kind === 'machine') this.forgetMachine()
+      if (kind === 'shot') this.notify('shotGap')
       if (kind === 'scale') this.clearScale()
       if (kind === 'water') this.water = null
       if (kind === 'workflow') this.workflowReady = false
@@ -247,6 +266,10 @@ export class Gateway {
         const next = frame.devices.find(device => device.type === 'machine' && device.state === 'connected')?.id ?? null
         if (this.machineId && next !== this.machineId) {
           this.forgetMachine()
+          this.lastSerial = null
+          this.state = ''
+          this.pending = ''
+          this.unconfirmedStart = false
           this.clearScale()
           this.notify('machineChanged', next)
         }
@@ -259,8 +282,11 @@ export class Gateway {
         if (this.state !== frame.state.state || first) this.since = performance.now()
         this.state = frame.state.state
         if (first) this.loadInfo()
-        if ((this.pending === 'start' && this.brewing) || (this.pending === 'stop' && !this.dispensing) || this.pending === this.state || (this.pending === 'wake' && this.state !== 'sleeping')) this.pending = ''
+        if (this.dispensing || this.state === 'idle') this.unconfirmedStart = false
+        const stopped = this.pending === 'stop' && this.state === 'idle' && !this.stopInFlight && !this.operation
+        if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && this.state !== 'sleeping')) this.pending = ''
         this.notify(kind, frame)
+        if (stopped) this.notify('stopped')
       } else if (kind === 'scale') {
         if (frame.status === 'disconnected') { this.clearScale(); return }
         if (frame.status === 'connected') { this.scaleConnected = true; return }
@@ -272,21 +298,22 @@ export class Gateway {
       } else if (kind === 'shot') {
         this.sequence = frame.state
         this.notify(kind, frame)
-        if (frame.state === 'finished' && frame.shotId) this.loadRecord(epoch, frame.shotId)
+        if (frame.state === 'finished' && frame.shotId && (!frame.event || frame.event === 'state')) this.loadRecord(epoch, frame.shotId)
       }
     }
   }
 
   loadRecord(epoch, shotId, delay = 480) {
     clearTimeout(this.recordTimer)
+    const revision = ++this.recordRevision
     this.recordTimer = setTimeout(async () => {
       if (epoch !== this.epoch || !this.online) return
       try {
         const record = await this.request('shots/latest')
-        if (epoch !== this.epoch) return
-        if (record?.id === shotId && !this.brewing) this.notify('saved', record)
-        else if (delay < 1000) this.loadRecord(epoch, shotId, 1250)
+        if (epoch !== this.epoch || revision !== this.recordRevision) return
+        if (record?.id === shotId && !this.brewing) return this.notify('saved', record)
       } catch {}
+      if (delay < 1000 && revision === this.recordRevision && epoch === this.epoch && this.online) this.loadRecord(epoch, shotId, 1250)
     }, delay)
   }
 
@@ -385,6 +412,7 @@ export class Gateway {
       }
       this.pending = kind
       this.deadline = performance.now() + 6000
+      this.notify('status')
       await this.request('machine/state/' + (kind === 'wake' ? 'idle' : kind), 'PUT', undefined, 4000)
     } finally { this.operation = '' }
   }
@@ -419,7 +447,10 @@ export class Gateway {
       result = await this.request('workflow', 'PUT', patch, 45000)
     } catch (error) {
       this.loadWorkflow()
-      throw unconfirmedWrite(writeError(error, '。写入可能不完整，请在 Decaid 核对后再萃取'))
+      if ([400,401,403,404,409,422].includes(error.status)) throw error
+      const failure = unconfirmedWrite(writeError(error, '。写入可能不完整，请在 Decaid 核对后再萃取'))
+      failure.status = error.status
+      throw failure
     }
     if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online) {
       this.workflowReady = false
@@ -442,22 +473,40 @@ export class Gateway {
       if (refreshedBlock) throw localizedError(startMessages[refreshedBlock])
       this.pending = 'start'
       this.deadline = performance.now() + 5000
+      this.notify('status')
       await this.request('machine/state/espresso', 'PUT', undefined, 4000)
     } catch (error) {
-      if (this.pending === 'start') this.pending = ''
+      if (this.pending === 'start' && error.status >= 400 && error.status < 500) this.pending = ''
       throw error
     } finally { this.operation = '' }
   }
 
   async stop() {
-    if (!this.dispensing || !this.fresh || this.pending === 'stop') throw localizedError('请在机身检查并停止萃取')
+    if (!this.canStop || this.stopInFlight || this.pending === 'stop') throw localizedError('请在机身检查并停止萃取')
+    const machineId = this.machineId
+    const serial = this.info?.serialNumber || this.lastSerial
+    const epoch = this.epoch
+    const previous = this.pending
+    const priorDeadline = this.deadline
+    this.stopInFlight = true
     this.pending = 'stop'
-    this.deadline = performance.now() + 2500
+    this.deadline = performance.now() + 4000
     try {
+      if (!this.fresh) {
+        const info = await this.request('machine/info', 'GET', undefined, 1200)
+        if (!serial || info?.serialNumber !== serial || machineId !== this.machineId || epoch !== this.epoch || this.pending !== 'stop') {
+          throw localizedError(unavailable)
+        }
+      }
       await this.request('machine/state/idle', 'PUT', undefined, 2300)
     } catch {
-      if (this.pending === 'stop') this.pending = ''
-      throw localizedError('停机未确认，请立即用机身按键停止')
+      if (this.pending === 'stop') {
+        this.pending = this.dispensing ? '' : previous
+        this.deadline = priorDeadline
+      }
+      throw localizedError('停机未确认，请立即核对机器状态。')
+    } finally {
+      this.stopInFlight = false
     }
   }
 }

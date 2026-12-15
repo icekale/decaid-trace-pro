@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.6.1 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.6.1/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.6.2 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.6.2/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -12,7 +12,9 @@ One Decaid skin includes **English and Simplified Chinese**, light and dark them
 
 ## Install and try it
 
-1. Keep the downloaded ZIP compressed. In Decaid, open **Launcher → Skins → gear icon → Install skin → ZIP file**. Select the file and open **Trace Pro · 全景调压**.
+**Install with update checks.** In **Launcher → Skins → gear icon → Install skin → GitHub Release**, enter `icekale/decaid-trace-pro` and choose `Decaid-Trace-Pro.zip`. Use **Check for updates** for subsequent releases. Choose GitHub or a local ZIP on first install, then keep using the same source when upgrading.
+
+1. For local installation, keep the downloaded ZIP compressed. In Decaid, open **Launcher → Skins → gear icon → Install skin → ZIP file**. Select the file and open **Trace Pro · 全景调压**.
 2. Choose **Settings → Display → Language**. If the screen opens in Chinese, use **设置 → 界面与读数 → 语言 → English**. The default follows the device, with English for languages other than Chinese.
 3. To explore offline, disconnect the machine in Decaid and select **Settings → About → Enter demo**. Try a profile, pull a simulated shot and open History. Exiting clears the sample data and keeps your display preferences.
 
@@ -24,6 +26,8 @@ For a connected machine, pair it and the primary scale in Decaid. While idle, ch
 | --- | --- |
 | ![Profiles with filter tabs, previews and peak values](media/en-profiles-dark.png) | ![A purple draft changes the pressure and duration of the fourth stage](media/en-editor-dark.png) |
 | Tap **Profiles** or the profile name. Search by original name, Chinese name or author, then select **Load draft**. | Tap a stage. Drag its purple node vertically for pressure or flow, horizontally for duration. Use the stepper buttons for fine adjustments. |
+
+On smaller screens, tap **Expand** to give the chart more room. Hold a purple handle to see the stage, target, duration and target change. Where handles overlap, the closest center wins. You can also select the exact stage from its card.
 
 **Set the whole recipe** by tapping the dose, yield and temperature at the top. Check the stage limits, then choose **Apply → Apply recipe** to update the Decaid workflow. **Brew → Start** is a separate confirmation. To keep a variation, use **Profiles → Save a copy**.
 
@@ -37,7 +41,7 @@ After a shot, drag across the chart to inspect a sample. Open **History**, selec
 | --- | --- |
 | ![Pressure, inlet flow, cup flow and weight aligned by elapsed time](media/en-overlay-light.png) | ![First drop, peak pressure, average flow, duration, flow time and yield](media/en-comparison-light.png) |
 
-In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2.50 bar**. The last shot also yielded 5.0 g less. Choose **Reuse recipe** in the earlier record to bring its profile, dose, yield and grinder settings into a new draft.
+In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2.50 bar**. The last shot also yielded 5.0 g less. Choose **Reuse recipe** in the earlier record to bring its profile, dose, yield and grinder settings into a new draft. If the historical dose or yield is missing, the confirmation lists values carried over from the current workflow. An explicit 0 g still disables weight-based stopping.
 
 <details>
 <summary>How to read the chart</summary>
@@ -50,6 +54,8 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 
 </details>
 
+**Reading yield.** After swapping cups before flow, allow the scale to settle. A sudden weight change after first drop can make net yield and average cup flow unreliable. Missing estimates appear as “—”. Leave the cup in place for up to four seconds after stopping to capture a stable yield including drips. The dashboard and history each use available samples, with a positive saved yield taking precedence. Records without settling samples use the last shot reading.
+
 ## Set up the dashboard
 
 Tap **Pro → Classic → Minimal** to cycle layouts. Pro gives the chart the full width. Editing and replay use this view. The sun or moon beside **Settings** changes the theme in one tap.
@@ -60,15 +66,16 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Pro gives the chart the fu
 
 - **Beans** tracks roast batches, roast date, grinder and setting. Select **Use batch** to prepare the next shot. To update inventory manually, choose **Adjust stock → Deduct one dose → Save batch**.
 - **History** stores ratings and tasting notes. Mark a favorite shot for a bean to find it again from the bean details.
+- **Shot sound** is on by default. To disable it or try the sound, open **Settings → Display → Shot sound**. Tap the page once after opening it to enable browser audio. A single local chime follows sustained weight gain, a matching shot completion event and an idle machine. Preheat cancellations, maintenance, disconnects and history playback stay silent. The demo supports the same chime. Use your device’s media volume.
 - **Display** controls language, theme, layout, reading order, precision and automatic replay. **Chart** controls trace visibility, colors, line weight, pressure error and pins. **Devices** shows connections and offers tank-level calibration after a refill.
 
-Decaid stores profiles, beans, batches, grinders and shot records. This device stores display preferences, pins, favorites, recently used profiles and best-shot marks under the skin ID `trace-pro`.
+Decaid stores profiles, beans, batches, grinders and shot records. This device stores display preferences, pins, favorites, recently used profiles and best-shot marks under the skin ID `trace-pro`. Before switching tablets or browsers, choose **Settings → Display → Favorites and bookmarks → Back up to Decaid**. Connect to the same Decaid instance and choose **Restore from Decaid** to recover pins, favorites, recent profiles and best-shot marks. Each backup replaces the previous one. Restoring replaces local bookmarks. Appearance and tank calibration stay on this device.
 
 ## Machine controls and stopping
 
 Trace Pro uses **Tracking** to apply recipes and start shots. Decaid handles the saved yield target with a compatible primary scale. In **Full** mode, the skin is responsible for stopping and Trace Pro requires manual stopping. **Disabled** blocks applying profiles and starting shots. On GHC machines, use the group-head button to start.
 
-**Stop** sends a single immediate request. Watch the machine during extraction. If the connection or scale drops, or a stop is unconfirmed, check the machine and stop it at its controls if needed. For steam, hot water and flushing, save changed settings and reopen the panel to start. Tare, sleep and wake are also on the dashboard.
+**Stop** stays available while a start is pending. If live data stalls, Trace Pro first checks that Decaid is connected to the same machine serial number. **Machine stopped** requires an idle snapshot. If a recipe write is unconfirmed, check the machine and recipe and use **Reload** in the message bar. Watch the machine during extraction. If the connection or scale drops, or a stop is unconfirmed, check the machine and stop it at its controls if needed. For steam, hot water and flushing, save changed settings and reopen the panel to start. Tare, sleep and wake are also on the dashboard.
 
 ## Compatibility and build
 

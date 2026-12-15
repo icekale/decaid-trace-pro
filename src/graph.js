@@ -58,6 +58,20 @@ function stageMap(plan, points, live) {
   return actual
 }
 
+export function nearestNode(nodes, x, y) {
+  let distance = Infinity
+  let nearest = -1
+  for (const [index,node] of Array.from(nodes).entries()) {
+    const box = node.getBoundingClientRect()
+    const delta = Math.hypot(x - box.left - box.width / 2, y - box.top - box.height / 2)
+    if (delta < distance) {
+      nearest = index
+      distance = delta
+    }
+  }
+  return nearest
+}
+
 export function scales(scene) {
   const { points, plan, proposal, live } = scene
   const timeline = stageMap(plan, points, live)
@@ -69,8 +83,9 @@ export function scales(scene) {
   let tempLow = 90
   let tempHigh = 100
   let high = 10
-  for (const row of points) {
-    maxWeight = Math.max(maxWeight, row.weight ?? 0)
+  for (const [index,row] of points.entries()) {
+    const mass = scene.statsSummary?.net ? scene.statsSummary.net[index] : row.weight
+    maxWeight = Math.max(maxWeight, mass ?? 0)
     high = Math.max(high, row.pressure ?? 0, row.inlet ?? 0, row.outlet ?? 0, row.target ?? 0)
     if (row.temperature != null && row.temperature > 0) {
       tempLow = Math.min(tempLow, row.temperature)
@@ -191,7 +206,8 @@ export function drawGraph(canvas, scene) {
   function trace(key, field, project, thickness, dashes = [], mode = null) {
     if (key !== 'pressure' && field !== 'target' && !layers.has(key)) return
     const tint = color(key)
-    const include = row => row[field] != null && (mode === null || row.flow === mode)
+    const value = (row, index) => field === 'weight' ? scene.statsSummary.net[index] : row[field]
+    const include = (row,index) => value(row,index) != null && (mode === null || row.flow === mode)
     let start = null
     const shade = key === 'pressure' ? context.createLinearGradient(0, top, 0, bottom) : null
     if (shade) {
@@ -215,18 +231,18 @@ export function drawGraph(canvas, scene) {
     }
     for (let position = 0; position < points.length; position++) {
       const row = points[position]
-      if (start != null && (row.gap || !include(row))) finish(points[position - 1])
-      if (!include(row)) continue
+      if (start != null && (row.gap || !include(row,position))) finish(points[position - 1])
+      if (!include(row,position)) continue
       if (start == null) {
         context.beginPath()
         start = timeAt(row.time)
-        context.moveTo(start, project(row[field]))
-      } else context.lineTo(timeAt(row.time), project(row[field]))
+        context.moveTo(start, project(value(row,position)))
+      } else context.lineTo(timeAt(row.time), project(value(row,position)))
     }
     if (start != null) finish(final)
-    if (focus && include(focus)) {
+    if (focus && include(focus,scene.index)) {
       const size = field === 'target' ? 3.05 : shade ? 4.1 : 3.33
-      dot(cursor, project(focus[field]), field === 'target' ? color('paper') : tint, size * unit,
+      dot(cursor, project(value(focus,scene.index)), field === 'target' ? color('paper') : tint, size * unit,
           field === 'target' ? tint : color('paper'), 1.5 * unit)
     }
   }
@@ -323,7 +339,7 @@ export function drawGraph(canvas, scene) {
   planned(markers, true)
   context.restore()
   const chosen = markers[selected]
-  if (tuning && chosen) {
+  if (tuning && chosen && scene.drag?.kind !== 'node') {
     const degrees = levelAt(chosen.to)
     const center = timeAt(chosen.finish)
     const label = one(chosen.to) + ' ' + chosen.unit + ' · ' + pretty(+proposal.profile.steps[selected].seconds) + ' s'

@@ -1,11 +1,12 @@
-import { bindPage, language, resolveLanguage, setLanguage, t } from './i18n.js'
+import { bindPage, localizedError, language, resolveLanguage, setLanguage, t } from './i18n.js'
 import { readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
 import { Gateway } from './gateway.js'
 import { studio } from './studio.js'
+import { Completion, Bell } from './chime.js'
 import { Demo } from './demo.js'
-import { Recorder, statsAt, summary } from './session.js'
-import { drawGraph } from './graph.js'
+import { Recorder, statsAt, summary, weightNotice } from './session.js'
+import { drawGraph, nearestNode } from './graph.js'
 import { baseline, changePump, changeTemp, checkPlan, clamp, control, copy, exitKey, exits, fingerprint,
   maxSteps, one, patchOf, planOf, pretty, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
 
@@ -43,10 +44,12 @@ const body = get('#sheetBody')
 const profileButton = get('#profiles')
 const readings = Object.fromEntries(many('[data-read]').map(node => [node.dataset.read, node]))
 const names = { idle: '就绪', booting: '启动中', sleeping: '休眠', heating: '加热中', preheating: '预热中',
-  steam: '蒸汽', hotWater: '热水', flush: '冲洗', cleaning: '清洁', descaling: '除垢', needsWater: '请加水', error: '机器异常' }
-const reasons = { targetWeight: '达到目标液重', targetVolume: '达到目标水量', apiStop: '手动停止', appStop: 'App 停止',
+  steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam: '蒸汽', hotWater: '热水', flush: '冲洗', cleaning: '清洁', descaling: '除垢', needsWater: '请加水', error: '机器异常' }
+const reasons = { stoppingBackstop:'停机超时保护', targetWeight: '达到目标液重', targetVolume: '达到目标水量', apiStop: '手动停止', appStop: 'App 停止',
   machineEnded: '机器结束', noScale: '未连接秤', tareUnconfirmed: '秤未归零', disconnected: '设备断开', error: '机器报错' }
 const recorder = new Recorder()
+const completion = new Completion()
+const bell = new Bell()
 let gateway = new Gateway(location.href, receive)
 let workspace
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
@@ -135,6 +138,10 @@ function receive(kind, frame, localize) {
       if (warning && !appliedUnknown) notice()
     }
     if (gateway.brewing && !gateway.latestScale() && recorder.points.length) recorder.scaleLost = true
+  } else if (kind === 'stopped') {
+    notice(() => t('已确认停机。'))
+  } else if (kind === 'scale') {
+    recorder.settle(frame)
   } else if (kind === 'saved') {
     recorder.saved(frame)
   } else if (kind === 'shot') {
@@ -143,11 +150,9 @@ function receive(kind, frame, localize) {
     if (recorder.active) recorder.gap = true
     if (['start','apply','control','special'].includes(sheet.dataset.type)) closeSheet()
   } else if (kind === 'machineChanged') {
-    if (frame) {
-      recorder.reset()
-      review = false
-      cursor = null
-    }
+    recorder.reset()
+    review = false
+    cursor = null
     if (working) notice(() => t('设备已变更，请核对配方后再应用'), true)
   } else if (kind === 'workflow') {
     if (recorder.active && !recorder.plan) recorder.plan = usable(gateway.plan) ? copy(gateway.plan) : null
@@ -156,6 +161,7 @@ function receive(kind, frame, localize) {
       else if (sheet.dataset.type === 'apply') closeSheet()
     }
   } else if (kind === 'warning') notice(localize || frame, true)
+  if (completion.observe(kind,frame,recorder) && preferences.chime && !document.hidden) bell.play()
   requestDraw()
 }
 
@@ -168,7 +174,7 @@ function scene() {
   const point = points[index]
   const proposal = editing || changed() && comparing ? working : null
   return { plan, points, index, point, inspector: cursor != null && Boolean(point), proposal, selected: isEditingStage() ? selected : -1,
-    statsSummary: summary(points), ghost: workspace?.ghost()?.points, stroke: preferences.stroke,
+    statsSummary: summary(points,live ? null : recorder.finalMass), ghost: workspace?.ghost()?.points, stroke: preferences.stroke,
     live, layers, drag, threshold: preferences.threshold, stats: statsAt(points, index) }
 }
 
@@ -201,7 +207,8 @@ function showReadings(view) {
   const snapshot = fresh ? gateway.snapshot : null
   const ended = !live && !inspector && review && point
   const latest = points[points.length - 1]
-  const weight = ended ? recorder.finalMass ?? point.weight : live ? scale?.weight : point ? point.weight : scale?.weight
+  let weight = point ? view.statsSummary.netWeight : scale?.weight
+  if (inspector) weight = view.statsSummary.net[view.index]
   const yieldGoal = plan?.weight
   const target = point ? point.target : plan ? +plan.profile.steps[0][plan.profile.steps[0].pump] : null
   const pressure = point ? point.pressure : snapshot?.pressure
@@ -240,7 +247,7 @@ function showReadings(view) {
   get('.goal').style.setProperty('--channel', flow ? 'var(--inlet)' : 'var(--target)')
   get('.deviation').classList.toggle('flag', !flow && Math.abs(delta) > preferences.threshold)
   for (const button of many('[data-layer]')) button.setAttribute('aria-pressed', layers.has(button.dataset.layer))
-  put(get('#massLabel'), ended ? recorder.verified ? t('登记液重') : t('末帧液重') : inspector ? live ? t('当前液重') : t('回看液重') : t('液重'))
+  put(get('#massLabel'), ended ? recorder.verified ? t('登记液重') : recorder.finalMass != null ? t('稳定液重') : t('末帧液重') : inspector ? t('回看液重') : t('液重'))
   put(get('#yield'), yieldGoal > 0 ? t('目标 ') + pretty(yieldGoal) + ' g' : t('按重停机关闭'))
   const canWeigh = !stale && !missingCup && Number.isFinite(weight)
   get('#weightBar').style.transform = 'scaleX(' + (canWeigh && yieldGoal > 0 ? clamp(weight / yieldGoal, 0, 1) : 0) + ')'
@@ -255,7 +262,7 @@ function showReadings(view) {
 }
 
 function showAction(view) {
-  const stop = gateway.dispensing
+  const stop = gateway.canStop
   const startHold = Boolean(editing || changed() || appliedUnknown)
   const issue = gateway.startIssue
   const waiting = gateway.pending === 'stop'
@@ -266,8 +273,11 @@ function showAction(view) {
   else if (appliedUnknown) title = t('请先核对')
   else if (startHold) title = changed() ? t('草稿待应用') : t('编辑中')
   else if (issue) title = gateway.startBlock === 'busy' ? t('等待空闲') : issue
-  if (stop) title = !gateway.fresh ? t('请机身停止') : waiting ? t('停止中') : t('停止{operation}', {operation:t(names[gateway.state]) || t('萃取')})
-  action.disabled = stop ? !gateway.fresh || waiting : Boolean(issue || gateway.busy || startHold)
+  if (stop) {
+    const operation = gateway.dispensing ? t(names[gateway.state]) || t('萃取') : ''
+    title = waiting ? t('停止中') : t('停止{operation}', {operation}).trim()
+  }
+  action.disabled = stop ? waiting || gateway.stopInFlight : Boolean(issue || gateway.busy || startHold)
   action.classList.toggle('stop', stop)
   const glyph = stop ? '<span class="square"></span>' : action.disabled ? '' : review ? '<i>replay</i>' : '<i>play_arrow</i>'
   htmlButton(action, title + glyph, glyph + '<span>' + title + '</span>')
@@ -569,6 +579,9 @@ fields.onclick = event => {
 }
 
 function drawNodes() {
+  const bubble = get('#nodeTip')
+  bubble.hidden = true
+  handles.classList.toggle('moving', drag?.kind === 'node')
   if (!isEditingStage() || !plotted?.markers.length || gateway.operation === 'apply') {
     if (handles.childElementCount) handles.replaceChildren()
     return
@@ -582,6 +595,16 @@ function drawNodes() {
     button.style.left = plotted.timeAt(marker.finish) + 'px'
     button.style.top = plotted.levelAt(marker.to) + 'px'
     button.setAttribute('aria-pressed', marker.index === selected)
+    if (marker.index === selected && drag?.kind === 'node') {
+      const diff = tenth(marker.to - drag.goal)
+      const delta = diff ? ' · ' + (diff > 0 ? '+' : '−') + pretty(Math.abs(diff)) + ' ' + marker.unit : ''
+      put(bubble, (stageName(step.name) || t(control[step.pump])) + ' · ' + pretty(marker.to) + ' ' + marker.unit + ' · ' + pretty(+step.seconds) + ' s' + delta)
+      bubble.hidden = false
+      const half = bubble.offsetWidth / 2
+      const y = plotted.levelAt(marker.to)
+      bubble.style.left = clamp(plotted.timeAt(marker.finish),half,handles.clientWidth-half) + 'px'
+      bubble.style.top = clamp(y < bubble.offsetHeight + 20 ? y + 20 : y - bubble.offsetHeight - 20,0,handles.clientHeight-bubble.offsetHeight) + 'px'
+    }
     button.setAttribute('aria-label', step.name + t('：') + pretty(marker.to) + ' ' + marker.unit + t('，') + pretty(+step.seconds) + t(' 秒；方向键调整'))
   }
 }
@@ -619,8 +642,8 @@ handles.onpointerdown = event => {
   const button = event.target.closest('[data-node]')
   if (!button || drag || event.button !== 0 || !validFields() || gateway.operation === 'apply') return
   event.preventDefault()
+  selected = nearestNode(handles.children,event.clientX,event.clientY)
   get('#fields input:focus')?.blur()
-  selected = Number(button.dataset.node)
   panel = 'target'
   const step = currentStep()
   drag = { pointer: event.pointerId, kind: 'node', startX: event.clientX, startY: event.clientY,
@@ -661,10 +684,16 @@ function showHelp(view) {
   let note = ''
   let warn = warning
   if (!gateway.available) note = t('请在 Decaid 安装 ZIP，或点「离线演示」体验。')
-  else if (!gateway.fresh && gateway.dispensing) { note = t('机器数据中断。请立即在机身确认并按需停机。'); warn = true }
+  else if (gateway.pending === 'stop') { note = t('正在请求停机，请核对机器状态。'); warn = true }
+  else if (warning && tip && gateway.canStop) note = typeof tip === 'function' ? tip() : tip
+  else if (!gateway.fresh && gateway.canStop) { note = t('机器数据中断，可尝试停止。请立即核对机器状态。'); warn = true }
   else if (view.live && (recorder.scaleLost || !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
   else if (view.live && gateway.settings?.gatewayMode === 'full') { note = t('完整网关模式：请手动停止，不要依赖按重停机。'); warn = true }
-  else if (appliedUnknown) { note = t('未确认写入结果。请检查机器与配方，核对后在「说明」中重新读取。'); warn = true }
+  else if (appliedUnknown) {
+    note = warning && tip ? (typeof tip === 'function' ? tip() : tip) : t('写入结果未确认。请检查机器和配方，再重新读取。')
+    warn = true
+  }
+  else if (view.statsSummary.issue && (view.points.length > 4 || !view.live)) { note = weightNotice(view.statsSummary.issue); warn = true }
   else if (gateway.dispensing && !gateway.brewing) note = t('请关注机器实际状态，点停止可提前结束。')
   else if (conflict() && gateway.operation !== 'apply') { note = t('Decaid 配方已改变，草稿未覆盖它。点「还原」读取新配方。'); warn = true }
   else if (editing && invalid) { note = t('请输入 {min}–{max}，步长为 {step}。', invalid); warn = true }
@@ -687,7 +716,7 @@ function showHelp(view) {
   else if (review && !view.live && preferences.layout === 'simple') {
     note = recorder.partial ? t('仅记录接入后的片段。') : (t(reasons[recorder.reason]) || t('本杯结束'))
   } else if (review && !view.live) {
-    const record = recorder.verified ? t('末帧 {last} g，登记 {saved} g。', {last:one(view.point?.weight), saved:one(recorder.finalMass)}) : t('拖动图表检查实测与目标的偏差。')
+    const record = recorder.verified ? t('末帧 {last} g，登记 {saved} g。', {last:one(view.statsSummary.net[view.index]), saved:one(recorder.finalMass)}) : t('拖动图表检查实测与目标的偏差。')
     note = (t(reasons[recorder.reason]) || t('本杯结束')) + ' · ' + (recorder.partial ? t('仅记录接入后的片段。') : record)
   }
   else if (view.live) {
@@ -706,11 +735,17 @@ function showHelp(view) {
   get('.support').classList.toggle('warn', warn)
   put(get('#hint'), note)
   get('#hint').title = note
+  get('#verify').hidden = !appliedUnknown || gateway.canStop
+  get('#verify').disabled = gateway.busy
 }
 
 function draw() {
   const view = scene()
   screenPanel.classList.toggle('editing', editing)
+  const zoom = get('#enlarge')
+  zoom.hidden = !isEditingStage()
+  if (zoom.hidden) screenPanel.classList.remove('enlarged')
+  put(zoom, screenPanel.classList.contains('enlarged') ? t('缩小') : t('放大'))
   get('#editor').hidden = !editing
   get('.editor-controls').hidden = !editing
   if (editing) renderForm()
@@ -740,7 +775,7 @@ function closeSheet() {
 }
 
 function openSheet(type, title, label = '', callback = null) {
-  if (gateway.dispensing) return false
+  if (gateway.canStop) return false
   sheet.dataset.type = type
   sheet.dataset.machineState = gateway.state
   body.replaceChildren()
@@ -825,7 +860,16 @@ function confirmStart() {
 function selectProfile(profile, historical = null, accepted) {
   const key = fingerprint(gateway.workflow)
   if (!gateway.workflowReady) { notice(() => t('请先连接 Decaid 读取当前工作流。'), true); return }
-  const next = historical || planOf({ profile, context:gateway.workflow?.context })
+  const next = historical ? copy(historical) : planOf({ profile, context:gateway.workflow?.context })
+  const inherited = []
+  if (historical && next.dose == null && gateway.plan.dose != null) {
+    next.dose = gateway.plan.dose
+    inherited.push(t('粉量') + ' ' + pretty(next.dose) + ' g')
+  }
+  if (historical && next.weight == null && gateway.plan.weight != null) {
+    next.weight = gateway.plan.weight
+    inherited.push(t('目标液重') + ' ' + yieldText(next.weight))
+  }
   if (!historical && working && !conflict()) next.context = copy(working.context)
   if (checkPlan(next)) { closeSheet(); notice(() => checkPlan(next), true); return }
   if (!openSheet('choose', t('载入下一杯草稿？'), t('载入草稿'), () => {
@@ -838,6 +882,7 @@ function selectProfile(profile, historical = null, accepted) {
     openEditor(0, 'brew')
   })) return
   append('p',historical ? t('复用历史配方、粉量、目标液重、豆批次和研磨信息。') : t('沿用当前工作流的粉量和目标液重。确认应用后才会写入。'))
+  if (inherited.length) append('p', t('沿用当前工作流：') + inherited.join(' · '), body, 'warning')
   if (profile.notes) append('p',profile.notes)
   if (changed()) append('p', t('载入会替换未应用的草稿。'), body, 'warning')
   overview(next)
@@ -867,7 +912,7 @@ function openInfo() {
   if (gateway.available) {
     const retry = append('button', appliedUnknown ? t('已核对机器，重新读取') : t('重新连接'))
     retry.id = 'retry'
-    retry.onclick = () => { appliedUnknown = false; reconnect() }
+    retry.onclick = verifyWorkflow
   }
   const license = append('a', t('字体许可'), append('p', ''))
   license.href = './FONT-LICENSES.txt'
@@ -885,6 +930,37 @@ get('#confirm').onclick = () => {
     notice(error.localize || error.message, true)
   }).finally(requestDraw)
   draw()
+}
+async function verifyWorkflow() {
+  if (!appliedUnknown) return reconnect()
+  if (gateway.busy || gateway.canStop) return
+  closeSheet()
+  const host = gateway
+  const generation = host.generation
+  const revision = host.workflowSerial
+  host.operation = 'verify'
+  draw()
+  try {
+    const result = await host.request('workflow')
+    if (host !== gateway || host.generation !== generation || !host.idle || !Array.isArray(result?.profile?.steps) ||
+        (host.workflowSerial !== revision && fingerprint(result) !== fingerprint(host.workflow))) {
+      throw localizedError('机器状态已改变，请重新确认')
+    }
+    host.setWorkflow(result)
+    appliedUnknown = false
+    notice(t('已重新读取，请核对当前配方。'))
+  } catch (error) {
+    notice(error.localize || error.message,true)
+  } finally {
+    host.operation = ''
+    draw()
+  }
+}
+get('#verify').onclick = verifyWorkflow
+get('#enlarge').onclick = () => {
+  screenPanel.classList.toggle('enlarged')
+  draw()
+  get('#plot').scrollIntoView({block:'nearest'})
 }
 get('#about').onclick = openInfo
 get('#home').onclick = () => {
@@ -911,9 +987,9 @@ function updatePreferences(patch) {
 function openSettings() {
   if (!openSheet('settings', t('设置'))) return
   showSettings({
-    body, append, gateway, edition, preferences, update: updatePreferences, reconnect,
+    body, append, gateway, edition, preferences, update: updatePreferences, reconnect, bell,
     exit: isEmbedded() ? get('#home').onclick : null, info: openInfo, library: openProfiles,
-    demo: toggleDemo, manage: workspace.curves.manage, canEdit: !get('#recipe').disabled,
+    demo: toggleDemo, bookmarks: workspace.bookmarks, manage: workspace.curves.manage, canEdit: !get('#recipe').disabled,
     edit: target => {
       closeSheet()
       openEditor(selected, target)
@@ -953,7 +1029,8 @@ get('#history').onclick = () => {
   draw()
 }
 action.onclick = async () => {
-  if (!gateway.dispensing) { confirmStart(); return }
+  if (!gateway.canStop) { confirmStart(); return }
+  if (gateway.pending === 'stop' || gateway.stopInFlight) return
   try {
     cursor = null
     const request = gateway.stop()
@@ -969,16 +1046,21 @@ window.addEventListener('keydown', event => {
   else if (event.key === 'Escape' && editing) collapse()
   if (event.key === 'Enter' && event.target.matches('[data-field]') && validFields()) event.target.blur()
 })
+for (const event of ['pointerdown','pointerup','keydown','click']) {
+  document.addEventListener(event, input => {
+    if (input.isTrusted && preferences.chime && bell.context?.state !== 'running') void bell.unlock()
+  }, {capture:true, passive:true})
+}
 function resume() {
   if (document.visibilityState === 'hidden') return
   gateway.connect()
   requestDraw()
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { closeSheet(); drag = null; gateway.disconnect() }
+  if (document.visibilityState === 'hidden') { completion.reset(); closeSheet(); drag = null; gateway.disconnect() }
   else resume()
 })
-window.addEventListener('pagehide', () => gateway.disconnect())
+window.addEventListener('pagehide', () => { completion.reset(); gateway.disconnect() })
 window.addEventListener('pageshow', resume)
 window.addEventListener('online', resume)
 function applyAppearance() {
@@ -1014,6 +1096,7 @@ function toggleDemo() {
   }
   if (openSheet('demo', leaving ? t('退出演示并重新连接？') : t('进入离线演示？'), leaving ? t('退出演示') : t('进入演示'),()=>{
     if (gateway.busy || gateway.dispensing || (!leaving && gateway.fresh)) return
+    completion.reset()
     gateway.notify = () => {}
     gateway.disconnect()
     if (leaving) preferences.fullLevel = tankLevelBeforeDemo

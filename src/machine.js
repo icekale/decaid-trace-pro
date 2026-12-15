@@ -2,7 +2,7 @@ import { t } from './i18n.js'
 import { operations } from './gateway.js'
 import { copy, one, pretty } from './recipe.js'
 
-const titles = { steam:'蒸汽', hotWater:'热水', flush:'冲洗', sleeping:'休眠', wake:'唤醒', tare:'秤归零' }
+const titles = { cleaning:'清洁', descaling:'除垢', steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam:'蒸汽', hotWater:'热水', flush:'冲洗', sleeping:'休眠', wake:'唤醒', tare:'秤归零' }
 
 export function machinePanel(ui,kind) {
   const {gateway,append,button,sheet,field,submit,notice,close} = ui
@@ -67,8 +67,8 @@ export function machinePanel(ui,kind) {
 export function renderMachine(gateway,preferences,get,put) {
   const aux = operations[gateway.state]
   const process = get('#process')
-  process.hidden = !aux
-  if (aux) {
+  process.hidden = !gateway.dispensing || gateway.brewing
+  if (!process.hidden) {
     const config = gateway.workflow?.[aux]
     const time = (performance.now() - gateway.since) / 1000
     const temperature = gateway.state === 'steam' ? gateway.snapshot?.steamTemperature : gateway.snapshot?.mixTemperature

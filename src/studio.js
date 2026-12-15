@@ -1,4 +1,5 @@
 import { t } from './i18n.js'
+import { saveBookmarks, loadBookmarks, restoreBookmarks } from './preferences.js'
 import { library } from './library.js'
 import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
@@ -93,8 +94,8 @@ export function studio(options) {
     screen.classList.toggle('aux',aux)
     screen.classList.toggle('demoing',!!gateway.demo)
     slots.hidden = editing || busy
-    get('.dock').classList.toggle('dispensing', gateway.dispensing)
-    get('#tools').hidden = editing || gateway.dispensing
+    get('.dock').classList.toggle('dispensing', gateway.canStop)
+    get('#tools').hidden = editing || gateway.canStop
     get('#shortcuts').hidden = gateway.dispensing && !gateway.demo && !ghost
     get('#shortcuts').classList.toggle('solo',slots.hidden)
     get('#demo').hidden = !gateway.demo && gateway.fresh
@@ -117,7 +118,7 @@ export function studio(options) {
     put(get('#events'), events)
     put(get('#durations'), durations)
     if (layout==='classic') {
-      const mass = view.live && (!gateway.fresh || !gateway.latestScale()) ? null : view.point?.weight
+      const mass = view.live && (!gateway.fresh || !gateway.latestScale()) ? null : stats.netWeight
       const goal = view.plan?.weight
       const fraction = goal > 0 && mass != null ? clamp(mass/goal,0,1) : 0
       get('#cup').style.setProperty('--fill',fraction*100+'%')
@@ -135,5 +136,26 @@ export function studio(options) {
     curves.renderSlots()
     labels.forEach((label,index) => put(large[index].previousElementSibling, t(label)))
   }
-  return {curves,render,translate,ghost:()=>ghost}
+  function bookmarks(restore) {
+    const title = restore ? t('从 Decaid 恢复') : t('备份到 Decaid')
+    const panel = sheet('bookmarks',title)
+    if (!panel) return
+    append('p',restore ? t('恢复将替换本机的常用曲线、收藏、最近使用和最佳记录标记。') : t('将本机的常用曲线、收藏、最近使用和最佳记录标记保存到当前 Decaid，覆盖上次备份。'),panel)
+    submit(panel,title,async()=>{
+      if (restore) {
+        const data = await loadBookmarks(gateway)
+        if (!panel.isConnected) return
+        restoreBookmarks(data)
+        curves.restore(data.library)
+        book.restore(data.best)
+      } else {
+        await saveBookmarks(gateway,{library:curves.snapshot(), best:book.snapshot()})
+      }
+      if (panel.isConnected) {
+        close()
+        options.notice(restore ? t('已恢复收藏和标记。') : t('已备份到 Decaid。'))
+      }
+    })
+  }
+  return {curves,render,translate,bookmarks,ghost:()=>ghost}
 }
