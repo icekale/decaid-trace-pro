@@ -325,6 +325,31 @@ test('fresh sleeping snapshots settle an unconfirmed start so Stop never sends a
   }
 })
 
+test('a failed Stop that restores a pending start never lets a second Stop wake a sleeping machine', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  const host = connected('idle')
+  host.loadInfo = () => {}
+  host.subscribe('machine','machine/snapshot')
+  let index = 0
+  const frame = state => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state},timestamp:stamp(++index)})})
+  frame('idle')
+  frame('idle')
+  Object.assign(host,{pending:'start',deadline:performance.now() + 5000})
+  const writes = []
+  host.request = async (path,method) => {
+    writes.push(path)
+    frame('sleeping')
+    frame('sleeping')
+    throw Object.assign(new Error('busy'),{status:503})
+  }
+  await assert.rejects(host.stop())
+  assert.equal(host.state,'sleeping')
+  assert.equal(host.pending,'start')
+  await assert.rejects(host.stop())
+  assert.deepEqual(writes,['machine/state/idle'])
+  host.disconnect()
+})
+
 test('an unanswered start keeps Stop and blocks another start until idle snapshots cover the settling time', async t => {
   t.mock.property(globalThis,'WebSocket',class { close() {} })
   t.mock.timers.enable({apis:['setInterval','setTimeout']})
