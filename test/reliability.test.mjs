@@ -224,6 +224,17 @@ test('a scale outage cannot hide a cup swap after first drop', () => {
   }
 })
 
+test('a scale reset behind a few missing readings still invalidates yield', () => {
+  for (const missing of [0,1,3,9]) {
+    const flow = Array.from({length:51},(_,i)=>i/10)
+    const result = stats([...Array(50).fill(0),...flow,...Array(missing).fill(null),0,.1,.2,.3])
+    assert.equal(result.issue,'changed',missing+' missing')
+    assert.equal(result.netWeight,null)
+    assert.equal(result.average,null)
+    if (missing) assert.equal(result.net[101],null)
+  }
+})
+
 test('history and the live recorder distinguish automatic gross readings from saved net yield', () => {
   const measurements = samples(readings(()=>120))
   const points = recordedPoints({measurements})

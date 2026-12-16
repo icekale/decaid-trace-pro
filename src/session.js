@@ -187,6 +187,7 @@ function detectDrop(points) {
   let start = null
   let count = 0
   let lastScaleTime = -Infinity
+  let lastNet = null
   const stable = []
   const net = []
   for (const point of points) {
@@ -211,7 +212,7 @@ function detectDrop(points) {
     const zero = Math.abs(weight) < .5
     const tare = zero && base != null && Math.abs(base) >= .5
     previous = point
-    const resetDuringFlow = first != null && net[net.length - 2] > 2 && weight - base < .3
+    const resetDuringFlow = first != null && lastNet > 2 && weight - base < .3
     if (first != null && (jump || resetDuringFlow || weight < base - .5)) issue = 'changed'
     if (issue === 'changed') continue
     if (first == null && (jump || tare || (missing && base != null && Math.abs(weight - base) > .25))) {
@@ -232,7 +233,7 @@ function detectDrop(points) {
       }
       if (base == null) continue
     }
-    net[net.length - 1] = Math.max(0,weight - (Math.abs(base) < .5 ? 0 : base))
+    net[net.length - 1] = lastNet = Math.max(0,weight - (Math.abs(base) < .5 ? 0 : base))
     if (first != null) continue
     if (weight < base + .3) { count = 0; continue }
     if (!count) start = point
