@@ -111,7 +111,8 @@ export function studio(options) {
       if (key===reference && err.status===404) setGhost(null)
     } finally { loading = false }
   }
-  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference,forgetShot}
+  const editedShots = ()=>[...drafts.keys()].filter(key=>key.startsWith('shot:')).map(key=>key.slice(5))
+  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference,forgetShot,editedShots}
   const curves = library(ui)
   const book = journal(ui)
   const pending = new Map()
@@ -391,5 +392,5 @@ export function studio(options) {
       }
     })
   }
-  return {curves,render,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,saved,ghost:()=>ghost}
+  return {curves,render,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,saved,ghost:()=>ghost,checkCleanup:book.checkCleanup}
 }
