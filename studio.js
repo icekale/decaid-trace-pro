@@ -111,7 +111,7 @@ export function studio(options) {
       if (key===reference && err.status===404) setGhost(null)
     } finally { loading = false }
   }
-  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference}
+  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference,forgetShot}
   const curves = library(ui)
   const book = journal(ui)
   const pending = new Map()
@@ -123,6 +123,20 @@ export function studio(options) {
   let earlyRecord = null
   let stockMessage = null
   const recapId = ()=>finished && finished===savedId ? finished : ''
+  function forgetShot(id) {
+    drafts.delete('shot:'+id)
+    clearTimeout(pending.get(id)?.expiry)
+    pending.delete(id)
+    issues.delete(id)
+    if (savedId===id) {
+      savedId = ''
+      stockMessage = null
+    }
+    if (finished===id) finished = ''
+    options.forgetReview(id)
+    if (reference===id) setGhost(null)
+    else draw()
+  }
   function resetShot(changedMachine=false) {
     if (changedMachine) {
       for (const shot of pending.values()) clearTimeout(shot.expiry)
@@ -141,7 +155,8 @@ export function studio(options) {
     }
     const current = pending.get(recorder.shotId)
     if (current) current.interrupted = true
-    if (!serviceCycle && preferences.autoStock && !gateway.demo && recorder.points.length && !savedId && recorder.shotId) {
+    if (!serviceCycle && preferences.autoStock && !gateway.demo && recorder.points.length && !savedId && recorder.shotId &&
+        (recorder.active || recorder.endedAt != null)) {
       issues.set(recorder.shotId,()=>t('记录中断，请核对批次余量。'))
     }
   }

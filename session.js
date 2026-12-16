@@ -68,6 +68,19 @@ export class Recorder {
     this.upcoming = null
   }
 
+  restore(record,plan) {
+    const shot = recordedShot(record)
+    if (!shot.points.length) return false
+    this.reset(plan,record.id)
+    this.points = shot.points
+    this.partial = shot.partial
+    this.finalMass = shot.finalMass
+    this.verified = shot.verified
+    this.reason = record.stopReason || ''
+    this.tailClosed = true
+    return true
+  }
+
   shotEvent(frame) {
     if (frame.shotId && frame.shotId !== this.shotId && ['pouring', 'preheating'].includes(frame.state)) {
       if (this.active && this.shotId && this.gap) this.reset()

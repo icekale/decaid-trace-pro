@@ -141,6 +141,7 @@ let editing = false
 let panel = 'target'
 let comparing = true
 let review = false
+let reviewRestore = {loading:false}
 let cursor = null
 let drag = null
 let plotted = null
@@ -197,16 +198,51 @@ function notice(value = '', danger = false) {
   requestDraw()
 }
 
+function clearReview() {
+  recorder.reset()
+  review = false
+  cursor = null
+}
+
+function forgetReview(id) {
+  if (reviewRestore?.loading && (!reviewRestore.id || reviewRestore.id===id)) reviewRestore = null
+  if (recorder.shotId===id && !recorder.active) clearReview()
+}
+
+async function restoreReview(host) {
+  const pending = reviewRestore
+  const serial = host.info?.serialNumber
+  if (!pending || pending.loading || !preferences.review || !serial || !host.idle) return
+  pending.loading = true
+  const current = () => pending===reviewRestore && host.info?.serialNumber===serial && host.online &&
+    !recorder.active && !recorder.upcoming && preferences.review
+  try {
+    const latest = await host.request('shots/latest')
+    if (!current() || !latest?.id || latest.workflow?.machine?.serialNumber !== serial ||
+        latest.workflow.profile?.beverage_type !== 'espresso') return
+    pending.id = latest.id
+    const record = await host.request('shots/'+encodeURIComponent(latest.id))
+    if (!current() || record?.id !== latest.id || record.workflow?.machine?.serialNumber !== serial) return
+    const plan = usable(planOf(record.workflow))
+    if (!plan || !recorder.restore(record,plan)) return
+    review = true
+    requestDraw()
+  } catch {} finally {
+    if (pending===reviewRestore) reviewRestore = null
+  }
+}
+
 function receive(kind, frame, localize) {
   const priorMass = recorder.finalMass
   if (kind === 'machine') {
-    const started = gateway.brewing && !recorder.active
+    const started = gateway.state === 'espresso' && !recorder.active
     const wasActive = recorder.active
     if (sheet.open && ['control','special','start','apply'].includes(sheet.dataset.type) && (sheet.dataset.machineState !== gateway.state || !gateway.idle && gateway.state !== 'sleeping')) closeSheet()
-    if (gateway.dispensing && !gateway.brewing) { review = false; cursor = null }
+    if (gateway.dispensing && !gateway.brewing) cursor = null
     if (started || gateway.dispensing && sheet.open) {
       closeSheet()
       if (started) {
+        reviewRestore = null
         scaleExpected = Boolean(gateway.latestScale() || gateway.settings?.blockOnNoScale || gateway.plan?.weight > 0 ||
           gateway.plan?.profile.steps.some(step=>step.weight > 0))
         workspace?.resetShot()
@@ -251,10 +287,9 @@ function receive(kind, frame, localize) {
     if (['start','apply','control','special'].includes(sheet.dataset.type)) closeSheet()
   } else if (kind === 'machineChanged') {
     observedIdle = false
-    recorder.reset()
+    clearReview()
+    reviewRestore = {loading:false}
     workspace?.resetShot(true)
-    review = false
-    cursor = null
     if (working) notice(() => t('设备已变更，请核对配方后再应用'), true)
   } else if (kind === 'workflow') {
     if (recorder.active && !recorder.plan) recorder.plan = usable(gateway.plan) ? copy(gateway.plan) : null
@@ -264,8 +299,9 @@ function receive(kind, frame, localize) {
       else if (validFields()) rebaseDraft(false)
     }
   } else if (kind === 'warning') notice(localize || frame, true)
+  if (reviewRestore && preferences.review && (kind === 'status' || kind === 'machine')) void restoreReview(gateway)
   if (completion.observe(kind,frame,recorder) && !document.hidden) {
-    if (preferences.chime) bell.play()
+    if (preferences.chime) bell.play(preferences.chimeTone)
     workspace?.completed()
   }
   const idle = kind === 'machine' || kind === 'scale' ? idleReadings(gateway,preferences.precision) : null
@@ -1007,7 +1043,6 @@ function confirmApply() {
       await gateway.apply(pendingPlan, key)
       appliedUnknown = false
       clearDraft()
-      review = false
       cursor = null
       notice(t('配方已应用。没有启动萃取。'))
     } catch (error) {
@@ -1125,7 +1160,7 @@ function openInfo() {
   append('h3', get('#linkState').textContent + ' · ' + statusLabel(scene()))
   append('p', gateway.plan?.profile.title || t('请在 Decaid 内安装并连接机器。'))
   append('p', get('#hint').textContent)
-  append('p', t('实线为实测。蓝色虚线代表控流目标，白色或深灰虚线代表控压目标。曲线仅记录此页面接收到的数据；断线处留空。橙色阴影表示压力偏差超过 ') + preferences.threshold + t(' bar。'))
+  append('p', t('实线为实测。蓝色虚线代表控流目标，白色或深灰虚线代表控压目标。采样中断处留空。橙色阴影表示压力偏差超过 ') + preferences.threshold + t(' bar。'))
   append('p', t('进水为 mL/s、杯流为 g/s，水温来自机器混水温度，液重来自主秤。点对应读数可开关曲线，结束后拖动图表回看。'))
   append('p', t('点「曲线库」选配方，点粉量条调整整杯，点阶段卡片修改下一杯。预览按各段最长时长绘制，实际切换由机器和 Decaid 决定。记录与未应用草稿仅在本页保留。'))
   append('p', t('在「设置 → 萃取与秤」将网关模式设为「跟踪」并保存后方可应用和启动。按重停机由 Decaid 或机器负责。秤断线或完整网关模式下请手动监看。带机头按键的机器从机头启动。'))
@@ -1205,6 +1240,11 @@ get('#home').onclick = () => {
 get('#reconnect').onclick = reconnect
 function updatePreferences(patch) {
   Object.assign(preferences, patch)
+  if ('review' in patch && !recorder.active) {
+    cursor = null
+    review = preferences.review && recorder.points.length > 0
+    if (reviewRestore) void restoreReview(gateway)
+  }
   if (patch.layout === 'simple') cursor = null
   if (patch.chime) void bell.prepare(true)
   if (Object.prototype.hasOwnProperty.call(patch, 'language') && resolveLanguage(preferences.language, navigator.language) !== language) {
@@ -1335,7 +1375,7 @@ function applyAppearance() {
 function connectWorkspace() {
   const draftContext = () => gateway.displayContext(working?.context || gateway.plan?.context || {})
   workspace = studio({
-    gateway, get, put, openSheet, close:closeSheet, append, preferences, update:updatePreferences, recorder,
+    gateway, get, put, openSheet, close:closeSheet, append, preferences, update:updatePreferences, recorder, forgetReview,
     draw, inspectEvent, notice, selectProfile, draftContext, confirmStart, canStart:()=>!action.disabled && !gateway.canStop, draftPlan:()=>working || gateway.plan, parentProfile:()=>working ? parentProfile : gateway.workflow?.profileHash, changed, demo:toggleDemo,
     setContext: patch => {
       if (!usable(working || gateway.plan) || conflict() || (editing && !validFields())) throw Error(t('请先核对当前意式配方和草稿。'))
@@ -1367,10 +1407,10 @@ function toggleDemo() {
       preferences.fullLevel = 0
     }
     gateway = leaving ? new Gateway(location.href,receive) : new Demo(receive)
-    recorder.reset()
+    clearReview()
+    reviewRestore = leaving ? {loading:false} : null
     workspace?.resetShot(true)
-    review = false
-    cursor = drag = null
+    drag = null
     clearDraft()
     connectWorkspace()
     notice()
