@@ -1,7 +1,7 @@
 import { dyeManagesStock, beanPatch, remaining, saveMark, shotDose, deduct } from './inventory.js'
 import { countLabel, language, t } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
-import { analyze, detailsFor, metadata, statsFor } from './analysis.js'
+import { analyze, detailsFor, invalidateUsage, metadata, statsFor } from './analysis.js'
 import { compareShots, exportActions, numbers, ratioText, trends } from './reports.js'
 import { weightNotice } from './session.js'
 
@@ -77,6 +77,7 @@ export function journal(ui) {
     const region = field(panel,t('产区'),bean?.region)
     const processing = field(panel,t('处理方式'),bean?.processing)
     const notes = field(panel,t('风味笔记'),bean?.notes,'textarea')
+    ui.protectForm(panel,'bean:'+(bean?.id || ''),[name,roaster,region,processing,notes],bean?.updatedAt)
     submit(panel,t('保存咖啡豆'),async()=>{
       if (!name.value.trim() || !roaster.value.trim()) throw Error(t('请填写豆名和烘焙商。'))
       const data = {name:name.value.trim(),roaster:roaster.value.trim(),region:region.value,processing:processing.value,notes:notes.value}
@@ -164,6 +165,7 @@ export function journal(ui) {
         }).catch(err=>error(panel,err))
       }
     }
+    ui.protectForm(panel,'batch:'+bean.id+':'+(batch?.id || ''),[roasted,level,weight],batch?.updatedAt)
     submit(panel,t('保存批次'),async()=>{
       if (!weight.value || !weight.checkValidity()) throw Error(t('请输入有效克数。'))
       const data = {roastDate:roasted.value ? roasted.value + 'T00:00:00Z' : null,roastLevel:level.value || null}
@@ -197,6 +199,8 @@ export function journal(ui) {
         model.parentElement.hidden = options.value !== 'new'
         setting.value = options.value && options.value !== context.grinderId ? '' : context.grinderSetting || ''
       }
+      ui.protectForm(panel,'grinder:'+(batch?.id || ''),[options,model,setting],context.grinderId)
+      model.parentElement.hidden = options.value!=='new'
       submit(panel,t('带入下一杯草稿'),async()=>{
         if (!gateway.workflowReady) throw Error(t('请先读取当前配方。'))
         if (options.value === 'new' && !model.value.trim()) throw Error(t('请填写磨豆机型号。'))
@@ -373,7 +377,10 @@ export function journal(ui) {
       numbers(ui,panel,[[t('粉量'),pretty(dose)+' g'],[t('液重'),pretty(stats.netWeight)+' g'],[t('粉液比'),ratioText(data)],
         [t('总时长'),pretty(stats.duration)+' s'],[t('首滴估算 s'),pretty(stats.first)],[t('出液时长 s'),pretty(stats.output)],
         [t('平均杯流 g/s'),pretty(stats.average)],[t('峰压'),pretty(stats.peak)+' bar'],[t('液重偏差'),(delta>0?'+':'')+pretty(delta)+' g']])
-      if (stats.issue) append('p',weightNotice(stats.issue),panel,'warning')
+      if (stats.issue) {
+        const noScale = !plan.weight && !plan.profile.steps.some(step=>step.weight>0) && !points.some(point=>point.scaleTime!=null)
+        append('p',noScale ? t('无秤模式，请手动监看。') : weightNotice(stats.issue),panel,noScale?'':'warning')
+      }
       const actions = append('div','',panel,'filters')
       if (recap) {
         button(actions,t('再来一杯'),ui.confirmStart).disabled = !ui.canStart()
@@ -424,6 +431,7 @@ export function journal(ui) {
       }
       const rating = field(panel,t('评分 · 0–10'),record.annotations?.enjoyment,'number',0,10,.1)
       const notes = field(panel,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
+      ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
       submit(panel,t('保存评分与笔记'),async()=>{
         if (!rating.checkValidity()) throw Error(t('请填写 0 至 10 的分数。'))
         const fresh = await request(path)
@@ -432,6 +440,7 @@ export function journal(ui) {
           throw Error(t('记录已更新，请重新打开。'))
         }
         await request(path,'PUT',{annotations:{enjoyment:rating.value ? +rating.value : null,espressoNotes:notes.value}})
+        invalidateUsage(gateway)
         if (panel.isConnected) {
           if (recap) close()
           else list()

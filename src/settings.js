@@ -1,5 +1,5 @@
 import { t } from './i18n.js'
-import { dyeManagesStock } from './inventory.js'
+import { dyeManagesStock, stockOwner, setStockDevice, compactStock } from './inventory.js'
 import { defaults } from './preferences.js'
 
 export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, bell }) {
@@ -102,12 +102,52 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     const stock = group(t('豆子库存'))
     localOption(stock,'lowStock',t('低库存提醒'),Object.fromEntries([0,36,54,72,90,180].map(g=>[g,g ? g+' g' : t('关闭')])))
     if (!gateway.demo) {
-      const line = localOption(stock,'autoStock',t('完成后自动扣库存'),null,t('仅在一台设备上开启。优先按登记粉量扣减，缺失时用配方粉量。'))
-      dyeManagesStock(gateway).then(managed=>{
-        if (!managed || !line.isConnected) return
-        line.querySelector('small').textContent = t('库存由 DYE2 管理，请查看批次余量。')
-        line.querySelector('input').disabled = !preferences.autoStock
-      }).catch(()=>{})
+      const hint = '本机负责自动扣减。优先按登记粉量扣减，缺失时用配方粉量。'
+      async function configure(enabled,confirmed=false) {
+        input.disabled = true
+        try {
+          if (enabled && await dyeManagesStock(gateway)) throw Error(t('库存由 DYE2 管理，请查看批次余量。'))
+          if (enabled && !confirmed && await stockOwner(gateway)==='remote') {
+            if (!line.isConnected) return
+            note.textContent = t('改由本机扣库存？另一台设备将停止自动扣减。')
+            transfer.hidden = false
+            return
+          }
+          if (!line.isConnected) return
+          await setStockDevice(gateway,enabled)
+          if (!update({autoStock:enabled})) storageWarning.hidden = false
+          note.textContent = t(hint)
+        } catch (err) { note.textContent = err.message }
+        finally { input.checked = preferences.autoStock; input.disabled = false }
+      }
+      const line = option(stock,'autoStock',t('完成后自动扣库存'),preferences.autoStock,null,(_,enabled)=>configure(enabled),t(hint))
+      const transfer = action(stock,t('确认切换设备'),()=>{
+        transfer.hidden = true
+        void configure(true,true)
+      })
+      transfer.hidden = true
+      const input = line.querySelector('input')
+      const note = line.querySelector('small')
+      input.disabled = true
+      Promise.all([dyeManagesStock(gateway),stockOwner(gateway)]).then(([managed,owner])=>{
+        if (!line.isConnected) return
+        if (managed) note.textContent = t('库存由 DYE2 管理，请查看批次余量。')
+        else if (owner==='remote' || owner==='disabled') {
+          if (owner==='remote') note.textContent = t('库存由另一台设备管理。')
+          if (preferences.autoStock) update({autoStock:false})
+          input.checked = false
+        }
+        input.disabled = managed && !preferences.autoStock
+      }).catch(err=>{input.disabled = false; note.textContent = err.message})
+      const archive = action(stock,t('归档扣减记录'),async()=>{
+        archive.disabled = true
+        try {
+          if (await stockOwner(gateway)!=='local') throw Error(t('请在负责自动扣减的设备上归档。'))
+          await compactStock(gateway)
+          archive.querySelector('small').textContent = t('归档完成，已保留防重复扣减标记。')
+        } catch (err) { archive.querySelector('small').textContent = err.message }
+        finally { archive.disabled = false }
+      },t('每次合并最多 100 条超过 90 天的已完成记录。'))
     }
     const audio = group(t('萃取提示音'))
     option(audio,'chime',t('萃取结束响一声'),preferences.chime,null,(_,enabled)=>{

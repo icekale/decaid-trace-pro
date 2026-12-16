@@ -35,6 +35,28 @@ export function studio(options) {
     node.onclick = click
     return node
   }
+  const drafts = new Map()
+  function protectForm(panel,key,inputs,version) {
+    const fields = inputs.map(input=>({input,initial:input.value}))
+    const previous = drafts.get(key)
+    if (previous) {
+      fields.forEach(({input},i)=>{
+        if (previous.edits[i]!==undefined) input.value = previous.edits[i]
+      })
+      const conflict = previous.version!==version
+      append('p',conflict ? t('底稿已更新，请核对恢复的内容。') : t('已恢复本页未保存的编辑。'),panel,conflict?'warning':'')
+    }
+    const remember = ()=>{
+      const edits = fields.map(({input,initial})=>input.value!==initial ? input.value : undefined)
+      if (edits.some(value=>value!==undefined)) drafts.set(key,{edits,version})
+      else drafts.delete(key)
+      return drafts.has(key)
+    }
+    panel.remember = remember
+    panel.discard = ()=>drafts.delete(key)
+    panel.addEventListener('input',remember)
+    panel.addEventListener('change',remember)
+  }
   function field(panel,label,value,type='text',min,max,step) {
     const row = append('label','',panel,'form-row')
     append('span',label,row)
@@ -54,7 +76,7 @@ export function studio(options) {
   function submit(panel,label,save) {
     const node = button(panel,label,async()=>{
       node.disabled = true
-      try { await save() }
+      try { await save(); panel.discard?.() }
       catch (err) { error(panel,err) }
       finally { node.disabled = false; draw() }
     },'emphasis')
@@ -84,60 +106,112 @@ export function studio(options) {
       if (key===reference && err.status===404) setGhost(null)
     } finally { loading = false }
   }
-  const ui = {...options,slots,button,sheet,field,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference}
+  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference}
   const curves = library(ui)
   const book = journal(ui)
+  const pending = new Map()
+  const issues = new Map()
   let finished = ''
   let savedId = ''
   let interrupted = false
-  let stockMessage = ''
-  let stockIssue = false
+  let earlyRecord = null
+  let stockMessage = null
   const recapId = ()=>finished && finished===savedId ? finished : ''
-  function resetShot() {
-    finished = savedId = stockMessage = ''
-    interrupted = stockIssue = false
+  function resetShot(changedMachine=false) {
+    if (changedMachine) {
+      for (const shot of pending.values()) clearTimeout(shot.expiry)
+      pending.clear()
+      issues.clear()
+    }
+    finished = savedId = ''
+    stockMessage = earlyRecord = null
+    interrupted = false
   }
-  function interruptStock() {
+  function interruptStock(disconnected=false) {
     interrupted = true
-    if (preferences.autoStock && !gateway.demo && recorder.points.length && !savedId) {
-      stockIssue = true
-      stockMessage = t('记录中断，请核对批次余量。')
+    if (disconnected) {
+      for (const id of pending.keys()) missingRecord(id)
+    }
+    const current = pending.get(recorder.shotId)
+    if (current) current.interrupted = true
+    if (preferences.autoStock && !gateway.demo && recorder.points.length && !savedId && recorder.shotId) {
+      issues.set(recorder.shotId,()=>t('记录中断，请核对批次余量。'))
     }
   }
   function missingRecord(id) {
-    if (preferences.autoStock && !savedId && id===recorder.shotId && recorder.points.length) {
-      stockIssue = true
-      stockMessage = t('未读取到保存记录，请核对批次余量。')
+    const shot = pending.get(id)
+    if (shot?.autoStock && preferences.autoStock) issues.set(id,()=>t('未读取到保存记录，请核对批次余量。'))
+    clearTimeout(shot?.expiry)
+    pending.delete(id)
+  }
+  function ended() {
+    const id = recorder.shotId
+    if (!id || !recorder.points.length) return
+    const autoStock = preferences.autoStock && !gateway.demo
+    const partial = recorder.partial || recorder.points.some(point=>point.gap)
+    const pouring = recorder.points.some(point=>point.pouring)
+    const expiry = setTimeout(()=>{missingRecord(id);draw()},45000)
+    pending.set(id,{autoStock,partial,points:[{pouring}],interrupted,expiry})
+    if (earlyRecord) {
+      recorder.saved(earlyRecord)
+      void saved(earlyRecord)
+      earlyRecord = null
     }
   }
   function completed() {
     finished = recorder.shotId
   }
   async function saved(record) {
-    if (recorder.active || !record?.id || record.id!==recorder.shotId || savedId===record.id) return
-    savedId = record.id
-    if (!preferences.autoStock || gateway.demo) return
-    stockMessage = stockSkipReason(record,recorder,interrupted)
-    stockIssue = Boolean(stockMessage)
-    if (stockIssue) return
-    try {
-      const changed = await deduct(gateway,record)
-      if (savedId!==record.id) return
-      stockMessage = changed ? t('已扣库存') : t('此杯已扣库存')
-    } catch (err) {
-      if (savedId!==record.id) return
-      stockMessage = err.message
-      stockIssue = true
+    const id = record?.id
+    if (!id) return
+    if (recorder.active && id===recorder.shotId) { earlyRecord = record; return }
+    const shot = pending.get(id)
+    if (!shot) return
+    clearTimeout(shot.expiry)
+    pending.delete(id)
+    if (id===recorder.shotId) savedId = id
+    if (!shot.autoStock || !preferences.autoStock) return
+    const workflow = record.workflow
+    if (workflow?.profile?.beverage_type !== 'espresso') return
+    if (!workflow.context?.beanBatchId) {
+      if (savedId===id) stockMessage = ()=>t('未关联批次')
+      return
     }
-    draw()
+    const {measurements,...metadata} = record
+    const reason = ()=>stockSkipReason(metadata,shot,shot.interrupted)
+    if (reason()) { issues.set(id,reason); return }
+    const epoch = gateway.epoch
+    try {
+      const result = await deduct(gateway,record,true)
+      if (savedId!==id) return
+      if (result==='disabled' || result==='remote') update({autoStock:false})
+      if (result==='disabled') stockMessage = ()=>t('自动扣库存已关闭，请核对余量。')
+      else if (result==='dye') stockMessage = ()=>t('由 DYE2 管理')
+      else if (result==='remote') stockMessage = ()=>t('库存由另一台设备管理。')
+      else stockMessage = ()=>result ? t('已扣库存') : t('此杯已扣库存')
+    } catch (err) {
+      if (gateway.epoch===epoch) issues.set(id,err.localize || (()=>err.message))
+    } finally { draw() }
   }
   get('#recap').onclick = ()=>{
-    if (recapId()) return book.shot(recapId(),true,stockMessage)
-    const panel = sheet('stock',t('本杯库存'))
+    if (!issues.size) {
+      if (recapId()) return book.shot(recapId(),true,stockMessage?.())
+      const panel = sheet('stock',t('本杯库存'))
+      if (!panel) return
+      append('p',stockMessage?.(),panel)
+      button(panel,t('我的咖啡豆'),book.beans)
+      if (savedId) button(panel,t('萃取详情'),()=>book.shot(savedId))
+      return
+    }
+    const panel = sheet('stock',t('核对库存'))
     if (!panel) return
-    append('p',stockMessage,panel)
+    if (recapId()) button(panel,t('萃取总结'),()=>book.shot(recapId(),true,stockMessage?.()))
     button(panel,t('我的咖啡豆'),book.beans)
-    if (savedId) button(panel,t('萃取详情'),()=>book.shot(savedId))
+    for (const [id,message] of issues) {
+      append('p',message(),panel)
+      button(panel,t('萃取详情')+' · '+id,()=>book.shot(id))
+      button(panel,t('已核对'),()=>{issues.delete(id);close();draw()})
+    }
   }
   get('#beans').onclick = book.beans
   get('#shots').onclick = ()=>book.history()
@@ -171,11 +245,11 @@ export function studio(options) {
     screen.dataset.layout = layout
     screen.classList.toggle('focused',preferences.focus && view.live && !editing)
     const recap = get('#recap')
-    recap.hidden = (!recapId() && !stockMessage) || editing || busy || gateway.canStop
+    recap.hidden = (!recapId() && !stockMessage && !issues.size) || editing || busy || gateway.canStop
     if (recapId()) {
       const mass = view.points.length ? view.statsSummary.netWeight : current().netWeight
-      put(recap,t('萃取总结')+' · '+(stockIssue ? t('核对库存') : one(mass)+' g'))
-    } else if (stockMessage) put(recap,stockIssue ? t('核对库存') : stockMessage)
+      put(recap,t('萃取总结')+' · '+(issues.size ? t('核对库存') : one(mass)+' g'))
+    } else if (issues.size || stockMessage) put(recap,issues.size ? t('核对库存') : stockMessage())
     screen.classList.toggle('aux',aux)
     screen.classList.toggle('demoing',!!gateway.demo)
     slots.hidden = editing || busy
@@ -257,5 +331,5 @@ export function studio(options) {
       }
     })
   }
-  return {curves,render,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,completed,saved,ghost:()=>ghost}
+  return {curves,render,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,saved,ghost:()=>ghost}
 }

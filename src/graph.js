@@ -3,9 +3,8 @@ import { clamp, one, pretty, segments, stageName, shortStage } from './recipe.js
 
 function canvasContext(canvas,width,height){
  const density=Math.min(3,Math.max(1,window.devicePixelRatio||1))
- const bounds=canvas.getBoundingClientRect()
- const pixels=Math.max(1,Math.round(bounds.width*density))
- const rows=Math.max(1,Math.round(bounds.height*density))
+ const pixels=Math.max(1,Math.round(width*density))
+ const rows=Math.max(1,Math.round(height*density))
  if(canvas.width!==pixels||canvas.height!==rows){canvas.width=pixels;canvas.height=rows}
  const context=canvas.getContext('2d')
  context.setTransform(pixels/width,0,0,rows/height,0,0)
@@ -103,6 +102,8 @@ export function scales(scene) {
   return { extent, tick, levelMax, tempLow, tempHigh, weightMax: 10 * Math.ceil(maxWeight / 10), timeline, markers }
 }
 
+const backgrounds = new WeakMap()
+
 export function drawGraph(canvas, scene) {
   const { width, height } = canvas.getBoundingClientRect()
   if (width <= 0 || height <= 0) return null
@@ -133,56 +134,75 @@ export function drawGraph(canvas, scene) {
   const final = latest(points)
   const capX = clamp(cursor, left + size * 2.15, right - size * 2.15)
   const stagePlan = proposal || plan
-  for (const marker of proposal ? markers : timeline) {
-    const first = timeAt(marker.start)
-    const finish = timeAt(marker.finish)
-    const room = finish - first
-    if (room <= 0) continue
-    const active = proposal ? selected === marker.index : focus?.phase === marker.index
-    const tint = proposal ? draft : marker.mode === 'flow' ? color('inlet') : color('pressure')
-    if (active) {
-      const haze = context.createLinearGradient(0, edge, 0, bottom)
-      haze.addColorStop(0, tint + '13')
-      haze.addColorStop(1, tint + '00')
-      context.fillStyle = haze
-      context.fillRect(first, edge, room, bottom - edge)
-      segment(first, edge, finish, edge, tint, unit * 1.92)
+  const backgroundKey = live && !inspector && !proposal ? JSON.stringify([
+    width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,
+    color('weight'),color('temperature'),color('inlet'),color('pressure'),left,right,focus?.phase,
+    document.documentElement.lang,document.fonts?.status,timeline.map(marker=>[
+      marker.index,marker.start,marker.finish,marker.mode,stagePlan.profile.steps[marker.index].name
+    ])
+  ]) : null
+  const previous = backgrounds.get(canvas)
+  if (backgroundKey && previous?.key===backgroundKey) {
+    context.drawImage(previous.image,0,0,width,height)
+  } else {
+    for (const marker of proposal ? markers : timeline) {
+      const first = timeAt(marker.start)
+      const finish = timeAt(marker.finish)
+      const room = finish - first
+      if (room <= 0) continue
+      const active = proposal ? selected === marker.index : focus?.phase === marker.index
+      const tint = proposal ? draft : marker.mode === 'flow' ? color('inlet') : color('pressure')
+      if (active) {
+        const haze = context.createLinearGradient(0, edge, 0, bottom)
+        haze.addColorStop(0, tint + '13')
+        haze.addColorStop(1, tint + '00')
+        context.fillStyle = haze
+        context.fillRect(first, edge, room, bottom - edge)
+        segment(first, edge, finish, edge, tint, unit * 1.92)
+      }
+      if (marker.start > 0) segment(first, edge + 2 * unit, first, bottom, grid, unit, [2.5 * unit, 4 * unit])
+      const name = stagePlan.profile.steps[marker.index].name
+      const title = stageName(name)
+      const fontSize = size * .97
+      const weight = active ? 600 : 470
+      context.font = weight + ' ' + fontSize + 'px Inter, sans-serif'
+      const fits = text => context.measureText(text).width <= room - size * .3
+      const caption = [title, shortStage(name)].find(text => text && fits(text))
+      if (caption) label(caption, (first + finish) / 2, size * .62, active ? tint : muted, 'center', fontSize, weight)
     }
-    if (marker.start > 0) segment(first, edge + 2 * unit, first, bottom, grid, unit, [2.5 * unit, 4 * unit])
-    const name = stagePlan.profile.steps[marker.index].name
-    const title = stageName(name)
-    const fontSize = size * .97
-    const weight = active ? 600 : 470
-    context.font = weight + ' ' + fontSize + 'px Inter, sans-serif'
-    const fits = text => context.measureText(text).width <= room - size * .3
-    const caption = [title, shortStage(name)].find(text => text && fits(text))
-    if (caption) label(caption, (first + finish) / 2, size * .62, active ? tint : muted, 'center', fontSize, weight)
-  }
-  const fullRows = levelMax === 12 ? 6 : 5
-  const rows = bottom - top < size * 5.5 ? Math.floor(fullRows / 2) : fullRows
-  for (let row = 0; row <= rows; row++) {
-    const fraction = row / rows
-    const ordinate = levelAt(fraction * levelMax)
-    segment(left, ordinate, right, ordinate, grid, Math.max(.8, unit * .9))
-    label(pretty(fraction * levelMax), left - size * .52, ordinate, muted, 'right', size * .94)
-    if (layers.has('weight')) label(pretty(tenthMass(fraction * weightMax)) + (row === rows ? 'g' : ''), right + size * .48, ordinate, color('weight'), 'left', annotation)
-  }
-  if (layers.has('temperature')) {
-    const maxTicks = Math.max(1, Math.floor((bottom - top) / (annotation * 1.6)))
-    const step = 5 * Math.ceil((tempHigh - tempLow) / (5 * maxTicks))
-    const tint = color('temperature')
-    const labelX = left - size * 2.8
-    for (let degrees = tempHigh; degrees >= tempLow; degrees -= step) {
-      const y = tempAt(degrees)
-      label(degrees + '°', labelX, y, tint, 'right', annotation)
-      segment(labelX + size * .15, y, labelX + size * .55, y, tint, 1.4 * unit)
+    const fullRows = levelMax === 12 ? 6 : 5
+    const rows = bottom - top < size * 5.5 ? Math.floor(fullRows / 2) : fullRows
+    for (let row = 0; row <= rows; row++) {
+      const fraction = row / rows
+      const ordinate = levelAt(fraction * levelMax)
+      segment(left, ordinate, right, ordinate, grid, Math.max(.8, unit * .9))
+      label(pretty(fraction * levelMax), left - size * .52, ordinate, muted, 'right', size * .94)
+      if (layers.has('weight')) label(pretty(tenthMass(fraction * weightMax)) + (row === rows ? 'g' : ''), right + size * .48, ordinate, color('weight'), 'left', annotation)
     }
-  }
-  const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
-  for (let moment = 0; moment <= extent; moment += stepSize) {
-    const tickX = timeAt(moment)
-    if (inspector && Math.abs(tickX - capX) < size * 3.3) continue
-    label(moment + (moment + stepSize > extent ? ' s' : ''), tickX, baseline, muted, 'center', size * .93)
+    if (layers.has('temperature')) {
+      const maxTicks = Math.max(1, Math.floor((bottom - top) / (annotation * 1.6)))
+      const step = 5 * Math.ceil((tempHigh - tempLow) / (5 * maxTicks))
+      const tint = color('temperature')
+      const labelX = left - size * 2.8
+      for (let degrees = tempHigh; degrees >= tempLow; degrees -= step) {
+        const y = tempAt(degrees)
+        label(degrees + '°', labelX, y, tint, 'right', annotation)
+        segment(labelX + size * .15, y, labelX + size * .55, y, tint, 1.4 * unit)
+      }
+    }
+    const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
+    for (let moment = 0; moment <= extent; moment += stepSize) {
+      const tickX = timeAt(moment)
+      if (inspector && Math.abs(tickX - capX) < size * 3.3) continue
+      label(moment + (moment + stepSize > extent ? ' s' : ''), tickX, baseline, muted, 'center', size * .93)
+    }
+    if (backgroundKey) {
+      const image = previous?.image || document.createElement('canvas')
+      image.width = canvas.width
+      image.height = canvas.height
+      image.getContext('2d').drawImage(canvas,0,0)
+      backgrounds.set(canvas,{key:backgroundKey,image})
+    } else backgrounds.delete(canvas)
   }
   function bubble(text, center, ordinate, background, ink, labelSize) {
     context.font = '600 ' + labelSize + 'px Inter, sans-serif'

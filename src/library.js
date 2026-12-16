@@ -1,6 +1,6 @@
 import { countLabel, t } from './i18n.js'
 import { baseline, pretty, shortName, stageName, segments, fingerprint, control, copy, checkPlan } from './recipe.js'
-import { catalogStats, metadata } from './analysis.js'
+import { profileUsage } from './analysis.js'
 import { categories, categoryIds, categoryLabels, titles, uses } from './catalog.js'
 
 function preview(canvas, profile) {
@@ -357,9 +357,9 @@ export function library(ui) {
       const stats = usage.get(node.dataset.profileId) || usage.get(node.dataset.profileTitle)
       node.textContent = countLabel(stats?.count || 0,'杯')+' · '+t('上次评分')+' '+pretty(stats?.rating)
     }
-    if (!pinning) metadata(gateway,()=>panel.isConnected && token===serial).then(rows=>{
-      if (!panel.isConnected) return
-      usage = catalogStats(rows)
+    if (!pinning) profileUsage(gateway,()=>panel.isConnected && token===serial).then(stats=>{
+      if (!panel.isConnected || !stats) return
+      usage = stats
       for (const node of list.querySelectorAll('[data-profile-id]')) fillUsage(node)
     }).catch(()=>{})
   }

@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.7.0 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.0/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[观看 1080p 演示](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.7.1 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.1/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[观看 1080p 演示](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -9,6 +9,15 @@
 ![Trace Pro 从实时萃取、逐点回看、曲线选择到语言切换和历史叠加的演示](media/trace-pro.gif)
 
 *演示使用 Decaid 的「双弹簧杠杆 · 9 bar」曲线，读数来自模拟设备 MockDe1 和 MockScale。*
+
+## 0.7.1 更新
+
+- 定时唤醒后显示 **定时唤醒就绪**。两种就绪状态都会检查最新机器数据、工作流、机头控制和秤。页面在前台时，轻触或按键会向 Decaid 报告用户活动，每 30 秒最多一次。
+- 每杯按自己的记录 ID 等待保存，连续萃取也能分别处理。点 **核对库存** 查看待核对的杯次，处理后点 **已核对**。计划无秤萃取、未关联批次、DYE2 管理库存各有独立说明。
+- 开启 **完成后自动扣库存** 会指定当前浏览器负责扣减。换设备时，先升级各端皮肤，在新设备打开开关并点 **确认切换设备**。请保持负责扣减的页面打开。**归档扣减记录** 每次合并最多 100 条超过 90 天的已完成记录，保留防重复扣减所需的 ID。待核对记录会保留。
+- 切到后台时保留本页表单。启动萃取导致弹窗关闭后，重新打开同一杯、豆子或批次可恢复未保存的字段。主动关闭时可选择继续编辑或放弃更改。记录在别处更新过时，请核对恢复的内容。刷新或退出皮肤会结束本次会话。
+- 配方中互不影响的修改会自动合并。遇到重叠修改时点 **解决冲突**，核对后再应用。也可用 **曲线库 → 另存当前曲线** 保存独立版本。
+- 历史和统计按 ID 和更新时间缓存最多 500 杯摘要，导出 JSON 时再读取完整采样。曲线库每次打开更新近期用量，超过五分钟后重新检查较早的记录。实时图表在坐标轴和阶段信息稳定时复用背景。
 
 ## 安装与首次使用
 
@@ -93,6 +102,7 @@ Trace Pro 在**跟踪**模式下应用配方和启动萃取。连接兼容主秤
 准备 Node.js 22 和 Info-ZIP 的 `zip`、`unzip`，在仓库根目录运行以下命令。
 
 ```sh
+npm ci
 npm test
 npm run build
 ```

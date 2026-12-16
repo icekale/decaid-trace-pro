@@ -1,3 +1,4 @@
+import { idleState } from './gateway.js'
 import { copy, metric } from './recipe.js'
 import { t } from './i18n.js'
 
@@ -88,7 +89,7 @@ export class Recorder {
     if (!isShot) {
       if (this.active) this.endedAt ??= timestamp
       this.active = false
-      if (state === 'idle') this.settle(scale)
+      if (idleState(state)) this.settle(scale)
       else this.tailClosed = true
       this.gap = false
       return

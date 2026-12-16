@@ -1,0 +1,149 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Gateway } from '../src/gateway.js'
+import { Demo } from '../src/demo.js'
+import { fingerprint, planOf, patchOf, mergePlan } from '../src/recipe.js'
+import { deduct, setStockDevice, compactStock } from '../src/inventory.js'
+import { detailsFor, profileUsage } from '../src/analysis.js'
+
+test('scheduled idle accepts verified settings and start but still enforces GHC and scale',async()=>{
+  const host = new Gateway('http://localhost',()=>{})
+  const workflow = new Demo(()=>{}).workflow
+  host.setWorkflow(workflow)
+  const settings = {gatewayMode:'tracking',blockOnNoScale:true}
+  Object.assign(host,{settings,info:{serialNumber:'A',GHC:false},online:true,state:'schedIdle',machineTime:performance.now()})
+  const writes = []
+  host.request=async(path,method,data)=>{
+    if (method) writes.push(path)
+    if (path==='settings') return Object.assign(settings,data)
+    if (path==='machine/info') return host.info
+    if (path==='workflow') return workflow
+    if (path==='machine/state') return {state:{state:host.state}}
+  }
+  assert.equal(host.startBlock,'scale')
+  host.latestScale=()=>({weight:0})
+  host.info.GHC=true
+  assert.equal(host.startBlock,'manual')
+  host.info.GHC=false
+  await host.saveSettings({...settings},{blockOnNoScale:false})
+  await host.start(fingerprint(workflow))
+  assert.deepEqual(writes,['settings','machine/state/espresso'])
+})
+
+test('presence heartbeats are throttled and only sent online for real interaction in foreground',()=>{
+  const host = new Gateway('http://localhost',()=>{})
+  const calls=[]
+  host.request=async (...args)=>calls.push(args)
+  host.heartbeat(true,true,0)
+  host.online=true
+  host.heartbeat(false,true,0)
+  host.heartbeat(true,false,0)
+  host.heartbeat(true,true,0)
+  host.heartbeat(true,true,29999)
+  host.heartbeat(true,true,30000)
+  host.demo=true
+  host.heartbeat(true,true,60000)
+  assert.deepEqual(calls,[['machine/heartbeat','POST'],['machine/heartbeat','POST']])
+})
+
+test('merging a draft preserves disjoint edits and never silently replaces a changed profile',()=>{
+  const original=new Demo(()=>{}).workflow
+  const remote=structuredClone(original)
+  const draft=planOf(original)
+  draft.dose=19
+  remote.context.grinderSetting='4.7'
+  const merged=mergePlan(original,draft,remote)
+  assert.equal(merged.context.grinderSetting,'4.7')
+  assert.deepEqual(patchOf(remote,merged),{context:{targetDoseWeight:19}})
+  remote.context.targetDoseWeight=21
+  assert.equal(mergePlan(original,draft,remote),null)
+  assert.equal(mergePlan(original,draft,remote,true).context.grinderSetting,'4.7')
+  remote.profile.title='Different'
+  assert.equal(mergePlan(original,draft,remote),null)
+})
+
+function inventory() {
+  const data=new Map([['bean-batches/batch',{weightRemaining:168}]])
+  const client=stockDevice=>({stockDevice,request:async(path,method='GET',body)=>{
+    if (path==='plugins') return []
+    if (path==='store/trace-pro?full=1') return Object.fromEntries([...data].map(([key,value])=>[key.split('/').pop(),value]))
+    if (path==='store/trace-pro-archive') return [...data.keys()].filter(key=>key.startsWith(path+'/')).map(key=>key.split('/').pop())
+    if (method==='DELETE') data.delete(path)
+    else if (method!=='GET') data.set(path,structuredClone(body))
+    return structuredClone(data.get(path)??null)
+  }})
+  return {data,client,shot:new Demo(()=>{}).shots[0]}
+}
+
+test('a stale empty marker from another client cannot debit a completed shot',async()=>{
+  const {deduct:other}=await import('../src/inventory.js?second')
+  const {data,client,shot}=inventory()
+  const early=client('A')
+  const late=client('A')
+  const request=late.request
+  let release,observed
+  const paused=new Promise(resolve=>{release=resolve})
+  const ready=new Promise(resolve=>{observed=resolve})
+  late.request=async(path,...args)=>{
+    const result=await request(path,...args)
+    if (path==='store/trace-pro/dose-example' && !result) {observed();await paused}
+    return result
+  }
+  const delayed=other(late,shot)
+  await ready
+  assert.equal(await deduct(early,shot),true)
+  release()
+  assert.equal(await delayed,false)
+  assert.equal(data.get('bean-batches/batch').weightRemaining,150)
+})
+
+test('stock ownership transfers explicitly and compacted markers still prevent a second debit',async()=>{
+  const {data,client,shot}=inventory()
+  const a=client('A'), b=client('B')
+  await setStockDevice(a,true)
+  await assert.rejects(deduct(b,shot))
+  await setStockDevice(b,true)
+  await assert.rejects(deduct(a,shot))
+  assert.equal(await deduct(b,shot),true)
+  data.set('store/trace-pro/dose-incomplete',{token:'uncertain'})
+  await compactStock(b,Date.now()+100*86400000)
+  assert.equal(data.has('store/trace-pro/dose-example'),false)
+  assert.equal(data.has('store/trace-pro/dose-incomplete'),true)
+  assert.equal(await deduct(b,shot),false)
+  assert.equal(data.get('bean-batches/batch').weightRemaining,150)
+})
+
+test('summary cache excludes curves, invalidates by updatedAt and stays scoped to the host',async()=>{
+  const record=new Demo(()=>{}).shots[0]
+  const row={...record,measurements:undefined,updatedAt:'1'}
+  let calls=0
+  const host={request:async()=>{calls++;return {...record,updatedAt:row.updatedAt}}}
+  const read=target=>detailsFor(target,[row],()=>true,value=>{
+    assert.equal(value.stats.netWeight,36)
+    assert.equal(value.stats.net,undefined)
+    assert.equal(value.points,undefined)
+    assert.equal(value.record.measurements,undefined)
+  })
+  await read(host)
+  await read(host)
+  assert.equal(calls,1)
+  row.updatedAt='2'
+  await read(host)
+  await read({...host})
+  assert.equal(calls,3)
+})
+
+test('profile counts reuse old pages and include a newly saved shot',async()=>{
+  const rows=Array.from({length:201},(_,i)=>({id:String(i),workflow:{profileHash:'p'}}))
+  let reads=0
+  const host={request:async path=>{
+    reads++
+    const offset=Number(new URL(path,'http://host/').searchParams.get('offset'))
+    return {items:rows.slice(offset,offset+100),total:rows.length}
+  }}
+  const count=async()=> (await profileUsage(host,()=>true)).get('p').count
+  assert.equal(await count(),201)
+  rows.unshift({id:'new',workflow:{profileHash:'p'}})
+  assert.equal(await count(),202)
+  assert.equal(reads,4)
+})

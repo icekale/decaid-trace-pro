@@ -2,14 +2,19 @@ import { planOf, pretty } from './recipe.js'
 import { recordedShot, summary } from './session.js'
 import { shotDose } from './inventory.js'
 
-export function analyze(record, live = null) {
+export function analyze(record, live = null, compact = false) {
   const plan = planOf(record.workflow)
   const shot = live || recordedShot(record)
   const stats = summary(shot.points,shot.finalMass)
-  const points = shot.points.map((point,i)=>({...point,weight:stats.net[i]}))
   const dose = shotDose(record)
   const ratio = dose && stats.netWeight > 0 ? stats.netWeight / dose : null
   const delta = plan.weight > 0 && stats.netWeight != null ? stats.netWeight - plan.weight : null
+  if (compact) {
+    const {net,...values} = stats
+    const {measurements,...metadata} = record
+    return {record:metadata,plan,stats:values,dose,ratio,delta,title:plan.profile.title}
+  }
+  const points = shot.points.map((point,i)=>({...point,weight:stats.net[i]}))
   return {record,plan,stats,points,dose,ratio,delta,title:plan.profile.title}
 }
 
@@ -49,6 +54,55 @@ export async function metadata(host, active, filters = {}, since = 0) {
   return [...rows.values()]
 }
 
+const summaries = new WeakMap()
+const usage = new WeakMap()
+
+export function invalidateUsage(host) {
+  usage.delete(host)
+}
+
+export async function profileUsage(host,active) {
+  const previous = usage.get(host)
+  const recent = new Map()
+  let offset = 0
+  while (active()) {
+    const page = await host.request('shots?limit=100&offset='+offset,'GET',undefined,12000)
+    if (!active()) return null
+    for (const row of page.items) {
+      const {profileHash,profile} = row.workflow || {}
+      recent.set(row.id,{workflow:{profileHash,profile:{title:profile?.title}},annotations:{enjoyment:row.annotations?.enjoyment}})
+    }
+    offset += page.items.length
+    if (offset>=page.total || !page.items.length) break
+    if (!previous || Date.now()-previous.time>300000) continue
+    const last = page.items[page.items.length-1].id
+    if (!previous.rows.has(last)) continue
+    const combined = new Map([...previous.rows,...recent])
+    if (combined.size!==page.total) continue
+    for (const [id,row] of previous.rows) if (!recent.has(id)) recent.set(id,row)
+    usage.set(host,{rows:recent,time:previous.time})
+    return catalogStats(recent.values())
+  }
+  if (!active()) return null
+  usage.set(host,{rows:recent,time:Date.now()})
+  return catalogStats(recent.values())
+}
+
+async function cachedSummary(host,row) {
+  if (!summaries.has(host)) summaries.set(host,new Map())
+  const cache = summaries.get(host)
+  const hit = cache.get(row.id)
+  if (row.updatedAt && hit?.record.updatedAt===row.updatedAt) return hit
+  const record = row.measurements?.length ? row : await host.request('shots/'+encodeURIComponent(row.id))
+  if (record?.id!==row.id) return null
+  const value = analyze(record,null,true)
+  if (record.updatedAt) {
+    cache.set(record.id,value)
+    if (cache.size>500) cache.delete(cache.keys().next().value)
+  }
+  return value
+}
+
 export async function detailsFor(host, rows, active, accept) {
   let index = 0
   async function worker() {
@@ -57,7 +111,7 @@ export async function detailsFor(host, rows, active, accept) {
       let result
       try {
         const row = rows[i]
-        result = analyze(row.measurements?.length ? row : await host.request('shots/'+encodeURIComponent(row.id)))
+        result = await cachedSummary(host,row)
       } catch {
         result = null
       }

@@ -30,6 +30,27 @@ export function fingerprint(workflow) {
   return JSON.stringify([workflow?.id, planOf(workflow), workflow?.context?.targetWaterVolume])
 }
 
+export function mergePlan(original, draft, workflow, keepLocal = false) {
+  const base = planOf(original)
+  const next = planOf(workflow)
+  if (!keepLocal && (original.id !== workflow.id || !equal(base.profile,next.profile) ||
+      original.context?.targetWaterVolume !== workflow.context?.targetWaterVolume)) return null
+  for (const key of ['profile','dose','weight']) {
+    if (equal(base[key],draft[key])) continue
+    if (!keepLocal && !equal(base[key],next[key]) && !equal(draft[key],next[key])) return null
+    next[key] = draft[key]
+  }
+  const groups = [contextKeys.slice(0,3),contextKeys.slice(3)]
+  for (const keys of groups) {
+    const changed = keys.some(key=>draft.context[key] !== base.context[key])
+    if (!changed) continue
+    const remoteChanged = keys.some(key=>next.context[key] !== base.context[key])
+    if (!keepLocal && remoteChanged && keys.some(key=>draft.context[key] !== next.context[key])) return null
+    for (const key of keys) next.context[key] = draft.context[key]
+  }
+  return next
+}
+
 export function patchOf(workflow, plan) {
   const before = planOf(workflow)
   const patch = {}

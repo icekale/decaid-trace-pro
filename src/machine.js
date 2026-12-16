@@ -9,7 +9,7 @@ export function idleReadings(gateway, precision) {
   const scale = gateway.latestScale()
   const frame = gateway.snapshot
   const reading = value => Number.isFinite(value) ? value.toFixed(precision) : '—'
-  return [reading(frame?.pressure), reading(frame?.flow), one(frame?.mixTemperature),
+  return [gateway.state, reading(frame?.pressure), reading(frame?.flow), one(frame?.mixTemperature),
     Boolean(scale), one(scale?.weight), reading(scale?.weightFlow), scale?.battery, gateway.scaleName].join('|')
 }
 

@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.7.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.0/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.1 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.1/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -9,6 +9,15 @@ One Decaid skin includes **English and Simplified Chinese**, light and dark them
 ![Live espresso chart, shot replay, profile selection, language switch and reference overlay in Trace Pro](media/trace-pro.gif)
 
 *The demo uses Decaid’s “Two spring lever machine to 9 bar” profile and simulated readings from MockDe1 and MockScale.*
+
+## Changes in 0.7.1
+
+- Scheduled wake now shows **Scheduled ready**. The same checks for a fresh machine snapshot, the workflow, group-head controls and scale apply to both ready states. While the skin is visible, a tap or keypress signals activity to Decaid at most once every 30 seconds.
+- Each shot waits for its own saved record, even when the next shot has started. **Check stock** lists unresolved shots until you acknowledge them. Planned use without a scale, an unlinked batch and DYE2 management have separate status messages.
+- Turning on **Deduct after a shot** designates this browser as the writer. To move it, enable the switch on the new device and confirm **Switch device**. Keep the designated device open. Upgrade all clients before switching. **Archive deductions** combines up to 100 completed entries older than 90 days per run and keeps their IDs for duplicate checks. Pending writes remain available for reconciliation.
+- Backgrounding keeps open forms in this session. Reopening the same shot, bean or batch after the machine starts restores unsaved fields. Closing a modified form asks before discarding edits. Review restored values when a record changed elsewhere. Reloading or leaving the skin ends the session.
+- Independent recipe edits merge automatically. Use **Resolve** for overlapping edits, then review the draft before applying. To save a separate profile, choose **Profiles → Save a copy**.
+- History and trends cache up to 500 shot summaries by ID and modification time. Full JSON loads on export. The profile library refreshes recent usage on each visit and rechecks older pages after five minutes. Live charts reuse the grid between scale changes.
 
 ## Install and try it
 
@@ -93,6 +102,7 @@ Verified with Decaid 0.9.5 using MockDe1 and MockScale. Layout checks cover 320�
 With Node.js 22 and Info-ZIP (`zip` and `unzip`), run the following from the repository root.
 
 ```sh
+npm ci
 npm test
 npm run build
 ```

@@ -1,0 +1,238 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { JSDOM } from 'jsdom'
+import { Demo } from '../src/demo.js'
+
+const tick = () => new Promise(resolve=>setImmediate(resolve))
+const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
+
+async function page(t, {scale=true, dye=false, batch=true, language='zh'}={}) {
+  const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
+  const sockets = new Map()
+  const writes = []
+  let rings = 0
+  const {document} = window
+  for (const key of ['window','document','localStorage','location','NodeFilter','getComputedStyle']) globalThis[key]=window[key]
+  Object.assign(globalThis,{
+    CSS:{supports:()=>true},matchMedia:()=>({matches:true,addEventListener(){}}),ResizeObserver:class {observe(){}},
+    requestAnimationFrame:fn=>setImmediate(()=>{if(window.document) fn()}),
+    AudioContext:class {
+      state='running'
+      sampleRate=16000
+      createBuffer(channels,count){return {getChannelData:()=>new Float32Array(count)}}
+      createBufferSource(){return {connect(){},start(){rings++}}}
+    },
+    WebSocket:class {
+      constructor(url){sockets.set(new URL(url).pathname.slice(7),this)}
+      close(){}
+    }
+  })
+  window.HTMLElement.prototype.scrollIntoView=()=>{}
+  localStorage.setItem('trace-pro:preferences:unified',JSON.stringify({language,autoStock:true,chime:true}))
+  const workflow = new Demo(()=>{}).workflow
+  if (!batch) workflow.context.beanBatchId=null
+  if (!scale) workflow.context.targetYield=0
+  const stock = {id:'batch',beanId:'bean',weightRemaining:168}
+  const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber:'A',GHC:true},
+    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
+  globalThis.fetch = async(url,options)=>{
+    const path = url.pathname.slice(8)
+    if (options.method!=='GET') {
+      writes.push(path)
+      const data=JSON.parse(options.body || '{}')
+      if (options.method==='DELETE') delete api[path]
+      else if (options.method==='POST') api[path]=data
+      else Object.assign(api[path],data)
+    }
+    return Response.json(api[path] ?? null)
+  }
+  const get = selector=>document.querySelector(selector)
+  const emit = (channel,frame)=>sockets.get(channel).onmessage({data:JSON.stringify(frame)})
+  let time = 1710000000000
+  function machine(state,weight=0,substate='idle') {
+    const timestamp=new Date(time+=100).toISOString()
+    if (scale) emit('scale/snapshot',{timestamp,weight,weightFlow:0})
+    emit('machine/snapshot',{timestamp,state:{state,substate},profileFrame:0,pressure:1,flow:1,mixTemperature:92})
+  }
+  function brew(id,idle='idle') {
+    const shot = state=>emit('machine/shotState',{state,shotId:id,event:'state'})
+    machine(idle)
+    shot('preheating')
+    machine('espresso',0,'preparingForShot')
+    for (let i=0;i<30;i++) machine('espresso',Math.max(i-10,0)*.3,'pouring')
+    machine(idle,5.7)
+    shot('finished')
+    shot('finished')
+    api['shots/latest']=api['shots/'+id]={id,workflow,timestamp:new Date(time).toISOString(),annotations:{actualDoseWeight:17.5,actualYield:scale?5.7:null}}
+  }
+  async function visibility(value) {
+    Object.defineProperty(document,'visibilityState',{configurable:true,value})
+    document.dispatchEvent(new window.Event('visibilitychange'))
+    await tick()
+  }
+  t.after(async()=>{window.dispatchEvent(new window.Event('pagehide'));await tick();window.close()})
+  await import('../src/app.js?case='+encodeURIComponent(t.name))
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
+  await tick()
+  t.mock.timers.enable({apis:['setTimeout']})
+  async function advance(ms=500) {t.mock.timers.tick(ms);await tick();await tick()}
+  return {get,emit,brew,stock,writes,api,machine,visibility,advance,rings:()=>rings}
+}
+
+test('scheduled idle to scheduled idle produces one chime, one recap and one deduction',async t=>{
+  const ui=await page(t)
+  ui.brew('one','schedIdle')
+  await ui.advance()
+  assert.equal(ui.rings(),1)
+  assert.match(ui.get('#recap').textContent,/5.7 g/)
+  assert.equal(ui.stock.weightRemaining,150.5)
+})
+
+for (const delay of [0,1000,5000]) test('each shot saves independently with a delayed first record and '+delay+' ms between shots',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  const first=ui.api['shots/one']
+  delete ui.api['shots/one']
+  delete ui.api['shots/latest']
+  await ui.advance(delay)
+  ui.brew('two')
+  ui.api['shots/one']=first
+  await ui.advance()
+  await ui.advance(1250)
+  assert.equal(ui.stock.weightRemaining,133)
+  assert.equal(ui.rings(),2)
+  assert.equal(ui.writes.filter(path=>path.startsWith('bean-batches')).length,2)
+})
+
+for (const mode of ['DYE2','no batch','no scale']) test('normal shot with '+mode+' avoids false warnings',async t=>{
+  const ui=await page(t,{scale:mode!=='no scale',dye:mode==='DYE2',batch:mode!=='no batch'})
+  for (const id of ['one','two','three']) {
+    ui.brew(id)
+    await ui.advance()
+    assert.doesNotMatch(ui.get('#recap').textContent,/核对库存/)
+    assert.equal(ui.get('.support').classList.contains('warn'),false)
+  }
+  assert.equal(ui.stock.weightRemaining,mode==='no scale'?115.5:168)
+  assert.equal(ui.rings(),mode==='no scale'?0:3)
+})
+
+test('notes survive backgrounding and a remote edit prevents overwrite',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  ui.get('#sheetBody textarea').value='桃子和红茶'
+  ui.get('#sheetBody input[type=number]').value='9.5'
+  await ui.visibility('hidden')
+  await ui.visibility('visible')
+  ui.machine('idle')
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'桃子和红茶')
+  assert.equal(ui.get('#sheetBody input[type=number]').value,'9.5')
+  ui.api['shots/one'].updatedAt='changed'
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.equal(ui.writes.includes('shots/one'),false)
+  assert.match(ui.get('#sheetBody .warning').textContent,/已更新/)
+})
+
+test('an external grinder edit keeps the local dose usable, a dose conflict requires a choice',async t=>{
+  const ui=await page(t)
+  ui.get('#recipe').click()
+  const dose=ui.get('#value-dose')
+  dose.value='19'
+  dose.dispatchEvent(new window.Event('input',{bubbles:true}))
+  const change=async (revision,context)=>{
+    const workflow=structuredClone(ui.api.workflow)
+    Object.assign(workflow.context,context)
+    ui.emit('app/events',{event:'workflow.updated',data:{workflow,revision}})
+    await tick()
+  }
+  await change(1,{grinderSetting:'4.7'})
+  assert.equal(ui.get('#value-dose').value,'19')
+  assert.equal(ui.get('#save').disabled,false)
+  await change(2,{targetDoseWeight:20})
+  assert.equal(ui.get('#save').disabled,true)
+  ui.get('#restore').click()
+  ui.get('#keepDraft').click()
+  await tick()
+  assert.equal(ui.get('#value-dose').value,'19')
+  assert.equal(ui.get('#save').disabled,false)
+  assert.equal(ui.writes.length,0)
+})
+
+test('a missing saved record remains visible after the next successful shot',async t=>{
+  const ui=await page(t)
+  ui.brew('missing')
+  delete ui.api['shots/missing']
+  ui.brew('next')
+  for (const ms of [480,1250,3000,6000]) await ui.advance(ms)
+  assert.equal(ui.stock.weightRemaining,150.5)
+  assert.match(ui.get('#recap').textContent,/核对库存/)
+  ui.get('#recap').click()
+  assert.match(ui.get('#sheetBody').textContent,/未读取到保存记录/)
+  assert.match(ui.get('#sheetBody').textContent,/missing/)
+})
+
+test('a disconnected scale during pouring warns and blocks the chime',async t=>{
+  const ui=await page(t)
+  ui.emit('machine/shotState',{state:'preheating',shotId:'one'})
+  ui.machine('espresso',0,'preparingForShot')
+  for (let i=0;i<30;i++) ui.machine('espresso',Math.max(i-10,0)*.3,'pouring')
+  ui.emit('scale/snapshot',{status:'disconnected'})
+  await tick()
+  assert.equal(ui.get('.support').classList.contains('warn'),true)
+  ui.machine('idle',6)
+  ui.emit('machine/shotState',{state:'finished',shotId:'one'})
+  assert.equal(ui.rings(),0)
+})
+
+test('recap reflects the selected language after the deduction',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#settings').click()
+  const select=ui.get('select[name=language]')
+  select.value='en'
+  select.dispatchEvent(new window.Event('change'))
+  ui.get('#close').click()
+  ui.get('#recap').click()
+  await tick()
+  assert.match(ui.get('#sheetBody').textContent,/Stock updated/)
+  assert.doesNotMatch(ui.get('#sheetBody').textContent,/已扣库存/)
+})
+
+test('unsaved edits survive forced closure for dispensing and can be discarded explicitly',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  ui.get('#sheetBody textarea').value='Peach'
+  ui.machine('steam')
+  assert.equal(ui.get('#sheet').open,false)
+  ui.machine('idle')
+  await tick()
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'Peach')
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child').click()
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'')
+})
+
+test('three successive shots retain prior deductions when the last one aborts',async t=>{
+  const ui=await page(t)
+  ui.brew('a')
+  ui.brew('b')
+  ui.brew('c')
+  ui.emit('machine/shotState',{state:'finished',shotId:'c',decision:{kind:'abort',reason:'error'}})
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,133)
+  assert.match(ui.get('#recap').textContent,/核对库存/)
+})

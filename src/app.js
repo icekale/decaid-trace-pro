@@ -1,7 +1,7 @@
 import { bindPage, localizedError, language, resolveLanguage, setLanguage, t } from './i18n.js'
 import { readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
-import { Gateway } from './gateway.js'
+import { Gateway, idleState } from './gateway.js'
 import { idleReadings, machineWarning } from './machine.js'
 import { studio } from './studio.js'
 import { Completion, Bell } from './chime.js'
@@ -9,7 +9,7 @@ import { Demo } from './demo.js'
 import { Recorder, statsAt, summary, weightNotice } from './session.js'
 import { drawGraph, nearestNode } from './graph.js'
 import { baseline, changePump, changeTemp, checkPlan, clamp, control, copy, exitKey, exits, fingerprint,
-  maxSteps, one, patchOf, planOf, pretty, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
+  maxSteps, mergePlan, one, patchOf, planOf, pretty, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
 
 const get = selector => document.querySelector(selector)
 const many = selector => [...document.querySelectorAll(selector)]
@@ -44,7 +44,8 @@ const sheet = get('#sheet')
 const body = get('#sheetBody')
 const profileButton = get('#profiles')
 const readings = Object.fromEntries(many('[data-read]').map(node => [node.dataset.read, node]))
-const names = { idle: '就绪', booting: '启动中', sleeping: '休眠', heating: '加热中', preheating: '预热中',
+const names = { schedIdle:'定时唤醒就绪', busy:'机器忙碌', calibration:'正在校准', selfTest:'正在自检', fwUpgrade:'固件升级中',
+  idle: '就绪', booting: '启动中', sleeping: '休眠', heating: '加热中', preheating: '预热中',
   steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam: '蒸汽', hotWater: '热水', flush: '冲洗', cleaning: '清洁', descaling: '除垢', needsWater: '请加水', error: '机器异常' }
 const reasons = { stoppingBackstop:'液重稳定等待结束', targetWeight: '达到目标液重', targetVolume: '达到目标水量', apiStop: '手动停止', appStop: 'App 停止',
   machineEnded: '机器结束', noScale: '未连接秤', tareUnconfirmed: '秤未归零', disconnected: '设备断开', error: '机器报错' }
@@ -78,7 +79,9 @@ let warning = false
 let tipTimer = 0
 let redraw = 0
 let previousIdle = null
+let overflowKey = ''
 let observedIdle = false
+let scaleExpected = false
 let appliedUnknown = false
 let onConfirm = null
 
@@ -131,6 +134,8 @@ function receive(kind, frame, localize) {
     if (started || gateway.dispensing && sheet.open) {
       closeSheet()
       if (started) {
+        scaleExpected = Boolean(gateway.latestScale() || gateway.settings?.blockOnNoScale || gateway.plan?.weight > 0 ||
+          gateway.plan?.profile.steps.some(step=>step.weight > 0))
         workspace?.resetShot()
         if (!observedIdle) workspace?.interruptStock()
         cursor = null
@@ -138,18 +143,24 @@ function receive(kind, frame, localize) {
         notice()
       }
     }
-    observedIdle = gateway.state==='idle'
+    observedIdle = idleState(gateway.state)
     recorder.receive(frame, usable(gateway.plan), gateway.latestScale())
     if (wasActive && !recorder.active) {
+      if (!idleState(gateway.state)) workspace?.interruptStock()
+      workspace?.ended()
       review = preferences.review && recorder.points.length > 0
       cursor = null
       if (warning && !appliedUnknown) notice()
     }
-    if (gateway.brewing && !gateway.latestScale() && recorder.points.length) recorder.scaleLost = true
+    if (gateway.brewing && gateway.latestScale()) scaleExpected = true
+    if (gateway.brewing && scaleExpected && !gateway.latestScale() && recorder.points.length) recorder.scaleLost = true
   } else if (kind === 'stopped') {
     notice(() => t('已确认停机。'))
   } else if (kind === 'scale') {
     recorder.settle(frame)
+    if (gateway.brewing && frame && scaleExpected && priorMass===recorder.finalMass) return
+    if (gateway.brewing && frame) scaleExpected = true
+    if (gateway.brewing && !frame && scaleExpected) recorder.scaleLost = true
   } else if (kind === 'saved') {
     recorder.saved(frame)
     void workspace?.saved(frame)
@@ -162,21 +173,22 @@ function receive(kind, frame, localize) {
     workspace?.interruptStock()
   } else if (kind === 'gap') {
     observedIdle = false
-    workspace?.interruptStock()
+    workspace?.interruptStock(!gateway.online)
     if (recorder.active) recorder.gap = true
     if (['start','apply','control','special'].includes(sheet.dataset.type)) closeSheet()
   } else if (kind === 'machineChanged') {
     observedIdle = false
     recorder.reset()
-    workspace?.resetShot()
+    workspace?.resetShot(true)
     review = false
     cursor = null
     if (working) notice(() => t('设备已变更，请核对配方后再应用'), true)
   } else if (kind === 'workflow') {
     if (recorder.active && !recorder.plan) recorder.plan = usable(gateway.plan) ? copy(gateway.plan) : null
     if (working && conflict() && gateway.operation !== 'apply') {
-      if (!changed()) clearDraft()
-      else if (sheet.dataset.type === 'apply') closeSheet()
+      if (['apply','reset'].includes(sheet.dataset.type)) closeSheet()
+      if (!changed() && validFields()) clearDraft()
+      else if (validFields()) rebaseDraft(false)
     }
   } else if (kind === 'warning') notice(localize || frame, true)
   if (completion.observe(kind,frame,recorder) && !document.hidden) {
@@ -216,7 +228,7 @@ function statusLabel(view) {
     return title || t('萃取中')
   }
   if (gateway.sequence === 'stopping') return t('收尾中')
-  if (review && gateway.state === 'idle') return t('已结束')
+  if (review && idleState(gateway.state)) return t('已结束')
   return t(names[gateway.state]) || t('已连接')
 }
 
@@ -419,6 +431,17 @@ function resetEditor() {
   drag = null
 }
 
+function rebaseDraft(keepLocal) {
+  if (!working || !usable(gateway.plan)) return
+  const merged = mergePlan(original,working,gateway.workflow,keepLocal)
+  if (!merged || checkPlan(merged)) return
+  if (JSON.stringify(merged.profile)===JSON.stringify(gateway.plan.profile)) parentProfile = gateway.workflow.profileHash
+  working = merged
+  original = copy(gateway.workflow)
+  selected = Math.min(selected,working.profile.steps.length-1)
+  resetEditor()
+}
+
 function clearDraft() {
   editing = false
   original = null
@@ -552,8 +575,19 @@ function renderForm() {
   get('#save').disabled = appliedUnknown || !valid || !changed() || !gateway.canWrite || gateway.busy || conflict() || Boolean(checkPlan(working))
   get('#cancel').disabled = !valid || applying
   get('#restore').disabled = applying
+  put(get('#restore'), conflict() ? t('解决冲突') : t('还原'))
+  get('#restore').title = conflict() ? t('解决冲突') : t('放弃草稿，读取当前配方')
   options.disabled = !valid || applying
-  fields.inert = applying
+  if ('inert' in fields) fields.inert = applying
+  else if (applying !== fields.hasAttribute('data-locked')) {
+    fields.toggleAttribute('data-locked',applying)
+    if (applying) {
+      for (const field of fields.querySelectorAll('input,select,button')) field.disabled = true
+    } else {
+      formKey = ''
+      return renderForm()
+    }
+  }
   put(get('#save'), applying ? t('应用中') : conflict() ? t('已冲突') : t('应用配方'))
   if (panel === 'brew') put(get('.dose-ratio b'), valid && working.dose > 0 && working.weight > 0 ? '1:' + (working.weight / working.dose).toFixed(2) : '—')
 }
@@ -718,15 +752,16 @@ function showHelp(view) {
   if (!gateway.available) note = t('请在 Decaid 安装 ZIP，或点「离线演示」体验。')
   else if (machineAlert) { note = machineAlert; warn = true }
   else if (warning && tip && gateway.canStop) note = typeof tip === 'function' ? tip() : tip
-  else if (view.live && (recorder.scaleLost || !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
+  else if (view.live && (recorder.scaleLost || scaleExpected && !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
   else if (view.live && gateway.settings?.gatewayMode === 'full') { note = t('完整网关模式：请手动停止，不要依赖按重停机。'); warn = true }
   else if (appliedUnknown) {
     note = warning && tip ? (typeof tip === 'function' ? tip() : tip) : t('写入结果未确认。请检查机器和配方，再重新读取。')
     warn = true
   }
+  else if (view.statsSummary.issue==='unknown' && !scaleExpected && !recorder.scaleLost && view.points.length) note = t('无秤模式，请手动监看。')
   else if (view.statsSummary.issue && (view.points.length > 4 || !view.live)) { note = weightNotice(view.statsSummary.issue); warn = true }
   else if (gateway.dispensing && !gateway.brewing) note = t('请关注机器实际状态，点停止可提前结束。')
-  else if (conflict() && gateway.operation !== 'apply') { note = t('Decaid 配方已改变，草稿未覆盖它。点「还原」读取新配方。'); warn = true }
+  else if (conflict() && gateway.operation !== 'apply') { note = t('配方已在别处修改。点「解决冲突」选择保留草稿或使用新配方。'); warn = true }
   else if (editing && invalid) { note = t('请输入 {min}–{max}，步长为 {step}。', invalid); warn = true }
   else if (editing && checkPlan(working)) { note = checkPlan(working); warn = true }
   else if (!gateway.fresh) note = t('等待机器数据。请在 Decaid 连接设备，或点「说明」重连。')
@@ -758,7 +793,7 @@ function showHelp(view) {
   else if (!usable(gateway.plan)) note = t('点「曲线库」选择可用的意式配方。')
   else if (gateway.info?.GHC) note = t('使用机头按键启动，萃取时显示实时曲线与停止键。')
   else if (gateway.startBlock === 'scale') note = t('请在 Decaid 连接电子秤。按重停机需要持续的秤数据。')
-  else if (!(gateway.plan?.weight > 0)) { note = t('按重停机未开启。请检查配方并手动监看。'); warn = true }
+  else if (!(gateway.plan?.weight > 0)) note = t('按重停机未开启。请检查配方并手动监看。')
   else if (preferences.layout === 'simple') note = ''
   else note = t('虚线按各段最长时长预览。点「曲线库」切换，点数字调整粉量、液重和水温。')
   const link = gateway.fresh ? (gateway.info?.model || 'Decaid') + ' · ' + (gateway.latestScale() ? t('秤在线') : t('秤离线')) : t('Decaid · 离线')
@@ -785,9 +820,13 @@ function draw() {
   showPhases(view)
   showHelp(view)
   workspace.render(view,editing)
-  showOverflow(phases)
-  showOverflow(workbar)
-  showOverflow(shortcuts)
+  const layout = [phaseKey,editing,preferences.layout,view.live,view.inspector,gateway.state,language].join('|')
+  if (!view.live || layout!==overflowKey) {
+    overflowKey = layout
+    showOverflow(phases)
+    showOverflow(workbar)
+    showOverflow(shortcuts)
+  }
   plotted = drawGraph(chart, view)
   drawNodes()
 }
@@ -798,6 +837,7 @@ function requestDraw() {
 }
 
 function closeSheet() {
+  if (gateway.canStop) body.querySelector('.workspace')?.remember?.()
   if (sheet.open && sheet.close) sheet.close()
   else sheet.removeAttribute('open')
   body.replaceChildren()
@@ -952,8 +992,19 @@ function openInfo() {
   license.rel = 'noopener'
 }
 
-get('#close').onclick = get('#decline').onclick = closeSheet
-sheet.addEventListener('cancel', event => { event.preventDefault(); closeSheet() })
+function dismissSheet() {
+  const panel = body.querySelector('.workspace')
+  if (!panel?.remember?.()) return closeSheet()
+  if (get('#discardForm')) return
+  const confirm = append('div','',panel,'filters')
+  confirm.id = 'discardForm'
+  append('span',t('放弃未保存的更改？'),confirm)
+  append('button',t('继续编辑'),confirm).onclick = ()=>confirm.remove()
+  append('button',t('放弃更改'),confirm).onclick = ()=>{panel.discard(); closeSheet()}
+  confirm.scrollIntoView({block:'nearest'})
+}
+get('#close').onclick = get('#decline').onclick = dismissSheet
+sheet.addEventListener('cancel', event => { event.preventDefault(); dismissSheet() })
 get('#confirm').onclick = () => {
   const callback = onConfirm
   closeSheet()
@@ -1045,6 +1096,16 @@ phases.onclick = event => {
 get('#options').onclick = () => openEditor(selected, { target:'more', more:'fine', fine:'target' }[panel])
 get('#cancel').onclick = collapse
 get('#restore').onclick = () => {
+  if (conflict() && !gateway.brewing) {
+    if (!openSheet('reset',t('解决冲突'),t('使用新配方'),()=>{clearDraft();draw()})) return
+    append('p',t('使用新配方会丢弃草稿。保留草稿会将本地调整带到新工作流，应用前请重新核对。'))
+    overview(working)
+    const keep = append('button',t('保留草稿'),append('div','',body,'workspace'))
+    keep.id = 'keepDraft'
+    keep.disabled = !validFields() || !usable(gateway.plan)
+    keep.onclick = ()=>{closeSheet();rebaseDraft(true);draw()}
+    return
+  }
   if (!gateway.brewing && changed()) {
     if (openSheet('reset', t('还原全部调整？'), t('还原'), () => { clearDraft(); notice(t('已恢复当前工作流。')) })) append('p', t('将丢弃未应用的草稿，不会向机器发送指令。'))
     return
@@ -1081,6 +1142,7 @@ window.addEventListener('keydown', event => {
 })
 for (const event of ['pointerdown','pointerup','keydown','click']) {
   document.addEventListener(event, input => {
+    if (event==='pointerdown' || event==='keydown') gateway.heartbeat(input.isTrusted,!document.hidden)
     if (input.isTrusted && preferences.chime && bell.context?.state !== 'running') void bell.unlock()
   }, {capture:true, passive:true})
 }
@@ -1091,11 +1153,17 @@ function resume() {
   void workspace.loadReference()
   requestDraw()
 }
+function suspend() {
+  completion.reset()
+  if (['control','special','start','apply','reset','choose'].includes(sheet.dataset.type)) closeSheet()
+  drag = null
+  if (gateway.online) gateway.disconnect()
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { completion.reset(); closeSheet(); drag = null; gateway.disconnect() }
+  if (document.visibilityState === 'hidden') suspend()
   else resume()
 })
-window.addEventListener('pagehide', () => { completion.reset(); gateway.disconnect() })
+window.addEventListener('pagehide',suspend)
 window.addEventListener('pageshow', resume)
 window.addEventListener('online', resume)
 function applyAppearance() {
@@ -1151,7 +1219,7 @@ function toggleDemo() {
     }
     gateway = leaving ? new Gateway(location.href,receive) : new Demo(receive)
     recorder.reset()
-    workspace?.resetShot()
+    workspace?.resetShot(true)
     review = false
     cursor = drag = null
     clearDraft()
@@ -1185,7 +1253,7 @@ applyLanguage()
 applyAppearance()
 connectWorkspace()
 const observer = new ResizeObserver(() => {
-  focusKey = ''
+  overflowKey = focusKey = ''
   requestDraw()
 })
 observer.observe(chart)

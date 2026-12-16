@@ -1,6 +1,6 @@
 import { countLabel, t } from './i18n.js'
 import { clamp, one, pretty, shortName } from './recipe.js'
-import { detailsFor, deviation, exportCsv, metadata, seriesAt, statsFor } from './analysis.js'
+import { analyze, detailsFor, deviation, exportCsv, metadata, seriesAt, statsFor } from './analysis.js'
 
 export function numbers(ui,panel,entries) {
   const grid = ui.append('div','',panel,'report-numbers')
@@ -189,14 +189,31 @@ function shareImage(ui,panel,shot) {
 export function exportActions(ui,panel,shots) {
   const buttons = ui.append('div','',panel,'filters')
   const preview = ui.append('div','',panel,'export-preview')
-  function offer(type) {
+  async function offer(type) {
     preview.replaceChildren()
+    let values = shots
+    let json
+    if (type!=='csv' && !shots[0].points) {
+      const wait = ui.append('p',t('读取中…'),preview)
+      const parts = []
+      for (const shot of shots) {
+        if (!wait.isConnected) return
+        const record = await ui.gateway.request('shots/'+encodeURIComponent(shot.record.id))
+        if (!wait.isConnected) return
+        if (record?.id!==shot.record.id) throw Error(t('记录不存在'))
+        if (type==='png') values = [analyze(record)]
+        else parts.push(JSON.stringify(record))
+        wait.textContent = t('读取中…')+' '+parts.length+' / '+shots.length
+      }
+      wait.remove()
+      if (type==='json') json = '['+parts.join(',')+']'
+    }
     const filename = 'trace-pro-'+shots[0].record.id+'.'+type
     const link = ui.append('a',t('保存文件')+' · '+filename,preview)
     link.download = filename
-    if (type === 'png') link.href = shareImage(ui,preview,shots[0])
+    if (type === 'png') link.href = shareImage(ui,preview,values[0])
     else {
-      const text = type==='csv' ? exportCsv(shots) : JSON.stringify(shots.map(shot=>shot.record),null,2)
+      const text = type==='csv' ? exportCsv(shots) : json ?? JSON.stringify(shots.map(shot=>shot.record),null,2)
       const blob = new Blob([text],{type:type==='csv'?'text/csv;charset=utf-8':'application/json'})
       const url = URL.createObjectURL(blob)
       link.href = url
@@ -209,8 +226,8 @@ export function exportActions(ui,panel,shots) {
     link.click()
   }
   for (const type of ['csv','json','png']) {
-    if (type==='png' && (shots.length!==1 || !shots[0].points.length)) continue
-    ui.button(buttons,t('导出')+' '+type.toUpperCase(),()=>offer(type))
+    if (type==='png' && (shots.length!==1 || !(shots[0].points?.length || shots[0].stats.duration!=null))) continue
+    ui.button(buttons,t('导出')+' '+type.toUpperCase(),()=>offer(type).catch(err=>ui.error(panel,err)))
   }
 }
 

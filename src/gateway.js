@@ -1,6 +1,7 @@
 import { localizedError, t } from './i18n.js'
 import { checkPlan, fingerprint, metric, patchOf, planIssue, planOf } from './recipe.js'
 
+export const idleState = state => state === 'idle' || state === 'schedIdle'
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
 const maintenance = new Set(['cleaning','descaling','steamRinse','airPurge'])
 const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', scale: 'scale/snapshot', shot: 'machine/shotState', workflow: 'app/events', devices: 'devices' }
@@ -43,7 +44,9 @@ export class Gateway {
     this.machineDisconnected = false
     this.lastSerial = null
     this.stopInFlight = false
-    this.recordRevision = 0
+    this.records = new Map()
+    this.recentRecords = new Set()
+    this.nextHeartbeat = 0
     this.machineTime = null
     this.scaleTime = null
     this.scaleConnected = false
@@ -77,7 +80,7 @@ export class Gateway {
   }
 
   get idle() {
-    return this.fresh && this.state === 'idle' && !['stopping', 'pouring', 'preheating'].includes(this.sequence)
+    return this.fresh && idleState(this.state) && !['stopping', 'pouring', 'preheating'].includes(this.sequence)
   }
 
   latestScale() {
@@ -167,7 +170,7 @@ export class Gateway {
     this.epoch++
     clearInterval(this.watch)
     clearInterval(this.resync)
-    clearTimeout(this.recordTimer)
+    this.cancelRecords()
     for (const item of this.links.values()) {
       clearTimeout(item.timer)
       item.socket?.close()
@@ -282,8 +285,7 @@ export class Gateway {
           this.pending = ''
           this.unconfirmedStart = false
           this.sequence = 'idle'
-          clearTimeout(this.recordTimer)
-          this.recordRevision++
+          this.cancelRecords()
           this.clearScale()
           this.notify('machineChanged', next)
         }
@@ -297,8 +299,8 @@ export class Gateway {
         if (this.state !== frame.state.state || first) this.since = performance.now()
         this.state = frame.state.state
         if (first) this.loadInfo()
-        if (this.dispensing || this.state === 'idle') this.unconfirmedStart = false
-        const stopped = this.pending === 'stop' && this.state === 'idle' && !this.stopInFlight && !this.operation
+        if (this.dispensing || idleState(this.state)) this.unconfirmedStart = false
+        const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation
         if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && this.state !== 'sleeping')) this.pending = ''
         this.notify(kind, frame)
         if (stopped) this.notify('stopped')
@@ -318,20 +320,41 @@ export class Gateway {
     }
   }
 
-  loadRecord(epoch, shotId, attempt = 0) {
-    clearTimeout(this.recordTimer)
-    const revision = ++this.recordRevision
-    this.recordTimer = setTimeout(async () => {
-      if (epoch !== this.epoch || !this.online) return
-      try {
-        const record = await this.request('shots/latest')
-        if (epoch !== this.epoch || revision !== this.recordRevision) return
-        if (record?.id === shotId && !this.brewing) return this.notify('saved', record)
-      } catch {}
-      if (revision!==this.recordRevision || epoch!==this.epoch || !this.online) return
-      if (attempt+1 < recordDelays.length) this.loadRecord(epoch,shotId,attempt+1)
-      else this.notify('missingRecord',shotId)
-    }, recordDelays[attempt])
+  heartbeat(trusted, visible, now = performance.now()) {
+    if (!trusted || !visible || !this.online || this.demo || now < this.nextHeartbeat) return
+    this.nextHeartbeat = now + 30000
+    void this.request('machine/heartbeat','POST').catch(()=>{})
+  }
+
+  cancelRecords() {
+    for (const job of this.records.values()) clearTimeout(job.timer)
+    this.records.clear()
+    this.recentRecords.clear()
+  }
+
+  loadRecord(epoch, shotId) {
+    if (this.records.has(shotId) || this.recentRecords.has(shotId)) return
+    const job = {attempt:0}
+    this.records.set(shotId,job)
+    const current = () => this.online && epoch === this.epoch && this.records.get(shotId) === job
+    const read = async () => {
+      if (!current()) return
+      let record
+      try { record = await this.request('shots/'+encodeURIComponent(shotId)) } catch {}
+      if (!current()) return
+      if (record?.id === shotId) {
+        this.records.delete(shotId)
+        this.recentRecords.add(shotId)
+        if (this.recentRecords.size>32) this.recentRecords.delete(this.recentRecords.values().next().value)
+        this.notify('saved',record)
+      } else if (++job.attempt < recordDelays.length) {
+        job.timer = setTimeout(read,recordDelays[job.attempt])
+      } else {
+        this.records.delete(shotId)
+        this.notify('missingRecord',shotId)
+      }
+    }
+    job.timer = setTimeout(read,recordDelays[0])
   }
 
   async profiles(all = false) {
@@ -348,7 +371,7 @@ export class Gateway {
     this.operation = 'settings'
     try {
       const [current, snapshot] = await Promise.all([this.request('settings'), this.request('machine/state')])
-      if (generation !== this.generation || !this.idle || snapshot?.state?.state !== 'idle') throw localizedError(notIdle)
+      if (generation !== this.generation || !this.idle || !idleState(snapshot?.state?.state)) throw localizedError(notIdle)
       this.settings = current
       if (keys.some(key => current[key] !== before[key])) throw localizedError('设置已在别处更改，请重新读取后再保存。')
       this.settings = null
@@ -373,7 +396,7 @@ export class Gateway {
     const identity = stamp(this.info)
     const serial = this.workflowSerial
     const [workflow, info, settings, snapshot] = await Promise.all(['workflow', 'machine/info', 'settings', 'machine/state'].map(path => this.request(path)))
-    if (generation !== this.generation || !this.idle || !this.workflowReady || snapshot?.state?.state !== 'idle') throw localizedError(notIdle)
+    if (generation !== this.generation || !this.idle || !this.workflowReady || !idleState(snapshot?.state?.state)) throw localizedError(notIdle)
     if (identity !== stamp(info)) { this.loadInfo(); throw localizedError('机器状态已改变，请重新确认') }
     this.settings = settings
     if (!this.canWrite) throw localizedError('请先在 Decaid 开启 Tracking 模式')

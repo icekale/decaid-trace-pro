@@ -1,3 +1,4 @@
+import { idleState } from './gateway.js'
 import { summary } from './session.js'
 
 export class Completion {
@@ -19,7 +20,7 @@ export class Completion {
     }
     if (kind === 'machine') {
       const state = frame.state.state
-      if (state === 'idle') {
+      if (idleState(state)) {
         this.ready = true
         this.idle = true
       } else if (state === 'espresso' || state === 'skipStep') {
