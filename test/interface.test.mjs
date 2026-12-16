@@ -1676,6 +1676,32 @@ test('a lost scale reported before the first machine frame of a resumed shot sti
   assert.deepEqual(ui.writes,[])
 })
 
+test('a shot still pouring after Decaid drops its tracking keeps a manual stop warning until it ends',async t=>{
+  const ui=await page(t)
+  const shot=(state,extra)=>ui.emit('machine/shotState',{event:'state',state,shotId:'one',...extra})
+  const device=state=>ui.emit('devices',{devices:[{type:'machine',id:'A',state}]})
+  shot('preheating')
+  ui.machine('espresso',0,'preparingForShot')
+  shot('pouring')
+  for (let i=0;i<10;i++) ui.machine('espresso',i*.3,'pouring')
+  await tick()
+  assert.doesNotMatch(ui.get('#hint').textContent,/未跟踪本杯/)
+  device('disconnected')
+  shot('pouring',{event:'terminal',decision:{kind:'terminal',reason:'disconnected'}})
+  shot('idle',{shotId:null})
+  device('connected')
+  for (let i=0;i<10;i++) {
+    ui.machine('espresso',3+i*.3,'pouring')
+    await tick()
+    assert.match(ui.get('#hint').textContent,/未跟踪本杯/)
+    assert.equal(ui.get('.support').classList.contains('warn'),true)
+  }
+  ui.machine('idle',6)
+  await tick()
+  assert.doesNotMatch(ui.get('#hint').textContent,/未跟踪本杯/)
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('machine')),[])
+})
+
 test('selecting Traditional Chinese redraws the editor, labels and warnings while retaining the draft',async t=>{
   const {get,writes,machine}=await page(t,{language:'en'})
   get('#tune').click()

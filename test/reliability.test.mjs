@@ -359,6 +359,55 @@ test('a device dropout preserves the current shot until another machine is ident
   host.disconnect()
 })
 
+test('a shot that keeps pouring after host tracking ends asks for a manual stop without a command', async t => {
+  const { machineWarning } = await import('../src/machine.js')
+  const host = connected('idle')
+  const writes = []
+  host.loadInfo = () => {}
+  host.request = async (path,method = 'GET') => { if (method !== 'GET') writes.push(path) }
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  for (const kind of ['machine','devices','shot']) host.subscribe(kind,kind)
+  const emit = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  const device = state => emit('devices',{devices:[{id:'machine-a',state,type:'machine'}]})
+  const shot = (state,extra) => emit('shot',{event:'state',state,shotId:'cup',...extra})
+  let index = 0
+  const frame = (state,substate) => emit('machine',{timestamp:stamp(index++),state:{state,substate}})
+  device('connected')
+  shot('preheating')
+  frame('espresso','preparingForShot')
+  shot('pouring')
+  frame('espresso','pouring')
+  assert.equal(machineWarning(host),'')
+  device('disconnected')
+  assert.match(machineWarning(host),/咖啡机已断开/)
+  shot('pouring',{event:'terminal',decision:{kind:'terminal',reason:'disconnected'}})
+  device('connected')
+  frame('espresso','pouring')
+  assert.match(machineWarning(host),/未跟踪本杯/)
+  shot('idle',{shotId:null})
+  for (const substate of ['pouring','preinfusion']) {
+    frame('espresso',substate)
+    assert.match(machineWarning(host),/未跟踪本杯/)
+  }
+  host.disconnect()
+  host.connect()
+  frame('espresso','pouring')
+  assert.equal(machineWarning(host),'')
+  shot('idle',{shotId:null})
+  assert.match(machineWarning(host),/未跟踪本杯/)
+  frame('espresso','pouringDone')
+  assert.equal(machineWarning(host),'')
+  frame('idle','idle')
+  frame('espresso','preparingForShot')
+  assert.equal(machineWarning(host),'')
+  shot('preheating',{shotId:'next'})
+  shot('pouring',{shotId:'next'})
+  frame('espresso','pouring')
+  assert.equal(machineWarning(host),'')
+  assert.deepEqual(writes,[])
+  host.disconnect()
+})
+
 test('stop warnings distinguish a stalled channel, a command and an active steam cooldown', async () => {
   const { machineWarning } = await import('../src/machine.js')
   const host = connected('steam')

@@ -17,7 +17,7 @@ export function machineWarning(gateway) {
   if (!gateway.canStop) return ''
   if (gateway.machineDisconnected) return t('咖啡机已断开，请立即检查机身并手动停止，勿依赖按重停机。')
   if (!gateway.fresh) return t('机器数据中断，可尝试停止。请立即核对机器状态。')
-  if (gateway.pending !== 'stop') return ''
+  if (gateway.pending !== 'stop') return gateway.untracked ? t('Decaid 未跟踪本杯，不会自动停机。请手动停止。') : ''
   if (gateway.state === 'steam' && ['puffing','pausedSteam'].includes(gateway.snapshot?.state.substate)) {
     return t('蒸汽正在收尾，等待机器确认停机。')
   }
