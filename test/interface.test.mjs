@@ -2668,3 +2668,12 @@ test('a rating-only save leaves notes the operator did not touch, and a cleared 
   await ui.advance()
   assert.deepEqual(bodies[1],{annotations:{enjoyment:9,espressoNotes:''}})
 })
+
+test('hot water shows its requested target instead of the mixer reading',async t=>{
+  const {emit,get,advance}=await page(t)
+  emit('machine/snapshot',{timestamp:new Date(1710000099000).toISOString(),state:{state:'hotWater',substate:'pouring'},
+    pressure:0,flow:2,mixTemperature:35,targetMixTemperature:80,steamTemperature:150})
+  await advance()
+  assert.equal(get('#process').hidden,false)
+  assert.equal(get('#process h2').textContent,'热水 · 目标 80.0 °C')
+})

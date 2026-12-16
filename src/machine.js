@@ -92,7 +92,8 @@ export function renderMachine(gateway,preferences,get,put) {
     const config = gateway.workflow?.[aux]
     const time = (performance.now() - gateway.since) / 1000
     const temperature = gateway.state === 'steam' ? gateway.snapshot?.steamTemperature : gateway.snapshot?.mixTemperature
-    put(process.querySelector('h2'),t(titles[gateway.state])+' · '+(gateway.fresh ? one(temperature)+' °C' : t('信号中断')))
+    const reading = gateway.state === 'hotWater' ? t('目标 {value} °C',{value:one(gateway.snapshot?.targetMixTemperature)}) : one(temperature)+' °C'
+    put(process.querySelector('h2'),t(titles[gateway.state])+' · '+(gateway.fresh ? reading : t('信号中断')))
     put(process.querySelector('strong'), gateway.fresh ? one(time)+' s' : '—')
     const left = config?.duration ? t('预计剩余 ')+one(Math.max(0,config.duration-time))+' s' : ''
     const goal = config?.volume ? t(' · 目标 ')+config.volume+t(' mL · 秤重 ')+one(gateway.latestScale()?.weight)+' g' : ''

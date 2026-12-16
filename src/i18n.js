@@ -800,6 +800,7 @@ const english = {
   "说明": "Help",
   "切换液重曲线": "Toggle yield trace",
   "目标 —": "Goal —",
+  "目标 {value} °C": "Target {value} °C",
   "打开分段调压": "Edit stages",
   "调压": "Edit",
   "还原参数或全部调整": "Revert a parameter or all edits",
