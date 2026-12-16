@@ -2638,3 +2638,33 @@ test('Close and Escape offer no discard while notes are being written',async t=>
   assert.equal(ui.get('#sheet').open,false)
   assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
 })
+
+function captureBodies(path,method) {
+  const send = globalThis.fetch
+  const bodies = []
+  globalThis.fetch = async(url,options)=>{
+    if (url.pathname.endsWith('/'+path) && options.method===method) bodies.push(JSON.parse(options.body))
+    return send(url,options)
+  }
+  return bodies
+}
+
+test('a rating-only save leaves notes the operator did not touch, and a cleared note is sent empty',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  const bodies = captureBodies('shots/one','PUT')
+  ui.get('#recap').click()
+  await tick()
+  edit(ui.get('#sheetBody input[type=number]'),'9')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.deepEqual(bodies,[{annotations:{enjoyment:9}}])
+  ui.api['shots/one'].annotations = {enjoyment:9,espressoNotes:'Peach'}
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.deepEqual(bodies[1],{annotations:{enjoyment:9,espressoNotes:''}})
+})

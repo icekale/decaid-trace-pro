@@ -586,6 +586,7 @@ export function journal(ui) {
       }
       const rating = field(panel,t('评分 · 0–10'),record.annotations?.enjoyment,'number',0,10,.1)
       const notes = field(panel,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
+      const written = notes.value
       ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
       submit(panel,t('保存评分与笔记'),async commit=>{
         if (!rating.checkValidity()) throw Error(t('请填写 0 至 10 的分数。'))
@@ -595,7 +596,9 @@ export function journal(ui) {
             (fresh.annotations?.espressoNotes ?? fresh.shotNotes) !== (record.annotations?.espressoNotes ?? record.shotNotes)) {
           throw Error(t('记录已更新，请重新打开。'))
         }
-        await request(path,'PUT',{annotations:{enjoyment:rating.value ? +rating.value : null,espressoNotes:notes.value}})
+        const annotations = {enjoyment:rating.value ? +rating.value : null}
+        if (notes.value !== written) annotations.espressoNotes = notes.value
+        await request(path,'PUT',{annotations})
         invalidateUsage(gateway)
         if (panel.isConnected) {
           if (recap) close()
