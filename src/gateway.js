@@ -52,6 +52,7 @@ export class Gateway {
     this.workflowReady = false
     this.operation = ''
     this.pending = ''
+    this.attempt = 0
     this.unconfirmedStart = false
     this.online = false
     this.machineId = null
@@ -323,7 +324,10 @@ export class Gateway {
         const first = !this.fresh
         this.snapshot = frame
         this.machineTime = performance.now()
-        if (this.state !== frame.state.state || first) this.since = performance.now()
+        if (this.state !== frame.state.state || first) {
+          this.since = performance.now()
+          this.attempt++
+        }
         this.state = frame.state.state
         if (first) this.loadInfo()
         if (this.dispensing || idleState(this.state)) this.unconfirmedStart = false
@@ -471,12 +475,13 @@ export class Gateway {
     if (this.busy || !ready() || !this.info) throw localizedError(notIdle)
     const generation = this.generation
     const identity = stamp(this.info)
+    const attempt = this.attempt
     this.operation = 'control'
     try {
       const paths = ['machine/state','machine/info']
       if (section) paths.push('settings','workflow')
       const [snapshot, info, settings, workflow] = await Promise.all(paths.map(path => this.request(path)))
-      if (generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || stamp(info) !== identity) throw localizedError('设备已改变，请重新确认')
+      if (attempt !== this.attempt || generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || stamp(info) !== identity) throw localizedError('设备已改变，请重新确认')
       if (kind === 'tare') {
         if (!this.latestScale()) throw localizedError('请连接主秤')
         await this.request('scale/tare','PUT')
@@ -564,11 +569,13 @@ export class Gateway {
     if (this.busy) throw localizedError('操作进行中')
     const block = this.startBlock
     if (block) throw localizedError(startMessages[block])
+    const attempt = this.attempt
     this.operation = 'start'
     try {
       await this.checkIdle(key)
       const refreshedBlock = this.startBlock
       if (refreshedBlock) throw localizedError(startMessages[refreshedBlock])
+      if (attempt !== this.attempt) throw localizedError('机器状态已改变，请重新确认')
       this.pending = 'start'
       this.deadline = performance.now() + 5000
       this.notify('status')
@@ -581,6 +588,7 @@ export class Gateway {
 
   async stop() {
     if (!this.canStop || this.stopInFlight || this.pending === 'stop') throw localizedError('请在机身检查并停止萃取')
+    this.attempt++
     const machineId = this.machineId
     const serial = this.info?.serialNumber || this.lastSerial
     const epoch = this.epoch

@@ -8,7 +8,7 @@ import { Gateway } from '../src/gateway.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A'}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A', GHC=true}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
@@ -58,7 +58,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   if (!batch) workflow.context.beanBatchId=null
   if (!scale) workflow.context.targetYield=0
   const stock = {id:'batch',beanId:'bean',weightRemaining:168}
-  const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC:true},
+  const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC},
     'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
   globalThis.fetch = async(url,options)=>{
     const path = url.pathname.slice(8)
@@ -1082,6 +1082,79 @@ test('a head-key start interrupts deletion without replacing the live shot or se
   assert.equal(get('#sheet').open,false)
   assert.equal(get('#action').disabled,false)
   assert.equal(get('#chart').getAttribute('aria-valuemax'),'0.1')
+})
+
+function holdReads(t,path) {
+  const held=Promise.withResolvers()
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname==='/api/v1/'+path && options.method==='GET') await held.promise
+    return request(url,options)
+  })
+  return held
+}
+
+test('Stop during the start check cancels the espresso request of that start',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  machine('idle')
+  await advance()
+  const held=holdReads(t,'workflow')
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.equal(get('#action').disabled,true)
+  machine('espresso',0,'preparingForShot')
+  await advance()
+  assert.equal(get('#action').disabled,false)
+  get('#action').click()
+  await advance()
+  machine('idle')
+  held.resolve()
+  await advance()
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+  assert.equal(get('#action').classList.contains('stop'),false)
+})
+
+test('a shot that starts and ends elsewhere during the start check cancels that start',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  machine('idle')
+  await advance()
+  const held=holdReads(t,'workflow')
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  machine('espresso',0,'preparingForShot')
+  machine('idle')
+  held.resolve()
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.match(get('#hint').textContent,/机器状态已改变/)
+})
+
+test('Stop during the steam check cancels the steam request of that panel',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  machine('idle')
+  await advance()
+  const held=holdReads(t,'workflow')
+  get('[data-command=steam]').click()
+  sheetButton('启动蒸汽').click()
+  get('#confirm').click()
+  await advance()
+  machine('espresso',0,'preparingForShot')
+  await advance()
+  get('#action').click()
+  await advance()
+  machine('idle')
+  held.resolve()
+  await advance()
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
 })
 
 test('manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
