@@ -343,6 +343,7 @@ function receive(kind, frame, localize) {
   } else if (kind === 'warning') notice(localize || frame, true)
   if (kind === 'machine' || kind === 'gap' || kind === 'machineChanged') syncStandby()
   if (reviewRestore && preferences.review && (kind === 'status' || kind === 'machine')) void restoreReview(gateway)
+  if (kind === 'machine' || kind === 'status') workspace?.checkCleanup()
   if (completion.observe(kind,frame,recorder) && !document.hidden) {
     if (preferences.chime) bell.play(preferences.chimeTone)
     workspace?.completed()

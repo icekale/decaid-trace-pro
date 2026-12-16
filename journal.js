@@ -2,8 +2,9 @@ import { dyeManagesStock, beanPatch, remaining, saveMark, shotDose, deduct } fro
 import { countLabel, dateLocale, t } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
 import { analyze, detailsFor, invalidateUsage, metadata, statsFor } from './analysis.js'
-import { compareShots, exportActions, numbers, ratioText, trends } from './reports.js'
+import { compareShots, exportActions, numbers, pressurePreview, ratioText, shotChart, trends } from './reports.js'
 import { weightNotice } from './session.js'
+import { historyCleanup } from './cleanup.js'
 
 const id = encodeURIComponent
 const compact = items => items.filter(Boolean).join(' · ')
@@ -29,6 +30,16 @@ export function journal(ui) {
       for (const [key,value] of JSON.parse(localStorage.getItem(bestKey) || '[]')) best.set(key,value)
     }
   } catch {}
+
+  function protectedShots() {
+    const ids = new Set([...best.values(),ui.reference(),ui.recorder.shotId,...ui.editedShots()])
+    if (!gateway.demo) {
+      ids.add(localStorage.getItem('trace-pro:reference'))
+      for (const [,shotId] of JSON.parse(localStorage.getItem(bestKey) || '[]')) ids.add(shotId)
+    }
+    return ids
+  }
+  const cleanup = historyCleanup(ui,protectedShots,deleteShot)
 
   function item(container, title, description, click, value = '', meta = '') {
     const row = button(container, '', click, 'journal-row')
@@ -240,6 +251,7 @@ export function journal(ui) {
     })
     favorites.setAttribute('aria-pressed',!!filters.best)
     button(actions,t('萃取统计'),()=>trends(ui,list))
+    if (!pick) button(actions,t('自动清理'),()=>cleanup.setup(list))
     if (pick) button(actions,t('取消对比'),()=>{pick=null;list()})
     if (ui.reference?.() || ui.ghost()) button(actions,t('移除参考曲线'),()=>{setGhost(null);close()})
     if (!pick) button(actions,t('管理'),()=>showHistory(new Map()),'manage-shots')
@@ -393,7 +405,7 @@ export function journal(ui) {
     }
   }
 
-  async function deleteShot(shotId) {
+  async function confirmRemoval(shotId) {
     const path = 'shots/'+id(shotId)
     try {
       const result = await request(path,'DELETE')
@@ -406,6 +418,13 @@ export function journal(ui) {
     return false
   }
 
+  async function deleteShot(shotId) {
+    if (!await confirmRemoval(shotId)) return false
+    invalidateUsage(gateway)
+    ui.forgetShot(shotId)
+    return true
+  }
+
   async function deleteShots(panel,selected,progress) {
     const total = selected.size
     let processed = 0
@@ -415,14 +434,12 @@ export function journal(ui) {
       progress.textContent = t('正在删除 {current} / {total}',{current:++processed,total})
       if (!await deleteShot(shotId)) continue
       selected.delete(shotId)
-      invalidateUsage(gateway)
       for (const [bean,marked] of best) {
         if (marked!==shotId) continue
         best.delete(bean)
         try { if (!gateway.demo) localStorage.setItem(bestKey,JSON.stringify([...best])) }
         catch { storageFailed = true }
       }
-      ui.forgetShot(shotId)
     }
     if (!panel.isConnected) return
     const message = compact([t('已删除 {n} 杯',{n:total-selected.size}),
@@ -473,7 +490,10 @@ export function journal(ui) {
       if (offset+size < page.total) button(panel,t('下一页'),()=>{offset+=size;showHistory(selected)})
       const results = []
       await detailsFor(gateway,page.items,active,(value,i)=>{
-        stats[i].textContent = value ? pretty(value.dose)+' → '+pretty(value.stats.netWeight)+' g · '+ratioText(value)+' · '+pretty(value.stats.duration)+' s' : '—'
+        const local = value && value.stats.duration==null && value.record.id===ui.recorder.shotId && ui.recorder.points.length
+        const display = local ? analyze(value.record,ui.recorder,true) : value
+        if (!selection) pressurePreview(ui,rows.children[i],display)
+        stats[i].textContent = display ? pretty(display.dose)+' → '+pretty(display.stats.netWeight)+' g · '+ratioText(display)+' · '+pretty(display.stats.duration)+' s' : '—'
         results[i] = value
       })
       if (!selection && active() && results.length && results.every(Boolean)) {
@@ -494,7 +514,9 @@ export function journal(ui) {
       const path = 'shots/'+id(shotId)
       const record = await request(path)
       if (!panel.isConnected) return
-      const data = analyze(record,recap && ui.recorder.shotId===shotId ? ui.recorder : null)
+      if (record?.id!==shotId) throw Error(t('记录不存在'))
+      const live = ui.recorder.shotId===shotId && ui.recorder.points.length && (recap || !record.measurements?.length)
+      const data = analyze(record,live ? ui.recorder : null)
       const {plan,stats,points,dose,delta} = data
       if (!recap && pick && pick.record.id!==shotId) {
         const first = pick
@@ -503,6 +525,7 @@ export function journal(ui) {
       }
       append('h3',shortName(data.title),panel)
       append('p',compact([date(record.timestamp),contextLine(gateway.displayContext(plan.context))]),panel)
+      shotChart(ui,panel,data)
       numbers(ui,panel,[[t('粉量'),pretty(dose)+' g'],[t('液重'),pretty(stats.netWeight)+' g'],[t('粉液比'),ratioText(data)],
         [t('总时长'),pretty(stats.duration)+' s'],[t('首滴估算 s'),pretty(stats.first)],[t('出液时长 s'),pretty(stats.output)],
         [t('平均杯流 g/s'),pretty(stats.average)],[t('峰压'),pretty(stats.peak)+' bar'],[t('液重偏差'),(delta>0?'+':'')+pretty(delta)+' g']])
@@ -617,5 +640,5 @@ export function journal(ui) {
     best.clear()
     for (const [bean,shot] of entries) best.set(bean,shot)
   }
-  return { beans, history, shot, comparison, snapshot:()=>[...best], restore }
+  return { beans, history, shot, comparison, snapshot:()=>[...best], restore, checkCleanup:cleanup.check }
 }
