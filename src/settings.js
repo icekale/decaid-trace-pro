@@ -279,7 +279,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
       ['blockOnNoScale', t('无秤时禁止启动'), t('按重停机始终需要电子秤。')],
       ['blockTareDuringShot', t('萃取中禁止软件去皮'), t('跟踪模式下阻止外部程序发出去皮指令。')],
       ['stopHotWaterAtWeight', t('热水按重停止'), t('有秤时以热水目标毫升数作为克数。')],
-      ['keepAwake', t('保持屏幕常亮')],
+      ['keepAwake', t('保持屏幕常亮'), t('关闭后，机器休眠时平板可按系统设置自动锁屏。')],
       ['lowBatteryBrightnessLimit', t('低电量时限制亮度')]
     ]
     for (const [key, label, note] of switches) {

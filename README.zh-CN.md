@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.8.0 三语安装包](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.8.1 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.8.1/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -15,6 +15,12 @@
 **精彩片段**　0:06 选曲线 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 萃取总结 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
 
 *画面录自 Trace Pro 离线演示。*
+
+## 0.8.1 更新
+
+- 机器自动休眠或手动休眠后，Trace Pro 会跟随黑屏，暂停图表绘制。机身或定时唤醒会自动恢复画面。
+- 轻触黑屏可查看面板，咖啡机继续休眠。要唤醒机器，点底部 **唤醒 → 确认唤醒**。30 秒内没有操作，休眠中的面板会再次黑屏。
+- 在支持调光的 Decaid 内嵌界面中，休眠时应用亮度会降到最低。若要让平板按系统超时锁屏，请在机器空闲时进入 **设置 → 萃取与秤**，关闭 **保持屏幕常亮** 并点 **保存到 Decaid**。
 
 ## 0.8.0 更新
 
@@ -90,7 +96,7 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 
 </details>
 
-**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
+**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.8.1/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
@@ -195,6 +201,10 @@ Decaid 保存曲线、豆子、批次、磨豆机和萃取记录。本机以皮�
 Trace Pro 在**跟踪**模式下应用配方和启动萃取。连接兼容主秤后，Decaid 根据已保存的目标液重控制停机。**完整**模式把停机交给皮肤，使用 Trace Pro 时需要手动停机。**关闭**模式会禁用配方应用和启动。带 GHC 机头按键的机器从机头启动。
 
 启动确认期间也可点 **停止**。机器实时数据中断时，皮肤会先通过 Decaid 核对上次连接的机器序列号，匹配后再尝试停机。萃取中蓝牙断开时，首页会提醒你立即检查机器。同一台机器重连后，曲线在中断处留空，换机才清空本杯数据。蒸汽收尾阶段最多等待 8 秒确认。看到 **已确认停机** 表示机器已回报空闲。配方写入结果未确认时，检查机器和配方后点提示栏的 **重新读取**。萃取时请观察机器。连接中断、秤掉线或停机未确认时，请在机身核对并按需停机。调整蒸汽、热水或冲洗参数后，先保存，再打开面板确认启动。秤归零、休眠和唤醒也在首页底部。
+
+**休眠与唤醒**　机器自动休眠或在首页点 **休眠 → 确认休眠** 后，Trace Pro 收到休眠状态就会黑屏。在支持调节亮度的 Decaid 内嵌界面中，应用亮度也会降到最低。轻触屏幕只点亮面板，点底部 **唤醒 → 确认唤醒** 才会唤醒咖啡机。若机器仍在休眠，停止操作 30 秒后面板会再次黑屏。机身或定时唤醒会自动恢复画面。
+
+如需平板按系统超时自动锁屏，在机器空闲时进入 **设置 → 萃取与秤**，关闭 **保持屏幕常亮**，点 **保存到 Decaid**。此设置对所有皮肤生效。
 
 ## 兼容性与构建
 

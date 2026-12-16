@@ -139,6 +139,14 @@ button[data-layer][aria-pressed=false] .label{color:var(--faint);text-decoration
 :root[data-base=day]{--app-bg:#f9fafc;color-scheme:light}
 @supports (height:100dvh){:root{--visible:100dvh}}
 html,body{background:var(--app-bg);overscroll-behavior:none}
+html.standby,html.standby body { overflow:hidden; background:#000 }
+html.standby main { visibility:hidden }
+#standby:not([open]) { display:none }
+#standby[open] { position:fixed; inset:0; z-index:10; width:100%; height:100%; max-width:none; max-height:none; padding:0; border:0; margin:0; background:#000 }
+#standby::backdrop { background:#000 }
+#showPanel { display:block; width:100%; height:100%; outline:none; touch-action:none; cursor:default }
+.screen[data-status=sleeping] .state:before,.screen[data-status=sleeping] #linkState:before { background:var(--faint) }
+.screen[data-status=sleeping] #tools [data-command=sleeping] { color:var(--pressure); background:var(--active) }
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 .screen{min-height:calc(var(--visible) - env(safe-area-inset-top));border-radius:0;overflow:visible;font-feature-settings:'tnum';-webkit-user-select:none}
 #instrument[data-theme=day] .screen{box-shadow:none}

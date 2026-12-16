@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { JSDOM } from 'jsdom'
 import { Demo } from '../src/demo.js'
+import { Gateway } from '../src/gateway.js'
 
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
@@ -175,6 +176,28 @@ test('reopening skips the saved curve of another machine',async t=>{
   assert.equal(get('#chart').getAttribute('aria-valuemax'),'0')
 })
 
+test('a restored shot stays visible through sleep and scheduled wake without replaying its effects',async t=>{
+  const {history}=sampleHistory()
+  const {get,machine,advance,rings,writes}=await page(t,{history})
+  await advance()
+  machine('sleeping')
+  await advance()
+  assert.equal(get('#standby').open,true)
+  get('#showPanel').click()
+  assert.equal(get('#phaseStatus').textContent,'休眠')
+  assert.match(get('#hint').textContent,/机器已休眠/)
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'26')
+  await advance(30000)
+  assert.equal(get('#standby').open,true)
+  machine('schedIdle')
+  await advance()
+  assert.equal(get('#standby').open,false)
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'26')
+  assert.equal(get('[data-read=weight]').textContent,'36.0')
+  assert.equal(rings(),0)
+  assert.deepEqual(writes,[])
+})
+
 test('a delayed saved curve cannot overwrite a newer live extraction',async t=>{
   const {history}=sampleHistory()
   const pending=Promise.withResolvers()
@@ -240,7 +263,7 @@ test('deleting the completed shot clears its recap, with no inventory reversal o
 })
 
 test('sound preview and shot completion use the selected tone, and muting keeps that choice',async t=>{
-  const {get,brew,advance,sounds}=await page(t)
+  const {get,brew,machine,advance,sounds}=await page(t)
   get('#settings').click()
   const tone=get('select[name=chimeTone]')
   assert.ok(tone)
@@ -254,6 +277,14 @@ test('sound preview and shot completion use the selected tone, and muting keeps 
   preview.click()
   await tick()
   assert.notEqual(sounds[0],sounds[1])
+  machine('sleeping')
+  await advance()
+  assert.equal(get('#standby').open,true)
+  machine('idle')
+  await advance()
+  assert.equal(get('#standby').open,false)
+  assert.equal(get('select[name=chimeTone]').value,'wood')
+  assert.equal(sounds.length,2)
   get('#close').click()
   brew('one')
   await advance()
@@ -266,6 +297,27 @@ test('sound preview and shot completion use the selected tone, and muting keeps 
   brew('two')
   await advance()
   assert.equal(sounds.length,3)
+})
+
+test('revealing the panel during a history confirmation preserves the selection without deleting shots',async t=>{
+  const {history}=sampleHistory()
+  const {get,writes,advance,machine}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  sheetButton('管理').click()
+  await advance()
+  get('.journal-row').click()
+  sheetButton('删除').click()
+  machine('sleeping')
+  await advance()
+  assert.equal(get('#standby').open,true)
+  get('#showPanel').click()
+  assert.equal(get('#sheet').open,true)
+  assert.ok(sheetButton('确认删除'))
+  sheetButton('取消').click()
+  await advance()
+  assert.equal(get('.journal-row').getAttribute('aria-pressed'),'true')
+  assert.deepEqual(writes,[])
 })
 
 test('history manages filtered shots across pages and requires confirmation before deleting exact IDs',async t=>{
@@ -409,6 +461,269 @@ test('a head-key start interrupts deletion without replacing the live shot or se
   assert.equal(get('#sheet').open,false)
   assert.equal(get('#action').disabled,false)
   assert.equal(get('#chart').getAttribute('aria-valuemax'),'0.1')
+})
+
+test('manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
+  const {get,api,machine,writes,advance}=await page(t)
+  api.display={platformSupported:{brightness:true},requestedBrightness:80}
+  const sleep=get('[data-command=sleeping]')
+  api['machine/state']={state:{state:'idle'}}
+  api['machine/state/sleeping']={}
+  api['machine/state/idle']={}
+  sleep.click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['machine/state/sleeping'])
+  assert.equal(get('#standby').open,false)
+  api['machine/state'].state.state='sleeping'
+  machine('sleeping')
+  await tick()
+  assert.equal(get('#standby').open,true)
+  get('#showPanel').click()
+  machine('sleeping')
+  await tick()
+  assert.equal(get('#standby').open,false)
+  assert.equal(get('#phaseStatus').textContent,'休眠')
+  assert.equal(get('#action').disabled,true)
+  assert.equal(sleep.textContent,'唤醒')
+  assert.deepEqual(writes,['machine/state/sleeping'])
+  sleep.click()
+  assert.equal(get('#sheet').open,true)
+  assert.equal(writes.length,1)
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['machine/state/sleeping','machine/state/idle'])
+  machine('idle')
+  await advance(31000)
+  assert.equal(get('#standby').open,false)
+})
+
+test('automatic sleep covers open forms, respects interaction and restores on scheduled wake',async t=>{
+  const {get,brew,machine,advance,writes}=await page(t,{language:'zh-Hant'})
+  brew('notes')
+  await advance()
+  get('#recap').click()
+  await tick()
+  const input=get('#sheetBody textarea')
+  input.value='杏桃'
+  input.focus()
+  const before=[...writes]
+  machine('sleeping')
+  await tick()
+  const cover=get('#standby')
+  assert.equal(cover.open,true)
+  assert.equal(document.activeElement,get('#showPanel'))
+  get('#showPanel').click()
+  await advance(20000)
+  input.dispatchEvent(new window.Event('pointerdown',{bubbles:true}))
+  await advance(15000)
+  assert.equal(cover.open,false)
+  assert.equal(get('[data-command=sleeping]').textContent,'喚醒')
+  await advance(15000)
+  assert.equal(cover.open,true)
+  machine('schedIdle')
+  await tick()
+  assert.equal(cover.open,false)
+  assert.equal(get('#sheet').open,true)
+  assert.equal(get('#sheetBody textarea').value,'杏桃')
+  assert.deepEqual(writes,before)
+})
+
+test('a lost connection, a wake on the machine or dispensing clears the sleep screen',async t=>{
+  const {get,emit,machine,visibility,writes}=await page(t,{language:'en',containerQueries:false})
+  const cover=get('#standby')
+  machine('sleeping')
+  await tick()
+  assert.equal(cover.open,true)
+  emit('devices',{devices:[]})
+  await tick()
+  assert.equal(cover.open,false)
+  emit('devices',{devices:[{id:'A',state:'connected',type:'machine'}]})
+  machine('sleeping')
+  await tick()
+  assert.equal(cover.open,true)
+  await visibility('hidden')
+  await visibility('visible')
+  machine('heating')
+  await tick()
+  assert.equal(cover.open,false)
+  machine('sleeping')
+  await tick()
+  assert.equal(cover.open,true)
+  machine('espresso',0,'preparingForShot')
+  await tick()
+  assert.equal(cover.open,false)
+  assert.equal(get('#action').disabled,false)
+  assert.match(get('#action').textContent,/Stop/)
+  assert.deepEqual(writes,[])
+})
+
+test('only the embedded skin dims once per sleep and restores requested brightness after a tap or wake',async t=>{
+  const {api,get,machine,advance,writes}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},brightness:20,requestedBrightness:67}
+  const display=api['display/brightness']={}
+  for (let i=0;i<25;i++) machine('sleeping')
+  await advance()
+  assert.equal(display.brightness,0)
+  assert.deepEqual(writes,['display/brightness'])
+  get('#showPanel').click()
+  await advance()
+  assert.equal(display.brightness,67)
+  await advance(30000)
+  assert.equal(display.brightness,0)
+  machine('idle')
+  await advance()
+  assert.equal(display.brightness,67)
+  assert.deepEqual(writes,Array(4).fill('display/brightness'))
+  api.display.platformSupported.brightness=false
+  machine('sleeping')
+  await advance()
+  assert.equal(get('#standby').open,true)
+  assert.equal(writes.length,4)
+})
+
+test('reloading a dimmed skin restores the original request once without overriding a later zero',async t=>{
+  const {api,machine,advance,writes}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},requestedBrightness:67,brightness:20}
+  const display=api['display/brightness']={}
+  machine('sleeping')
+  await advance()
+  assert.equal(display.brightness,0)
+  async function reloadAndReveal() {
+    Object.assign(api.display,{requestedBrightness:0,brightness:0})
+    const host=new Gateway(location.href,()=>{})
+    Object.assign(host,{online:true,state:'sleeping',machineTime:performance.now()})
+    host.setDisplayDimmed(true)
+    await host.displayTask
+    host.setDisplayDimmed(false)
+    await host.displayTask
+  }
+  await reloadAndReveal()
+  assert.equal(display.brightness,67)
+  await reloadAndReveal()
+  assert.deepEqual(writes,['display/brightness','display/brightness'])
+})
+
+test('blocked session storage still allows a tap to restore brightness',async t=>{
+  const {api,get,machine,advance}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  Object.defineProperty(window,'sessionStorage',{get(){throw Error('storage blocked')}})
+  api.display={platformSupported:{brightness:true},requestedBrightness:72}
+  const display=api['display/brightness']={}
+  machine('sleeping')
+  await advance()
+  assert.equal(display.brightness,0)
+  get('#showPanel').click()
+  await advance()
+  assert.equal(display.brightness,72)
+})
+
+test('a delayed display read cannot dim an awake machine',async t=>{
+  const {get,machine,writes}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  const read=Promise.withResolvers()
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',(url,options)=>url.pathname==='/api/v1/display'?read.promise:request(url,options))
+  machine('sleeping')
+  await tick()
+  assert.equal(get('#standby').open,true)
+  machine('idle')
+  read.resolve(Response.json({platformSupported:{brightness:true},requestedBrightness:100}))
+  await tick()
+  assert.equal(get('#standby').open,false)
+  assert.deepEqual(writes,[])
+})
+
+test('an in-flight dim request is followed by a restore even when wake happens in the background',async t=>{
+  const {get,api,machine,visibility,advance}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},requestedBrightness:79}
+  const dim=Promise.withResolvers()
+  const levels=[]
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if (url.pathname!=='/api/v1/display/brightness') return request(url,options)
+    const {brightness}=JSON.parse(options.body)
+    levels.push(brightness)
+    if (!brightness) await dim.promise
+    return Response.json({brightness})
+  })
+  machine('sleeping')
+  await tick()
+  assert.deepEqual(levels,[0])
+  await visibility('hidden')
+  dim.resolve()
+  await tick()
+  await visibility('visible')
+  machine('idle')
+  await advance()
+  assert.deepEqual(levels,[0,79])
+  assert.equal(get('#standby').open,false)
+})
+
+test('standby does not allow a previous dim request to run twice after rapid sleep changes',async t=>{
+  const {api,get,machine,advance,writes}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},requestedBrightness:100}
+  api['display/brightness']={}
+  machine('sleeping')
+  machine('idle')
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['display/brightness'])
+  get('#showPanel').click()
+  await advance()
+  assert.equal(api['display/brightness'].brightness,100)
+})
+
+test('standby restores the display on a lost connection after consecutive failures',async t=>{
+  const {api,emit,machine,advance,get}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},requestedBrightness:80}
+  const levels=[]
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if (url.pathname!=='/api/v1/display/brightness') return request(url,options)
+    const {brightness}=JSON.parse(options.body)
+    levels.push(brightness)
+    return new Response('{}',{status:brightness && levels.length<4?503:200})
+  })
+  machine('sleeping')
+  await advance()
+  emit('devices',{devices:[]})
+  await tick()
+  assert.equal(get('#standby').open,false)
+  await advance(1500)
+  assert.deepEqual(levels,[0,80,80])
+  await advance(1500)
+  await advance(8000)
+  assert.deepEqual(levels,[0,80,80,80])
+})
+
+test('a pending brightness retry cannot light a new sleep screen',async t=>{
+  const {api,get,machine,advance}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},requestedBrightness:58}
+  const levels=[]
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if (url.pathname!=='/api/v1/display/brightness') return request(url,options)
+    const {brightness}=JSON.parse(options.body)
+    levels.push(brightness)
+    return new Response('{}',{status:brightness?503:200})
+  })
+  machine('sleeping')
+  await advance()
+  get('#showPanel').click()
+  await advance(100)
+  machine('idle')
+  machine('sleeping')
+  await advance(100)
+  await advance(10000)
+  assert.equal(get('#standby').open,true)
+  assert.deepEqual(levels,[0,58,0])
 })
 
 test('graph colors stay available until the classic stylesheet loads', async t=>{

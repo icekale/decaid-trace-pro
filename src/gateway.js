@@ -8,10 +8,24 @@ const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', sca
 const unavailable = '连接已断开，请在机器上确认状态'
 const changed = '配方已被更新，请还原草稿后重新调整'
 const notIdle = '请等机器空闲后再操作'
+const timeouts = {
+  stop: '未确认停机，请立即在机身检查',
+  sleeping: '休眠状态未确认，请检查机器',
+  wake: '唤醒状态未确认，请检查机器'
+}
 const recordDelays = [480, 1250, 3000, 6000]
+const brightnessKey = 'trace-pro:pre-sleep-brightness'
 const startMessages = {
   offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
   manual: '请按机头键', profile: '检查配方', scale: '等待电子秤'
+}
+
+function savedBrightness() {
+  try {
+    const saved = Number(window.sessionStorage.getItem(brightnessKey))
+    if (Number.isInteger(saved) && saved > 0 && saved <= 100) return saved
+  } catch {}
+  return null
 }
 
 function writeError(cause, suffix) {
@@ -47,6 +61,9 @@ export class Gateway {
     this.records = new Map()
     this.recentRecords = new Set()
     this.nextHeartbeat = 0
+    this.displayTask = Promise.resolve()
+    this.displayRetry = null
+    this.restoreBrightness = null
     this.machineTime = null
     this.scaleTime = null
     this.scaleConnected = false
@@ -81,6 +98,10 @@ export class Gateway {
 
   get idle() {
     return this.fresh && idleState(this.state) && !['stopping', 'pouring', 'preheating'].includes(this.sequence)
+  }
+
+  get sleeping() {
+    return this.fresh && this.state === 'sleeping' && !this.canStop
   }
 
   latestScale() {
@@ -145,6 +166,7 @@ export class Gateway {
   connect() {
     if (!this.available || this.online) return
     this.online = true
+    if (this.restoreBrightness) this.setDisplayDimmed(false)
     for (const [kind, route] of Object.entries(sockets)) this.subscribe(kind, route)
     this.loadWorkflow()
     this.watch = setInterval(() => {
@@ -154,7 +176,7 @@ export class Gateway {
         const was = this.pending
         if (!this.fresh && this.canStop) this.unconfirmedStart = true
         this.pending = ''
-        const message = was === 'stop' ? '未确认停机，请立即在机身检查' : '启动状态未确认，请检查机器，勿重复启动'
+        const message = timeouts[was] || '启动状态未确认，请检查机器，勿重复启动'
         this.notify('warning', t(message), () => t(message))
       }
     }, 350)
@@ -170,6 +192,7 @@ export class Gateway {
     this.epoch++
     clearInterval(this.watch)
     clearInterval(this.resync)
+    clearTimeout(this.displayRetry)
     this.cancelRecords()
     for (const item of this.links.values()) {
       clearTimeout(item.timer)
@@ -321,9 +344,40 @@ export class Gateway {
   }
 
   heartbeat(trusted, visible, now = performance.now()) {
-    if (!trusted || !visible || !this.online || this.demo || now < this.nextHeartbeat) return
+    if (!trusted || !visible || !this.online || this.demo || this.state === 'sleeping' || now < this.nextHeartbeat) return
     this.nextHeartbeat = now + 30000
     void this.request('machine/heartbeat','POST').catch(()=>{})
+  }
+
+  setDisplayDimmed(dimmed, retryDelay = 750) {
+    if (this.demo) return
+    clearTimeout(this.displayRetry)
+    const task = this.displayTask.then(async () => {
+      if (this.displayTask !== task || !this.online) return
+      if (dimmed) {
+        const display = await this.request('display', 'GET', undefined, 1500)
+        if (this.displayTask !== task || !this.sleeping || !display?.platformSupported?.brightness) return
+        const level = display.requestedBrightness ?? display.brightness
+        if (level === 0) {
+          this.restoreBrightness = this.restoreBrightness ?? savedBrightness()
+          return
+        }
+        if (!Number.isInteger(level) || level < 1 || level > 100) return
+        this.restoreBrightness = level
+        try { window.sessionStorage.setItem(brightnessKey, String(level)) } catch {}
+        await this.request('display/brightness', 'PUT', {brightness:0}, 1500)
+      } else if (this.restoreBrightness) {
+        await this.request('display/brightness', 'PUT', {brightness:this.restoreBrightness}, 1500)
+        this.restoreBrightness = null
+        try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+      }
+    }).catch(() => {
+      if (dimmed || this.displayTask !== task || !this.online) return
+      this.displayRetry = setTimeout(() => {
+        if (this.displayTask === task && this.online) this.setDisplayDimmed(false, Math.min(retryDelay * 2, 8000))
+      }, retryDelay)
+    })
+    this.displayTask = task
   }
 
   cancelRecords() {
@@ -409,7 +463,7 @@ export class Gateway {
   async control(kind, expected, update = null) {
     const section = operations[kind]
     if (!Object.prototype.hasOwnProperty.call(operations, kind) && !['tare','sleeping','wake'].includes(kind)) throw localizedError('未知操作')
-    const ready = () => kind === 'wake' ? this.fresh && this.state === 'sleeping' : this.idle
+    const ready = () => kind === 'wake' ? this.sleeping : this.idle
     if (this.busy || !ready() || !this.info) throw localizedError(notIdle)
     const generation = this.generation
     const identity = stamp(this.info)
