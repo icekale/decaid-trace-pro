@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.7.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -37,11 +37,46 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 ## Install and try it
 
-**Install with update checks.** In **Launcher → Skins → gear icon → Install skin → GitHub Release**, enter `icekale/decaid-trace-pro` and choose `Decaid-Trace-Pro.zip`. Use **Check for updates** for subsequent releases. Choose GitHub or a local ZIP on first install, then keep using the same source when upgrading.
+On the device running Decaid, [download the skin ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip) and keep it compressed. The screenshots show Decaid 0.9.5 on Linux.
 
-1. For local installation, keep the downloaded ZIP compressed. In Decaid, open **Launcher → Skins → gear icon → Install skin → ZIP file**. Select the file and open **Trace Pro · 全景调压**.
-2. Choose **Settings → Display → Language**. If the screen opens in Chinese, use **设置 → 界面与读数 → 语言 → English**. The default follows the device, with English for languages other than Chinese.
-3. To explore offline, disconnect the machine in Decaid and select **Settings → About → Enter demo**. Try a profile, pull a simulated shot and open History. Exiting clears the sample data and keeps your display preferences.
+### 1. Return to the Decaid dashboard
+
+Open the **Decaid app**. From the espresso screen on Android, swipe inward from either side or tap the system Back button. On iPhone or iPad, swipe right from the left edge. If you see the device scan during first setup, choose **Skip device setup** to pair later.
+
+Scroll down to the grid and tap the palette icon labeled **Skins** to open **Web Interface**. Its position depends on screen width and whether the dashboard shows Notifications.
+
+<img src="media/install-dashboard.png" width="625" alt="Decaid dashboard with the Skins palette icon at the left of the second row in this layout">
+
+### 2. Install the ZIP
+
+Tap the gear at the top right of **Web Interface**, expand **Install skin** and choose **ZIP file**. In the file picker, open Downloads and select `Decaid-Trace-Pro.zip`.
+
+<img src="media/install-menu.png" width="625" alt="The gear menu in Web Interface with ZIP file highlighted at the bottom of the Install skin submenu">
+
+**Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
+
+### 3. Open Trace Pro
+
+When **Active Skin** shows **Trace Pro · 全景调压**, tap **Go to skin**. On Linux the button reads **Open in Browser**.
+
+<img src="media/install-active.png" width="625" alt="Active Skin shows Trace Pro · 全景调压 v0.7.3 above the Open in Browser button on Linux">
+
+<details>
+<summary>Install from GitHub Release for built-in update checks</summary>
+
+For a first install, you can skip the manual download and choose **GitHub Release** in the same install menu. Enter `icekale/decaid-trace-pro` in **Repository**, leave **Asset name (optional)** blank and tap **Install**.
+
+<img src="media/install-github.png" width="375" alt="GitHub Release dialog with icekale/decaid-trace-pro in Repository and the optional asset name blank">
+
+When you see **Skin installed from GitHub**, select **Trace Pro · 全景调压** under **Active Skin** and open it as in step 3. For future releases, choose **Check for updates** from the gear menu. Keep using the same installation source when upgrading.
+
+</details>
+
+### First use
+
+**Language**　Choose **Settings → Display → Language**. If the screen opens in Chinese, use **设置 → 界面与读数 → 语言 → English**. The default follows the device, with English for languages other than Chinese.
+
+**Offline demo**　Disconnect the machine in Decaid and select **Settings → About → Enter demo**. Try a profile, pull a simulated shot and open History. Exiting clears the sample data and keeps your display preferences.
 
 For a connected machine, pair it and the primary scale in Decaid. While idle, check **Settings → Brew & scale → Gateway mode → Tracking → Save to Decaid**. This setting applies to every installed skin. [Machine controls and stopping](#machine-controls-and-stopping)
 

@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.7.3 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.7.3 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -37,11 +37,46 @@
 
 ## 安装与首次使用
 
-**通过 GitHub 安装并检查更新**　打开 **Launcher → Skins → 齿轮 → Install skin → GitHub Release**，输入 `icekale/decaid-trace-pro`，选择 `Decaid-Trace-Pro.zip`。以后可使用 **Check for updates**。首次安装可选 GitHub 或本地 ZIP。升级时请沿用原来的安装来源。
+在运行 Decaid 的设备上[下载安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)，保留 ZIP 原样。下图截自 Decaid 0.9.5 Linux 版。
 
-1. 使用本地文件时，请保留 ZIP 格式。在 Decaid 打开 **Launcher → Skins → 齿轮 → Install skin → ZIP file**，选中安装包，再打开 **Trace Pro · 全景调压**。
-2. 右上角点 **设置 → 界面与读数 → 语言**。如果首次打开是英文，点 **Settings → Display → Language → 简体中文**。默认跟随设备语言，中文环境显示简体中文，其他环境显示英文。
-3. 想先试用，可以在 Decaid 断开咖啡机，再点 **设置 → 关于与帮助 → 进入离线演示**。选一条曲线，模拟萃取，再去历史里看这杯的记录。退出演示会清空示例数据，保留显示偏好。
+### 1. 回到 Decaid 主界面
+
+打开 **Decaid 应用**。如果正在看萃取画面，安卓从屏幕左边缘或右边缘向内滑，或按系统返回键。iPhone 和 iPad 从左边缘向右滑。如果首次启动停在设备扫描页，可点 **Skip device setup**，稍后再配对。
+
+在主界面向下滚动，点调色板图标 **Skins**，进入 **Web Interface**。图标的位置会随屏幕宽度和通知入口变化。
+
+<img src="media/install-dashboard.png" width="625" alt="Decaid 主界面的菜单，这张图中 Skins 在第二行最左侧，图标是调色板">
+
+### 2. 从 ZIP 安装
+
+点 **Web Interface** 右上角的齿轮，展开 **Install skin**，点 **ZIP file**。在系统文件选择器的「下载」目录中选择 `Decaid-Trace-Pro.zip`。
+
+<img src="media/install-menu.png" width="625" alt="Web Interface 右上角的齿轮菜单，Install skin 子菜单底部的 ZIP file 已高亮">
+
+**旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
+
+### 3. 打开 Trace Pro
+
+等 **Active Skin** 显示 **Trace Pro · 全景调压**，点 **Go to skin**。Linux 上这个按钮叫 **Open in Browser**。
+
+<img src="media/install-active.png" width="625" alt="安装后的 Active Skin 显示 Trace Pro · 全景调压 v0.7.3，下方是 Linux 的 Open in Browser 按钮">
+
+<details>
+<summary>也可以从 GitHub Release 安装，方便以后检查更新</summary>
+
+首次安装时可跳过手动下载，在同一个安装菜单选 **GitHub Release**。在 **Repository** 输入 `icekale/decaid-trace-pro`，**Asset name (optional)** 留空，点 **Install**。
+
+<img src="media/install-github.png" width="375" alt="GitHub Release 安装窗口中，Repository 已填写 icekale/decaid-trace-pro，附件名留空">
+
+看到 **Skin installed from GitHub** 后，在 **Active Skin** 下拉列表选择 **Trace Pro · 全景调压**，按第 3 步打开。以后可在齿轮菜单点 **Check for updates**。升级时请沿用原来的安装来源。
+
+</details>
+
+### 首次使用
+
+**切换语言**　右上角点 **设置 → 界面与读数 → 语言**。如果首次打开是英文，点 **Settings → Display → Language → 简体中文**。默认跟随设备语言，中文环境显示简体中文，其他环境显示英文。
+
+**离线试用**　在 Decaid 断开咖啡机，再点 **设置 → 关于与帮助 → 进入离线演示**。选一条曲线，模拟萃取，再去历史里看这杯的记录。退出演示会清空示例数据，保留显示偏好。
 
 连接咖啡机时，先在 Decaid 配对机器和主秤。等机器空闲后，核对 **设置 → 萃取与秤 → 网关模式 → 跟踪 → 保存到 Decaid**。这项设置对所有皮肤生效。[设备操作与停机](#设备操作与停机)
 
