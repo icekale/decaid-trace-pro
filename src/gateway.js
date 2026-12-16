@@ -65,6 +65,7 @@ export class Gateway {
     this.displayRetry = null
     this.restoreBrightness = null
     this.machineTime = null
+    this.machineStamp = null
     this.scaleTime = null
     this.scaleConnected = false
     this.state = ''
@@ -208,6 +209,7 @@ export class Gateway {
   forgetMachine() {
     this.lastSerial = this.info?.serialNumber || this.lastSerial
     this.machineTime = null
+    this.machineStamp = null
     this.water = null
     this.generation++
     this.info = null
@@ -315,7 +317,9 @@ export class Gateway {
         this.machineId = next
       } else if (kind === 'machine') {
         if (this.machineDisconnected) return
-        if (!frame.state?.state || !Number.isFinite(Date.parse(frame.timestamp))) return
+        const at = Date.parse(frame.timestamp)
+        if (!frame.state?.state || !Number.isFinite(at) || this.machineStamp != null && at <= this.machineStamp) return
+        this.machineStamp = at
         const first = !this.fresh
         this.snapshot = frame
         this.machineTime = performance.now()
