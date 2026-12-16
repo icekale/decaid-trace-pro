@@ -508,6 +508,26 @@ button[disabled].profile,button[disabled].chip{opacity:1}
 .journal-row .journal-date { margin-top:1px }
 .journal-best,.current-bean { font-size:12px; margin-left:10px; white-space:nowrap; font-weight:500 }
 .journal-best { color:var(--outlet) }
+.filters .manage-shots { margin-inline-start:auto; color:var(--accentBlue) }
+.shot-selection { position:sticky; top:0; z-index:2; background:var(--paper); border-bottom:1px solid var(--line) }
+.shot-selection strong { font-size:14px; font-weight:560; margin-inline-end:auto; font-variant-numeric:tabular-nums }
+.shot-selection button.delete-shots { color:white; background:#ba3029 }
+.shot-selection button.delete-shots:hover { background:#a62420; color:white }
+.journal-row[aria-pressed] { scroll-margin-top:76px }
+.journal-row[aria-pressed] > span:first-child { flex:1 }
+.journal-row[aria-pressed]::before {
+  content:''; box-sizing:border-box; flex:none; width:21px; height:21px; border-radius:6px;
+  border:1.5px solid var(--muted); display:grid; place-items:center;
+}
+.workspace .journal-row[aria-pressed=true] { background:var(--active); box-shadow:inset 0 0 0 1.5px var(--pressure) }
+.journal-row[aria-pressed=true]::before { content:'✓'; font-size:15px; font-weight:650; background:var(--pressure); border-color:var(--pressure); color:var(--contrast) }
+.delete-list { list-style:none; margin:0; padding:0; overflow-wrap:anywhere }
+.delete-list li { padding:12px 2px; line-height:1.6; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums }
+@media(max-width:520px) {
+  .shot-selection strong { width:100%; padding-bottom:2px }
+  .shot-selection button { flex:1 1 auto; padding-inline:8px }
+  .journal-row[aria-pressed] { scroll-margin-top:116px }
+}
 .current-bean,.journal-row[aria-current=true] .journal-stat { color:var(--pressure) }
 .library-toolbar { position:sticky; top:0; z-index:2; background:var(--paper); display:flex; gap:10px; padding-block:2px 7px }
 #list .profile-row button:first-child > div { flex:1 }

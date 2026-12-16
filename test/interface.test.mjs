@@ -7,11 +7,11 @@ import { Demo } from '../src/demo.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
-  let rings = 0
+  const sounds = []
   const {document} = window
   for (const key of ['window','document','localStorage','location','NodeFilter','getComputedStyle']) globalThis[key]=window[key]
   Object.assign(globalThis,{
@@ -21,7 +21,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
       state='running'
       sampleRate=16000
       createBuffer(channels,count){return {getChannelData:()=>new Float32Array(count)}}
-      createBufferSource(){return {connect(){},start(){rings++}}}
+      createBufferSource(){return {connect(){},stop(){},start(){sounds.push(this.buffer)}}}
     },
     WebSocket:class {
       constructor(url){sockets.set(new URL(url).pathname.slice(7),this)}
@@ -29,7 +29,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
     }
   })
   window.HTMLElement.prototype.scrollIntoView=()=>{}
-  localStorage.setItem('trace-pro:preferences:unified',JSON.stringify({language,autoStock:true,chime:true}))
+  localStorage.setItem('trace-pro:preferences:unified',JSON.stringify({language,autoStock:true,chime:true,review}))
   const workflow = new Demo(()=>{}).workflow
   if (!batch) workflow.context.beanBatchId=null
   if (!scale) workflow.context.targetYield=0
@@ -38,6 +38,10 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
     'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
   globalThis.fetch = async(url,options)=>{
     const path = url.pathname.slice(8)
+    if (history && path.startsWith('shots')) {
+      if (options.method!=='GET') writes.push(path)
+      return history(path+url.search,options.method)
+    }
     if (options.method!=='GET') {
       writes.push(path)
       const data=JSON.parse(options.body || '{}')
@@ -78,8 +82,334 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   await tick()
   t.mock.timers.enable({apis:['setTimeout']})
   async function advance(ms=500) {t.mock.timers.tick(ms);await tick();await tick()}
-  return {get,emit,brew,stock,writes,api,machine,visibility,advance,rings:()=>rings}
+  return {get,emit,brew,stock,writes,api,machine,visibility,advance,sounds,rings:()=>sounds.length}
 }
+
+function sheetButton(label) {
+  const node=[...document.querySelectorAll('#sheetBody button')].find(button=>button.textContent.trim()===label)
+  assert.ok(node,'Missing button '+label)
+  return node
+}
+
+test('the last shot returns after rinsing, steam, hot water and editing until a new extraction starts',async t=>{
+  const {brew,machine,get,api,advance}=await page(t)
+  brew('one')
+  await advance()
+  const chart=get('#chart')
+  for (const state of ['flush','steam','hotWater','airPurge','steamRinse']) {
+    machine(state)
+    await tick()
+    assert.equal(get('#process').hidden,false)
+    assert.equal(get('#action').disabled,false)
+    machine('idle',0)
+    await tick()
+    assert.equal(chart.getAttribute('aria-valuemax'),'2.9',state)
+    assert.equal(get('[data-read=weight]').textContent,'5.7')
+  }
+  api['machine/state']={state:{state:'idle'}}
+  get('#recipe').click()
+  editNumber(get,'weight',40)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.equal(api.workflow.context.targetYield,40)
+  assert.equal(chart.getAttribute('aria-valuemax'),'2.9')
+  assert.match(get('#yield').textContent,/36 g/)
+  get('#history').click()
+  assert.match(get('#yield').textContent,/40 g/)
+  machine('flush')
+  machine('idle')
+  await tick()
+  assert.equal(chart.getAttribute('aria-valuemax'),'0')
+  get('#history').click()
+  machine('espresso',0,'preparingForShot')
+  await tick()
+  assert.equal(chart.getAttribute('aria-valuemax'),'0')
+  assert.equal(get('#recap').hidden,true)
+  machine('espresso',0,'preinfusion')
+  machine('espresso',0,'preinfusion')
+  await tick()
+  assert.equal(chart.getAttribute('aria-valuemax'),'0.1')
+})
+
+test('switching auto replay on and off immediately changes the idle shot view',async t=>{
+  const {brew,get,advance}=await page(t,{review:false})
+  brew('one')
+  await advance()
+  assert.equal(get('#history').textContent,'上杯曲线')
+  get('#settings').click()
+  get('input[name=review]').click()
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'2.9')
+  get('input[name=review]').click()
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'0')
+})
+
+function sampleHistory() {
+  const host=new Demo(()=>{})
+  host.online=true
+  host.shots[0].workflow.machine={serialNumber:'A'}
+  const history=async(path,method)=>{
+    if (path==='shots/latest') return Response.json(host.shots[0] || null)
+    return Response.json(await host.request(path,method))
+  }
+  return {host,history}
+}
+
+test('reopening shows the saved curve from this machine without replaying completion actions',async t=>{
+  const {history}=sampleHistory()
+  const {get,advance,rings,writes}=await page(t,{history})
+  await advance()
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'26')
+  assert.equal(get('[data-read=weight]').textContent,'36.0')
+  assert.match(get('#yield').textContent,/36 g/)
+  assert.equal(get('#action').getAttribute('aria-label'),'请按机头键')
+  assert.equal(rings(),0)
+  assert.deepEqual(writes,[])
+})
+
+test('reopening skips the saved curve of another machine',async t=>{
+  const {history,host}=sampleHistory()
+  host.shots[0].workflow.machine.serialNumber='B'
+  const {get,advance}=await page(t,{history})
+  await advance()
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'0')
+})
+
+test('a delayed saved curve cannot overwrite a newer live extraction',async t=>{
+  const {history}=sampleHistory()
+  const pending=Promise.withResolvers()
+  const {machine,get,advance}=await page(t,{history:async(path,method)=>{
+    if (path==='shots/example') await pending.promise
+    return history(path,method)
+  }})
+  machine('espresso',0,'preinfusion')
+  machine('espresso',0,'preinfusion')
+  pending.resolve()
+  await advance()
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'0.1')
+  assert.equal(get('#action').disabled,false)
+})
+
+test('a delayed curve cannot bring back a record deleted while the skin was loading',async t=>{
+  const {history}=sampleHistory()
+  const pending=Promise.withResolvers()
+  let waiting=false
+  const {get,advance}=await page(t,{history:async(path,method)=>{
+    const response=await history(path,method)
+    if (!waiting && path==='shots/example') {
+      waiting=true
+      await pending.promise
+    }
+    return response
+  }})
+  assert.equal(waiting,true)
+  get('#shots').click()
+  await advance()
+  sheetButton('管理').click()
+  await advance()
+  get('.journal-row').click()
+  sheetButton('删除').click()
+  sheetButton('确认删除').click()
+  await advance()
+  pending.resolve()
+  await advance()
+  assert.equal(get('#history').hidden,true)
+})
+
+test('deleting the completed shot clears its recap, with no inventory reversal or repeat chime',async t=>{
+  const {history,host}=sampleHistory()
+  const {get,advance,brew,stock,rings}=await page(t,{history})
+  await advance()
+  host.shots.unshift({...host.shots[0],id:'fresh'})
+  brew('fresh')
+  await advance()
+  assert.equal(get('#recap').hidden,false)
+  assert.equal(stock.weightRemaining,150)
+  get('#shots').click()
+  await advance()
+  sheetButton('管理').click()
+  await advance()
+  get('.journal-row').click()
+  sheetButton('删除').click()
+  sheetButton('确认删除').click()
+  await advance()
+  assert.equal(get('#recap').hidden,true)
+  assert.equal(get('#history').hidden,true)
+  assert.equal(stock.weightRemaining,150)
+  assert.equal(rings(),1)
+})
+
+test('sound preview and shot completion use the selected tone, and muting keeps that choice',async t=>{
+  const {get,brew,advance,sounds}=await page(t)
+  get('#settings').click()
+  const tone=get('select[name=chimeTone]')
+  assert.ok(tone)
+  assert.equal(tone.options.length,5)
+  assert.equal(tone.value,'ding')
+  const preview=[...document.querySelectorAll('button.setting-row')].find(button=>button.textContent.startsWith('试听'))
+  preview.click()
+  await tick()
+  tone.value='wood'
+  tone.dispatchEvent(new window.Event('change'))
+  preview.click()
+  await tick()
+  assert.notEqual(sounds[0],sounds[1])
+  get('#close').click()
+  brew('one')
+  await advance()
+  assert.equal(sounds.length,3)
+  assert.equal(sounds[2],sounds[1])
+  get('#settings').click()
+  get('input[name=chime]').click()
+  assert.equal(JSON.parse(localStorage.getItem('trace-pro:preferences:unified')).chimeTone,'wood')
+  get('#close').click()
+  brew('two')
+  await advance()
+  assert.equal(sounds.length,3)
+})
+
+test('history manages filtered shots across pages and requires confirmation before deleting exact IDs',async t=>{
+  const {host,history}=sampleHistory()
+  const sample=host.shots[0]
+  const others=Array.from({length:20},(_,i)=>({...sample,id:'cup-'+i,measurements:[]}))
+  host.shots.push(...others)
+  const {get,writes,advance}=await page(t,{history})
+  const rows=()=>[...document.querySelectorAll('.journal-row')]
+  get('#shots').click()
+  await advance()
+  sheetButton('筛选').click()
+  get('[type=search]').value='daybreak'
+  sheetButton('应用筛选').click()
+  await advance()
+  sheetButton('管理').click()
+  await advance()
+  assert.equal(sheetButton('删除').disabled,true)
+  sheetButton('全选本页').click()
+  assert.equal(rows().filter(row=>row.getAttribute('aria-pressed')==='true').length,20)
+  sheetButton('取消全选本页').click()
+  rows()[1].click()
+  sheetButton('下一页').click()
+  await advance()
+  assert.equal(rows().length,1)
+  rows()[0].click()
+  assert.match(get('#sheetBody').textContent,/已选 2 杯/)
+  sheetButton('导出所选').click()
+  await advance()
+  window.HTMLAnchorElement.prototype.click=()=>{}
+  sheetButton('导出 JSON').click()
+  await advance()
+  assert.deepEqual(JSON.parse(get('#sheetBody textarea').value).map(record=>record.id),['cup-0','cup-19'])
+  sheetButton('返回选择').click()
+  await advance()
+  sheetButton('删除').click()
+  assert.match(get('#sheetBody').textContent,/无法撤销/)
+  assert.deepEqual(writes,[])
+  sheetButton('取消').click()
+  await advance()
+  assert.equal(rows()[0].getAttribute('aria-pressed'),'true')
+  sheetButton('删除').click()
+  const confirm=sheetButton('确认删除')
+  confirm.click()
+  confirm.click()
+  await advance()
+  assert.deepEqual(writes,['shots/cup-0','shots/cup-19'])
+  assert.equal(host.shots.length,20)
+  assert.equal(rows().length,19)
+  assert.equal(get('[type=search]').value,'daybreak')
+  assert.match(get('#sheetBody').textContent,/已删除 2 杯/)
+  rows()[0].click()
+  await tick()
+  assert.equal(get('#sheetTitle').textContent,'萃取详情')
+})
+
+test('partial deletion keeps only failed shots selected and clears deleted markers and last curve',async t=>{
+  const {history,host}=sampleHistory()
+  let fail=true
+  const {get,writes,advance}=await page(t,{history:async(path,method)=>{
+    if (path==='shots/previous' && method==='DELETE' && fail) return Response.json({error:'busy'},{status:503})
+    return history(path,method)
+  }})
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  sheetButton('设为此豆最佳').click()
+  sheetButton('叠加参考曲线').click()
+  assert.equal(get('#ghost').hidden,false)
+  get('#shots').click()
+  await advance()
+  sheetButton('管理').click()
+  await advance()
+  sheetButton('全选本页').click()
+  sheetButton('删除').click()
+  assert.match(get('#sheetBody').textContent,/★ 最佳/)
+  assert.match(get('#sheetBody').textContent,/参考曲线/)
+  sheetButton('确认删除').click()
+  await advance()
+  assert.deepEqual(host.shots.map(row=>row.id),['previous'])
+  assert.match(get('#sheetBody').textContent,/1 杯未确认/)
+  assert.equal(get('.journal-row').getAttribute('aria-pressed'),'true')
+  assert.equal(get('#ghost').hidden,true)
+  assert.equal(get('#history').hidden,true)
+  assert.equal(get('#recap').hidden,true)
+  assert.deepEqual(JSON.parse(localStorage.getItem('trace-pro:best')),[])
+  assert.ok(!localStorage.getItem('trace-pro:reference'))
+  fail=false
+  sheetButton('删除').click()
+  sheetButton('确认删除').click()
+  await advance()
+  assert.deepEqual(writes,['shots/example','shots/previous','shots/previous'])
+  assert.equal(host.shots.length,0)
+  assert.match(get('#sheetBody').textContent,/暂无记录/)
+})
+
+test('a lost delete response is reconciled by reading the shot and never repeating the write',async t=>{
+  const {host,history}=sampleHistory()
+  const {get,writes,advance}=await page(t,{history:async(path,method)=>{
+    if (method==='DELETE') {
+      await history(path,method)
+      throw TypeError('offline')
+    }
+    if (path==='shots/example' && host.shots.length===1) return Response.json({error:'Shot not found'},{status:404})
+    return history(path,method)
+  }})
+  get('#shots').click()
+  await advance()
+  sheetButton('管理').click()
+  await advance()
+  get('.journal-row').click()
+  sheetButton('删除').click()
+  sheetButton('确认删除').click()
+  await advance()
+  assert.deepEqual(writes,['shots/example'])
+  assert.match(get('#sheetBody').textContent,/已删除 1 杯/)
+  assert.equal(get('#history').hidden,true)
+})
+
+test('a head-key start interrupts deletion without replacing the live shot or sending further requests',async t=>{
+  const {history}=sampleHistory()
+  const pending=Promise.withResolvers()
+  const {get,writes,advance,machine}=await page(t,{history:async(path,method)=>{
+    if (method==='DELETE') await pending.promise
+    return history(path,method)
+  }})
+  get('#shots').click()
+  await advance()
+  sheetButton('管理').click()
+  await advance()
+  sheetButton('全选本页').click()
+  sheetButton('删除').click()
+  sheetButton('确认删除').click()
+  await tick()
+  machine('espresso',0,'preinfusion')
+  machine('espresso',0,'pouring')
+  pending.resolve()
+  await advance()
+  assert.deepEqual(writes,['shots/example'])
+  assert.equal(get('#sheet').open,false)
+  assert.equal(get('#action').disabled,false)
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'0.1')
+})
 
 test('graph colors stay available until the classic stylesheet loads', async t=>{
   const {get} = await page(t,{containerQueries:false})
