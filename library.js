@@ -77,13 +77,17 @@ export function library(ui) {
 
   function renderSlots() {
     slots.replaceChildren()
+    const unbound = !pins.some(Boolean)
+    slots.parentElement.classList.toggle('unbound',unbound)
     pins.forEach((pin,index) => {
       const node = button(slots, '', () => {
         if (!held) pin ? quick(pin) : open(index)
         held = false
       })
       append('span', pin ? shortName(pin.title) : t('＋ 常用 ') + (index + 1), node)
+      if (unbound && index === 0) append('span','＋ '+t('绑定常用曲线'),node,'bind')
       node.dataset.slot = index
+      if (!pin) node.className = 'empty'
       node.title = pin ? pin.title + t(' · 长按管理') : t('绑定常用曲线')
       let timer, origin, held = false, moving = false
       node.onpointerdown = event => {
