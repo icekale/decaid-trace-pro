@@ -3318,6 +3318,14 @@ test('hot water shows its requested target instead of the mixer reading',async t
   assert.equal(get('#process h2').textContent,'热水 · 目标 80.0 °C')
 })
 
+test('hot water without a reported target shows the workflow target',async t=>{
+  const {emit,get,advance}=await page(t)
+  emit('machine/snapshot',{timestamp:new Date(1710000099000).toISOString(),state:{state:'hotWater',substate:'pouring'},
+    pressure:0,flow:2,mixTemperature:35,steamTemperature:150})
+  await advance()
+  assert.equal(get('#process h2').textContent,'热水 · 目标 80.0 °C')
+})
+
 test('a Bengle pressure stage can keep and edit a flow limiter above 12 mL/s',async t=>{
   const {get,api,emit,advance,writes}=await page(t,{capabilities:['integratedScale']})
   api['machine/state']={state:{state:'idle'}}
