@@ -139,6 +139,24 @@ test('device controls refuse stale, unknown GHC, changed settings and overlappin
   assert.deepEqual(writes,['machine/state/flush'])
 })
 
+test('steam starts only inside the enabled Decaid range for the machine model',async()=>{
+  const host = new Gateway('http://localhost',()=>{})
+  const steamSettings = {targetTemperature:120,duration:50,flow:.8}
+  Object.assign(host,{online:true,state:'idle',machineTime:performance.now(),workflowReady:true,info:{GHC:false,model:'DE1'},settings:{gatewayMode:'tracking'},workflow:{steamSettings}})
+  const responses={'machine/state':{state:{state:'idle'},timestamp:new Date().toISOString()},'machine/info':host.info,settings:host.settings,workflow:host.workflow}
+  const writes=[]
+  host.request=async (path,method)=>method==='PUT'?writes.push(path):responses[path]
+  for (const temperature of [120,134,161]) {
+    steamSettings.targetTemperature = temperature
+    await assert.rejects(host.control('steam',{...steamSettings}),/135–160 °C/,String(temperature))
+  }
+  assert.deepEqual(writes,[])
+  host.info.model = 'Bengle'
+  steamSettings.targetTemperature = 165
+  await host.control('steam',{...steamSettings})
+  assert.deepEqual(writes,['machine/state/steam'])
+})
+
 test('verify the saved operation against the host after a successful write response',async()=>{
   const host = new Gateway('http://localhost',()=>{})
   const rinseData = {duration:3,targetTemperature:90}

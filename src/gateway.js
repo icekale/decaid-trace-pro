@@ -3,6 +3,7 @@ import { checkPlan, fingerprint, metric, patchOf, planIssue, planOf } from './re
 
 export const idleState = state => state === 'idle' || state === 'schedIdle'
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
+export const steamCeiling = info => /bengle/i.test(info?.model) ? 165 : 160
 const maintenance = new Set(['cleaning','descaling','steamRinse','airPurge'])
 const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', scale: 'scale/snapshot', shot: 'machine/shotState', workflow: 'app/events', devices: 'devices' }
 const unavailable = '连接已断开，请在机器上确认状态'
@@ -598,6 +599,9 @@ export class Gateway {
         }
         if (info.GHC !== false) throw localizedError('请核对机头控制状态')
         if (!(expected.duration > 0 && expected.targetTemperature > 0)) throw localizedError('请先设置温度与时长')
+        if (kind === 'steam' && !(expected.targetTemperature >= 135 && expected.targetTemperature <= steamCeiling(info))) {
+          throw localizedError('蒸汽温度须为 135–{max} °C，低于 135 °C 即关闭蒸汽。', {max:steamCeiling(info)})
+        }
       }
       this.preflight = null
       this.pending = kind

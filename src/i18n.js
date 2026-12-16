@@ -481,6 +481,7 @@ const english = {
   "请按机头的「": "Press the ",
   "」键启动。": " button on the group head to start.",
   "请先设置有效温度和时长。": "Set a valid temperature and duration first.",
+  "蒸汽温度须为 135–{max} °C，低于 135 °C 即关闭蒸汽。": "Set steam to 135–{max} °C. Below 135 °C steam is off.",
   "当前流量 ": "Flow ",
   " mL/s · 启动前请核对参数。": " mL/s · Check settings before starting.",
   "预计剩余 ": "Time left ",

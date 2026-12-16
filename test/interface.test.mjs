@@ -1201,6 +1201,28 @@ test('Stop during the read-only start check cancels that start without a machine
   assert.equal(get('#action').classList.contains('stop'),false)
 })
 
+test('a steam target below 135 °C keeps Start off and says why',async t=>{
+  const workflow=new Demo(()=>{}).workflow
+  workflow.steamSettings.targetTemperature=120
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false,endpoints:{workflow}})
+  Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/steam':{}})
+  machine('idle')
+  await advance()
+  get('[data-command=steam]').click()
+  const start=sheetButton('启动蒸汽')
+  assert.equal(start.disabled,true)
+  assert.match(get('#sheetBody').textContent,/蒸汽温度须为 135–160 °C，低于 135 °C 即关闭蒸汽/)
+  start.click()
+  await advance()
+  assert.equal(get('#sheetTitle').textContent,'蒸汽设置')
+  assert.deepEqual(writes,[])
+  const temperature=get('#sheetBody input')
+  temperature.value='140'
+  temperature.dispatchEvent(new window.Event('input'))
+  assert.equal(sheetButton('保存参数').disabled,false)
+  assert.equal(start.disabled,true)
+})
+
 test('a cached machine state older than the live snapshots cannot pass a start, steam or settings check',async t=>{
   const {get,api,machine,writes,advance}=await page(t,{GHC:false})
   Object.assign(api,{'machine/state':{state:{state:'idle'},timestamp:'2024-03-09T15:59:59.950123'},'machine/state/espresso':{},'machine/state/steam':{}})
