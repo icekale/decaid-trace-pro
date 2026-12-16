@@ -44,18 +44,7 @@ function glass(ctx, day) {
   oval(ctx,0,0,105,105,shadow)
   ctx.restore()
 
-  const handle = new Path2D('M81 32 C136 7 132 86 75 96')
   ctx.lineCap = 'round'
-  ctx.strokeStyle = edge
-  ctx.lineWidth = 13
-  ctx.stroke(handle)
-  ctx.strokeStyle = gradient(ctx,0,26,0,95,[[0,highlight],[.18,'#b3a997'],[.42,'#e4ded6'],[.82,'#988979'],[1,highlight]])
-  ctx.lineWidth = 10
-  ctx.stroke(handle)
-  ctx.strokeStyle = highlight
-  ctx.lineWidth = 2.2
-  ctx.stroke(new Path2D('M87 27 C121 17 132 59 94 83'))
-
   const body = new Path2D('M-88 0 C-85 42 -82 96 -69 132 Q-66 144 -53 147 C-26 154 26 154 53 147 Q66 144 69 132 C82 96 85 42 88 0 Z')
   ctx.fillStyle = gradient(ctx,-88,0,88,0,[[0,'#b8ada273'],[.07,'#94857540'],[.19,'#f6e6d335'],[.45,'#f8e3c312'],[.83,'#aa96732e'],[.94,'#fff0d351'],[1,'#d0beab8c']])
   ctx.fill(body)
@@ -140,9 +129,9 @@ function paint(canvas, surface, goal, flow, time) {
   if (!width || !height) return
   const ctx = canvasContext(canvas,width,height)
   const day = document.documentElement.dataset.base === 'day'
-  const scale = Math.min(width/256, height/216)
+  const scale = Math.min(width/244, height/216)
   const top = (height / scale - 150) * .68
-  ctx.translate(width/2 - scale*9,top*scale)
+  ctx.translate(width/2,top*scale)
   ctx.scale(scale,scale)
   const body = glass(ctx, day)
   ctx.save()

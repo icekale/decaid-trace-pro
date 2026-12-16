@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.7.2 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.2/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[观看完整演示（2 分 20 秒，1080p 有声）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.7.3 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[观看完整演示（2 分 20 秒，1080p 有声）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -12,7 +12,11 @@
 
 **章节**　0:06 选曲线与豆子 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 总结与库存 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
 
-*画面录自 Trace Pro 离线演示。无柄杯为预览样式，v0.7.2 安装包使用带柄杯。*
+*画面录自 Trace Pro 离线演示。*
+
+## 0.7.3 更新
+
+- **经典布局**的动态杯改为无柄玻璃杯，杯身在普通和放大视图中都居中显示。窄屏上杯身略宽，方便看清液面和目标刻度。
 
 ## 0.7.2 更新
 
@@ -95,7 +99,7 @@
 
 | 经典 · 动态杯与曲线并排 | 极简 · 时间、液重、压力和杯流 |
 | --- | --- |
-| ![亮色经典布局，曲线左侧为无柄动态杯预览](media/zh-classic-light.png) | ![暗色极简布局，四项主要读数](media/zh-minimal-dark.png) |
+| ![亮色经典布局，曲线左侧为无柄动态杯](media/zh-classic-light.png) | ![暗色极简布局，四项主要读数](media/zh-minimal-dark.png) |
 
 - **咖啡豆**可以登记烘焙批次、日期、库存、磨豆机和刻度。点 **选用此批** 准备下一杯。详情里可查看预计杯数、最高分参数或复用研磨刻度。低库存默认提醒阈值为 54 g。需要盘点时点 **调整库存**。
 - **自动扣库存**默认关闭。DYE2 已接管库存时，由 DYE2 扣减。其他情况下可在单杯详情确认扣减，或在一台设备的 **设置 → 界面与读数 → 完成后自动扣库存** 开启自动扣减。皮肤根据本页观察到的主萃阶段和已保存的记录 ID 扣减，无秤也可使用。请保持页面打开至记录保存。中途断线、切到后台或保存记录缺失时，请核对批次余量。扣减结果待核对时，请查看批次余量。Decaid 暂不支持跨设备原子扣减。
