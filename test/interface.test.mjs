@@ -1598,7 +1598,7 @@ test('a missing saved record remains visible after the next successful shot',asy
   assert.match(ui.get('#sheetBody').textContent,/missing/)
 })
 
-for (const order of ['machine','shot']) test('a shot found pouring after a suspension starts its own curve when the '+order+' event arrives first',async t=>{
+for (const state of ['pouring','stopping']) for (const order of ['machine','shot']) test('a shot found '+state+' after a suspension starts its own curve when the '+order+' event arrives first',async t=>{
   const ui=await page(t)
   const chart=ui.get('#chart')
   ui.emit('machine/shotState',{state:'preheating',shotId:'one',event:'state'})
@@ -1610,7 +1610,7 @@ for (const order of ['machine','shot']) test('a shot found pouring after a suspe
   await ui.visibility('hidden')
   for (let i=0;i<600;i++) ui.machine('espresso',20,'pouring')
   await ui.visibility('visible')
-  const shot=()=>ui.emit('machine/shotState',{state:'pouring',shotId:'two',event:'decision'})
+  const shot=()=>ui.emit('machine/shotState',{state,shotId:'two',event:state==='pouring'?'decision':'state'})
   if (order==='shot') shot()
   ui.machine('espresso',0,'pouring')
   if (order==='machine') shot()

@@ -84,8 +84,12 @@ export class Recorder {
   }
 
   shotEvent(frame) {
+    if (frame.shotId && frame.shotId !== this.shotId && this.active && this.shotId && (this.gap || this.resumed)) {
+      this.reset()
+      this.upcoming = frame.shotId
+      return
+    }
     if (frame.shotId && frame.shotId !== this.shotId && ['pouring', 'preheating'].includes(frame.state)) {
-      if (this.active && this.shotId && (this.gap || this.resumed)) this.reset()
       if (!this.active || this.finished) { this.upcoming = frame.shotId; return }
       this.shotId = frame.shotId
     }
