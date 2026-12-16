@@ -1,6 +1,7 @@
 import { countLabel, dateLocale, t } from './i18n.js'
-import { clamp, one, pretty, shortName } from './recipe.js'
-import { analyze, detailsFor, deviation, exportCsv, metadata, seriesAt, statsFor } from './analysis.js'
+import { clamp, one, planIssue, pretty, shortName } from './recipe.js'
+import { drawGraph } from './graph.js'
+import { analyze, detailsFor, deviation, exportCsv, metadata, sampleIndex, seriesAt, statsFor } from './analysis.js'
 
 export function numbers(ui,panel,entries) {
   const grid = ui.append('div','',panel,'report-numbers')
@@ -15,29 +16,37 @@ export function ratioText(shot) {
   return shot.ratio ? '1∶'+pretty(shot.ratio) : '—'
 }
 
-export function pressurePreview(ui,row,shot) {
-  if (!shot?.trace) return
-  const canvas = ui.append('canvas','',row,'pressure-preview')
+export function shotPreview(ui,row,shot) {
+  if (!shot || !Object.keys(shot.traces).length) return
+  const canvas = ui.append('canvas','',row,'shot-preview')
   canvas.width = 176
   canvas.height = 72
   canvas.setAttribute('aria-hidden','true')
-  canvas.title = t('压力')+' · '+t('峰压')+' '+pretty(shot.stats.peak)+' bar'
+  const labels = channels()
+  canvas.title = Object.keys(shot.traces).map(key=>labels[key]).join(' · ')
+  if (shot.stats.peak!=null) canvas.title += ' · '+t('峰压')+' '+pretty(shot.stats.peak)+' bar'
   row.insertBefore(canvas,row.querySelector('.journal-aside'))
   const pen = canvas.getContext('2d')
   if (!pen) return canvas.remove()
   row.classList.add('with-preview')
-  pen.strokeStyle = getComputedStyle(canvas).getPropertyValue('--pressure')
-  pen.lineWidth = 4
-  pen.lineJoin = 'round'
-  pen.beginPath()
-  const {trace} = shot
-  for (let i=0;i<trace.length;i+=3) {
-    const x = 3+trace[i]*170
-    const y = 68-64*trace[i+1]/Math.max(10,shot.stats.peak)
-    if (!i || trace[i+2]) pen.moveTo(x,y)
-    else pen.lineTo(x,y)
+  const styles = getComputedStyle(canvas)
+  let max = Math.max(10,shot.stats.peak)
+  for (const trace of Object.values(shot.traces)) {
+    for (let i=1;i<trace.length;i+=3) max = Math.max(max,trace[i])
   }
-  pen.stroke()
+  pen.lineJoin = 'round'
+  for (const [key,trace] of Object.entries(shot.traces)) {
+    pen.strokeStyle = styles.getPropertyValue('--'+key)
+    pen.lineWidth = key==='pressure' ? 4 : 3
+    pen.beginPath()
+    for (let i=0;i<trace.length;i+=3) {
+      const x = 3+trace[i]*170
+      const y = 68-64*trace[i+1]/max
+      if (!i || trace[i+2]) pen.moveTo(x,y)
+      else pen.lineTo(x,y)
+    }
+    pen.stroke()
+  }
 }
 
 function graph(canvas, shots, channel, align, cursor) {
@@ -53,7 +62,7 @@ function graph(canvas, shots, channel, align, cursor) {
   const shift = shot=>align ? shot.stats.first : 0
   const start = Math.min(...shots.map(shot=>-shift(shot)))
   const end = Math.max(0,...shots.map(shot=>shot.stats.duration-shift(shot)))
-  if (!pen) return {start,end,left,right}
+  if (!pen) return {start,end,left,right,width}
   const x = time=>end===start ? (left+right)/2 : left+(right-left)*(time-start)/(end-start)
   let min = channel === 'temperature' ? Infinity : 0
   let max = -Infinity
@@ -115,14 +124,18 @@ function graph(canvas, shots, channel, align, cursor) {
       pen.fill()
     }
   })
-  return {start,end,left,right}
+  return {start,end,left,right,width}
 }
 
 function channels() {
   return {pressure:t('压力')+' bar',inlet:t('进水')+' mL/s',outlet:t('杯流')+' g/s',temperature:t('水温')+' °C',weight:t('液重')+' g'}
 }
 
-function timeline(ui,panel,shots,label,readings) {
+function measuredChannels(shot,labels) {
+  return Object.keys(labels).filter(key=>shot.points.some(point=>Number.isFinite(point[key])))
+}
+
+function timeline(ui,panel,label,draw) {
   const plot = ui.append('canvas','',panel,'pair-chart')
   plot.width = 1040
   plot.height = 400
@@ -130,61 +143,125 @@ function timeline(ui,panel,shots,label,readings) {
   range.type = 'range'
   range.step = '.01'
   range.setAttribute('aria-label',label)
-  let bounds, channel, align, position
-  function render(time) {
-    position = time
-    bounds = graph(plot,shots,channel,align,time)
+  let bounds, position
+  function render(time=position) {
+    bounds = draw(plot,time)
+    position = clamp(time,bounds.start,bounds.end)
     range.min = bounds.start
     range.max = bounds.end
-    range.value = time
-    range.setAttribute('aria-valuetext',pretty(time)+' s')
-    readings(time,align)
+    range.value = position
+    range.setAttribute('aria-valuetext',pretty(position)+' s')
   }
   function seek(event) {
     const area = plot.getBoundingClientRect()
-    if (!area.width) return
-    const x = (event.clientX-area.left)*plot.width/area.width
+    if (!area.width || !bounds.width) return
+    const x = (event.clientX-area.left)*bounds.width/area.width
     const fraction = clamp((x-bounds.left)/(bounds.right-bounds.left),0,1)
     render(bounds.start+(bounds.end-bounds.start)*fraction)
   }
   range.oninput = ()=>render(+range.value)
   plot.onpointerdown = event=>{plot.setPointerCapture(event.pointerId);seek(event)}
   plot.onpointermove = event=>{if (plot.hasPointerCapture(event.pointerId)) seek(event)}
-  return (key,alignFirst=align,time=position)=>{
-    channel = key
-    align = alignFirst
-    render(time)
-  }
+  return render
 }
 
 export function shotChart(ui,panel,shot) {
   const labels = channels()
-  const available = Object.keys(labels).filter(key=>shot.points.some(point=>Number.isFinite(point[key])))
-  if (!available.length) return ui.append('p',t('缺少曲线采样。'),panel)
+  const measured = measuredChannels(shot,labels)
+  if (!measured.length) return ui.append('p',t('缺少曲线采样。'),panel)
+  const enabled = new Set(measured)
+  const layers = new Set()
+  const plan = planIssue(shot.plan) ? null : shot.plan
   const section = ui.append('section','',panel,'shot-chart')
   const top = ui.append('div','',section,'shot-heading')
   ui.append('strong',t('实测曲线'),top)
   const stamp = ui.append('span','',top)
+  const legend = ui.append('div','',section,'shot-legend')
+  let target, reference, overlay
+  if (shot.points.some(point=>point.target!=null)) {
+    enabled.add('target')
+    target = ui.button(legend,'',()=>toggle('target'),'shot-target')
+  }
   const controls = ui.append('div','',section,'shot-channels')
   const fields = new Map()
-  const show = timeline(ui,section,[shot],t('拖动曲线查看本杯读数'),time=>{
-    const point = seriesAt(shot,time,false)
-    ui.put(stamp,pretty(point?.time ?? time)+' s')
-    for (const [key,field] of fields) ui.put(field,pretty(point?.[key]))
-  })
-  function select(key,time) {
-    for (const [name,field] of fields) field.parentElement.setAttribute('aria-pressed',name===key)
-    show(key,false,time)
+  function toggle(key) {
+    if (enabled.has(key)) {
+      if (!measured.some(name=>name!==key && enabled.has(name))) return
+      enabled.delete(key)
+    } else enabled.add(key)
+    refresh()
   }
   for (const [key,label] of Object.entries(labels)) {
-    const button = ui.button(controls,'',()=>select(key))
+    const button = ui.button(controls,'',()=>toggle(key))
     button.dataset.channel = key
-    button.disabled = !available.includes(key)
-    button.style.setProperty('--trace','var(--'+key+')')
+    button.style.setProperty('--channel','var(--'+key+')')
     ui.append('small',label,button)
-    fields.set(key,ui.append('strong','',button))
+    const value = ui.append('strong','',button)
+    fields.set(key,{button,value})
   }
-  select(available[0],shot.stats.duration)
+  function refresh(time) {
+    const compare = enabled.has('reference')
+    overlay?.setAttribute('aria-pressed',compare)
+    target?.setAttribute('aria-pressed',enabled.has('target'))
+    layers.clear()
+    if (enabled.has('target')) layers.add('target')
+    for (const [key,field] of fields) {
+      field.button.disabled = !measured.includes(key) && !(compare && field.inReference)
+      if (!field.button.disabled && enabled.has(key)) layers.add(key)
+      field.button.setAttribute('aria-pressed',layers.has(key))
+      if (field.previous) field.previous.hidden = !compare
+    }
+    show(time)
+  }
+  const show = timeline(ui,section,t('拖动曲线查看本杯读数'),(plot,position)=>{
+    const ghost = enabled.has('reference') ? reference : null
+    const end = Math.max(shot.stats.duration,ghost?.stats.duration ?? 0)
+    const time = Math.min(position,end)
+    const index = sampleIndex(shot,time)
+    const point = shot.points[index]
+    const ghostPoint = ghost && seriesAt(ghost,time,false)
+    ui.put(stamp,pretty(time)+' s')
+    if (target) {
+      const goal = point?.target!=null ? pretty(point.target)+(point.flow ? ' mL/s' : ' bar') : '—'
+      ui.put(target,t('目标')+' '+goal)
+      target.style.setProperty('--goal',point?.flow ? 'var(--inlet)' : 'var(--target)')
+    }
+    for (const [key,field] of fields) {
+      ui.put(field.value,pretty(point?.[key]))
+      if (field.previous) ui.put(field.previous,pretty(ghostPoint?.[key]))
+    }
+    const bounds = drawGraph(plot,{
+      points:shot.points,plan,statsSummary:shot.stats,layers,extent:end,
+      inspector:true,cursorTime:time,index,
+      ghost:ghost?.points,ghostTemperature:true,ghostPoint,
+      stroke:ui.preferences.stroke,threshold:ui.preferences.threshold
+    })
+    return {...bounds,start:0,end}
+  })
+  function addReference() {
+    const selected = ui.ghost()
+    if (!panel.isConnected || !selected?.points.length || selected.record.id===shot.record.id) return
+    const available = measuredChannels(selected,labels)
+    if (!available.length) return
+    reference = selected
+    enabled.add('reference')
+    const name = t('参考 · ')+shortName(selected.title)+' · '+new Date(selected.record.timestamp).toLocaleString(dateLocale())
+    overlay = ui.button(legend,name,()=>toggle('reference'),'shot-reference')
+    for (const [key,field] of fields) {
+      field.inReference = available.includes(key)
+      if (!measured.includes(key) && field.inReference) enabled.add(key)
+      field.previous = ui.append('span','',field.button,'reference-reading')
+    }
+  }
+  addReference()
+  refresh(shot.stats.duration)
+  panel.redraw = show
+  if (ui.reference() && !ui.ghost() && ui.reference()!==shot.record.id) {
+    ui.loadReference().then(()=>{
+      addReference()
+      if (reference) refresh()
+    })
+  }
 }
 
 export function compareShots(ui,a,b,comparison,back) {
@@ -205,10 +282,11 @@ export function compareShots(ui,a,b,comparison,back) {
     const field = append('select','',controls,'entry')
     for (const [key,name] of Object.entries(labels)) append('option',name,field).value = key
     field.setAttribute('aria-label',t('对比曲线'))
-    const byStart = button(controls,t('起点对齐'),()=>show(field.value,false,0))
-    const byDrop = button(controls,t('首滴对齐'),()=>show(field.value,true,0))
+    let align = false
+    const byStart = button(controls,t('起点对齐'),()=>{align=false;show(0)})
+    const byDrop = button(controls,t('首滴对齐'),()=>{align=true;show(0)})
     byDrop.disabled = shots.some(shot=>shot.stats.first == null)
-    const show = timeline(ui,panel,shots,t('对比时刻'),(time,align)=>{
+    const show = timeline(ui,panel,t('对比时刻'),(plot,time)=>{
       byStart.setAttribute('aria-pressed',!align)
       byDrop.setAttribute('aria-pressed',align)
       samples.replaceChildren()
@@ -218,12 +296,13 @@ export function compareShots(ui,a,b,comparison,back) {
         append('strong',(index ? 'B  ' : 'A  ')+one(point?.time)+' s',line)
         for (const key of Object.keys(labels)) append('span',pretty(point?.[key]),line).title = labels[key]
       }
+      return graph(plot,shots,field.value,align,time)
     })
     const heading = append('div','',panel,'pair-head')
     for (const name of [t('时间 s'),...Object.values(labels)]) append('small',name,heading)
     const samples = append('div','',panel,'pair-samples')
-    field.onchange = ()=>show(field.value)
-    show(field.value,false,0)
+    field.onchange = ()=>show()
+    show(0)
   } else append('p',t('缺少曲线采样。'),panel)
   comparison(panel,a.stats,b.stats,shots)
   exportActions(ui,panel,shots)

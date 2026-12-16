@@ -30,9 +30,24 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
     }
   })
   window.HTMLElement.prototype.scrollIntoView=()=>{}
+  const canvas=window.HTMLCanvasElement.prototype
+  canvas.getBoundingClientRect=function(){
+    if (this.closest('.shot-chart')) return {left:10,width:640,height:300}
+    return window.HTMLElement.prototype.getBoundingClientRect.call(this)
+  }
+  canvas.setPointerCapture=function(){}
   window.HTMLCanvasElement.prototype.getContext=function(){
     const plot=this
-    return {beginPath(){},moveTo(){},lineTo(){plot.lines=(plot.lines||0)+1},stroke(){},fill(){},fillRect(){},fillText(){},arc(){},setLineDash(){}}
+    plot.strokes=[]
+    plot.labels=[]
+    let lines=0, dashes=[]
+    return {
+      beginPath(){lines=0},moveTo(){},lineTo(){lines++;plot.lines=(plot.lines||0)+1},
+      stroke(){if(lines>1) plot.strokes.push({lines,dashes})},setLineDash(value){dashes=value},
+      fillText(text){plot.labels.push(text)},measureText(text){return {width:text.length*7}},
+      createLinearGradient(){return {addColorStop(){}}},fill(){},fillRect(){},arc(){},
+      setTransform(){},clearRect(){},save(){},restore(){},rect(){},clip(){},closePath(){}
+    }
   }
   for (const [key,value] of Object.entries(storage)) localStorage.setItem(key,value)
   localStorage.setItem('trace-pro:preferences:unified',JSON.stringify({language,autoStock:true,chime:true,review}))
@@ -161,12 +176,12 @@ function sampleHistory() {
   return {host,history}
 }
 
-test('history previews measured pressure, opens the selected shot and scrubs all five readings',async t=>{
+test('history previews three channels and opens all five traces with independent targets and readings',async t=>{
   const {history}=sampleHistory()
   const {get,writes,advance}=await page(t,{history})
   get('#shots').click()
   await advance()
-  assert.ok(get('.journal-row .pressure-preview')?.lines>10)
+  assert.equal(get('.journal-row canvas').strokes.length,3)
   const rows=document.querySelectorAll('.journal-row')
   rows[1].click()
   await advance()
@@ -174,12 +189,29 @@ test('history previews measured pressure, opens the selected shot and scrubs all
   assert.ok(plot.lines>200)
   const range=get('.shot-chart input[type=range]')
   assert.equal(range.max,'28')
-  assert.equal(get('.shot-chart [data-channel=pressure]').getAttribute('aria-pressed'),'true')
+  const active=()=>[...document.querySelectorAll('.shot-chart [data-channel][aria-pressed=true]')].map(node=>node.dataset.channel)
+  assert.deepEqual(active(),['pressure','inlet','outlet','temperature','weight'])
+  assert.equal(plot.strokes.filter(s=>!s.dashes.length && s.lines>200).length,5)
+  assert.ok(plot.labels.includes('预浸'))
+  assert.ok(plot.labels.includes('首滴 5.3s'))
+  assert.equal(get('.shot-reference'),null)
+  const target=get('.shot-target')
+  assert.equal(target.textContent,'目标 3.5 bar')
+  assert.ok(plot.strokes.some(s=>s.dashes.length))
+  target.click()
+  assert.equal(plot.strokes.some(s=>s.dashes.length),false)
+  target.click()
+  range.value='2'
+  range.dispatchEvent(new window.Event('input'))
+  assert.equal(target.textContent,'目标 4 mL/s')
   range.value='28'
   range.dispatchEvent(new window.Event('input',{bubbles:true}))
   const weight=get('.shot-chart [data-channel=weight]')
   assert.match(weight.textContent,/32/)
   const lines=plot.lines
+  weight.click()
+  assert.deepEqual(active(),['pressure','inlet','outlet','temperature'])
+  assert.equal(plot.strokes.filter(s=>!s.dashes.length && s.lines>200).length,4)
   weight.click()
   assert.equal(weight.getAttribute('aria-pressed'),'true')
   assert.ok(plot.lines>lines)
@@ -193,6 +225,133 @@ test('history previews measured pressure, opens the selected shot and scrubs all
   sheetButton('首滴对齐').click()
   assert.ok(+get('.pair-range').min<0)
   assert.deepEqual(writes,[])
+})
+
+test('a pinned shot overlays five dotted traces, extends time and can be hidden locally',async t=>{
+  const {history,host}=sampleHistory()
+  for (const frame of host.shots[1].measurements) frame.machine.mixTemperature=107
+  const {get,advance,writes}=await page(t,{history,storage:{'trace-pro:reference':'previous'}})
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  const plot=get('.shot-chart canvas')
+  const range=get('.shot-chart input')
+  const reference=get('.shot-reference')
+  const dotted=()=>plot.strokes.filter(s=>s.dashes.length && s.dashes[0]<s.dashes[1] && s.lines>250)
+  assert.equal(dotted().length,5)
+  assert.ok(plot.labels.includes('110°'))
+  assert.match(reference.textContent,/轻盈/)
+  assert.equal(range.max,'28')
+  assert.equal(range.value,'26')
+  const measured=get('[data-channel=weight] strong')
+  const previous=get('[data-channel=weight] .reference-reading')
+  assert.equal(measured.textContent,'36')
+  assert.equal(previous.textContent,'29.22')
+  get('[data-channel=weight]').click()
+  assert.equal(dotted().length,4)
+  get('[data-channel=weight]').click()
+  plot.onpointerdown({clientX:646,pointerId:1})
+  assert.equal(range.value,'28')
+  assert.equal(measured.textContent,'—')
+  assert.equal(previous.textContent,'32')
+  reference.click()
+  assert.equal(range.max,'26')
+  assert.equal(range.value,'26')
+  assert.equal(measured.textContent,'36')
+  assert.equal(previous.hidden,true)
+  assert.equal(dotted().length,0)
+  assert.equal(localStorage.getItem('trace-pro:reference'),'previous')
+  reference.click()
+  assert.equal(dotted().length,5)
+  assert.equal(previous.hidden,false)
+  sheetButton('返回历史').click()
+  await advance()
+  document.querySelectorAll('.journal-row')[1].click()
+  await advance()
+  assert.equal(get('.shot-reference'),null)
+  assert.equal(get('.reference-reading'),null)
+  assert.deepEqual(writes,[])
+})
+
+test('a slow reference joins an open shot without resetting the cursor, switches or notes',async t=>{
+  const {history,host}=sampleHistory()
+  host.shots[1].measurements.splice(40,20)
+  let finish,loads=0
+  const pending=new Promise(resolve=>{finish=resolve})
+  const {get,advance}=await page(t,{storage:{'trace-pro:reference':'previous'},history:async(path,method)=>{
+    if (path==='shots/previous' && ++loads===1) await pending
+    return history(path,method)
+  }})
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  const range=get('.shot-chart input')
+  range.value='5'
+  range.dispatchEvent(new window.Event('input'))
+  get('[data-channel=inlet]').click()
+  get('textarea').value='留住笔记'
+  finish()
+  await advance()
+  assert.equal(get('.shot-reference').getAttribute('aria-pressed'),'true')
+  assert.equal(get('[data-channel=pressure] .reference-reading').textContent,'—')
+  assert.equal(get('[data-channel=inlet]').getAttribute('aria-pressed'),'false')
+  assert.equal(get('textarea').value,'留住笔记')
+  assert.equal(range.value,'5')
+  assert.equal(loads,2)
+})
+
+test('without scale samples only available channels can be toggled and the last one stays visible',async t=>{
+  const {history,host}=sampleHistory()
+  for (const frame of host.shots[0].measurements) delete frame.scale
+  const {get,advance}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  assert.ok(get('[data-channel=weight]').disabled)
+  assert.ok(get('[data-channel=outlet]').disabled)
+  for (const key of ['pressure','temperature','inlet']) get('[data-channel='+key+']').click()
+  assert.equal(get('[data-channel=inlet]').getAttribute('aria-pressed'),'true')
+  assert.equal(get('[data-channel=pressure]').getAttribute('aria-pressed'),'false')
+  assert.equal(get('.shot-chart canvas').strokes.filter(s=>!s.dashes.length && s.lines>200).length,1)
+})
+
+test('reference-only channels follow the overlay without fabricating scale readings',async t=>{
+  const {history,host}=sampleHistory()
+  for (const frame of host.shots[0].measurements) delete frame.scale
+  const {get,advance}=await page(t,{history,storage:{'trace-pro:reference':'previous'}})
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  const weight=get('[data-channel=weight]')
+  assert.equal(weight.querySelector('strong').textContent,'—')
+  assert.equal(weight.querySelector('.reference-reading').textContent,'29.22')
+  assert.equal(weight.disabled,false)
+  get('.shot-reference').click()
+  assert.ok(weight.disabled)
+  assert.equal(weight.getAttribute('aria-pressed'),'false')
+  assert.equal(get('[data-channel=outlet]').getAttribute('aria-pressed'),'false')
+  get('.shot-reference').click()
+  assert.equal(weight.disabled,false)
+  assert.equal(weight.getAttribute('aria-pressed'),'true')
+})
+
+test('a shot recap overlays the saved reference on local samples before the host has stored them',async t=>{
+  const {history,host}=sampleHistory()
+  host.shots[0].measurements=[]
+  const {get,brew,advance}=await page(t,{history,storage:{'trace-pro:reference':'previous'}})
+  brew('example')
+  await advance()
+  get('#recap').click()
+  await advance()
+  assert.equal(get('.shot-chart input').value,'2.9')
+  assert.equal(get('.shot-chart input').max,'28')
+  assert.equal(get('[data-channel=weight] strong').textContent,'5.7')
+  assert.equal(get('[data-channel=weight] .reference-reading').textContent,'0')
+  assert.equal(get('.shot-reference').getAttribute('aria-pressed'),'true')
 })
 
 test('missing history samples keep the record editable and omit the chart',async t=>{
@@ -217,6 +376,8 @@ test('shot recap uses live points for a newly saved shot with no stored samples 
   await advance()
   assert.equal(get('.shot-chart .pair-range').max,'2.9')
   assert.ok(get('.shot-chart canvas').lines>20)
+  assert.equal(document.querySelectorAll('.shot-chart [data-channel][aria-pressed=true]').length,5)
+  assert.equal(get('.shot-target'),null)
 })
 
 test('the current history entry can use local samples until the server has its measurements',async t=>{
@@ -228,7 +389,7 @@ test('the current history entry can use local samples until the server has its m
   await advance()
   get('#shots').click()
   await advance()
-  assert.ok(get('.journal-row:first-child .pressure-preview')?.lines>10)
+  assert.ok(get('.journal-row:first-child canvas')?.lines>10)
   get('.journal-row').click()
   await advance()
   assert.equal(get('.shot-chart .pair-range').max,'2.9')

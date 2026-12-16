@@ -2,7 +2,7 @@ import { dyeManagesStock, beanPatch, remaining, saveMark, shotDose, deduct } fro
 import { countLabel, dateLocale, t } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
 import { analyze, detailsFor, invalidateUsage, metadata, statsFor } from './analysis.js'
-import { compareShots, exportActions, numbers, pressurePreview, ratioText, shotChart, trends } from './reports.js'
+import { compareShots, exportActions, numbers, ratioText, shotChart, shotPreview, trends } from './reports.js'
 import { weightNotice } from './session.js'
 import { historyCleanup } from './cleanup.js'
 
@@ -481,7 +481,7 @@ export function journal(ui) {
         if (pick?.record.id===record.id) row.disabled = true
         append('small',date(record.timestamp),row.firstElementChild,'journal-date')
         if (stars.has(record.id)) append('span',t('★ 最佳'),row.querySelector('strong'),'journal-best')
-        if (selection && ui.reference()===record.id) append('span',t('参考曲线'),row.querySelector('strong'),'journal-best')
+        if (ui.reference()===record.id) append('span',t('参考曲线'),row.querySelector('strong'),'journal-best')
         selection?.add(record,row)
         stats.push(row.querySelector('.journal-aside small'))
       }
@@ -492,7 +492,7 @@ export function journal(ui) {
       await detailsFor(gateway,page.items,active,(value,i)=>{
         const local = value && value.stats.duration==null && value.record.id===ui.recorder.shotId && ui.recorder.points.length
         const display = local ? analyze(value.record,ui.recorder,true) : value
-        if (!selection) pressurePreview(ui,rows.children[i],display)
+        if (!selection) shotPreview(ui,rows.children[i],display)
         stats[i].textContent = display ? pretty(display.dose)+' → '+pretty(display.stats.netWeight)+' g · '+ratioText(display)+' · '+pretty(display.stats.duration)+' s' : '—'
         results[i] = value
       })

@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.9.0 · ZIP](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.9.1 · ZIP](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -15,6 +15,11 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 **Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
 *Recorded in Trace Pro’s offline demo.*
+
+## Changes in 0.9.1
+
+- **History** previews pressure, inlet flow and cup flow together. Open a shot or **Shot recap** to see all five measured curves, including temperature and net yield. Solid lines show measurements and dashes show recorded pressure or flow targets.
+- Choose a shot in History and tap **Overlay reference**. Open another shot to see the reference in matching dotted lines. Drag across the chart to compare both shots at the same elapsed time. The selected shot’s readings appear above the reference readings. A dash marks missing samples or time beyond the end of a shot. Tap a reading, the target or the reference name to toggle its curves. At least one measured channel stays visible.
 
 ## Changes in 0.9.0
 

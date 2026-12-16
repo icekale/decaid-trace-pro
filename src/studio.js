@@ -89,7 +89,7 @@ export function studio(options) {
   }
   const referenceKey = 'trace-pro:reference'
   let reference = ''
-  let loading = false
+  let loading = null
   try { if (!gateway.demo) reference = localStorage.getItem(referenceKey) || '' } catch {}
   function setGhost(value) {
     ghost = value
@@ -99,9 +99,11 @@ export function studio(options) {
     draw()
   }
   async function loadReference() {
-    if (!reference || ghost || loading || gateway.demo || !gateway.online) return
-    loading = true
-    const key = reference
+    if (!reference || ghost || gateway.demo || !gateway.online) return
+    if (loading?.key !== reference) loading = {key:reference,request:readReference(reference)}
+    return loading.request
+  }
+  async function readReference(key) {
     try {
       const record = await gateway.request('shots/'+encodeURIComponent(key))
       if (key!==reference || !gateway.online || record?.id!==key) return
@@ -109,10 +111,10 @@ export function studio(options) {
       draw()
     } catch (err) {
       if (key===reference && err.status===404) setGhost(null)
-    } finally { loading = false }
+    } finally { if (loading?.key===key) loading = null }
   }
   const editedShots = ()=>[...drafts.keys()].filter(key=>key.startsWith('shot:')).map(key=>key.slice(5))
-  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference,forgetShot,editedShots}
+  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,loadReference,reference:()=>reference,forgetShot,editedShots}
   const curves = library(ui)
   const book = journal(ui)
   const pending = new Map()
