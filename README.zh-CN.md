@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.7.3 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.7.4 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -15,6 +15,12 @@
 **精彩片段**　0:06 选曲线 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 萃取总结 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
 
 *画面录自 Trace Pro 离线演示。*
+
+## 0.7.4 更新
+
+- 横屏调压或编辑配方时，弹出数字键盘后面板保持原有宽度。可用高度不足时，页面会自动滚动，让当前输入框和单位留在键盘上方。
+- 编辑时从机头启动萃取，输入框会为底部的停止键留出空间。
+- 在目标值和时长之间切换、收起键盘或旋转屏幕时，已输入的草稿会保留。旋转后面板按新的屏幕宽度重新排版。
 
 ## 0.7.3 更新
 
@@ -37,7 +43,7 @@
 
 ## 安装与首次使用
 
-在运行 Decaid 的设备上[下载安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)，保留 ZIP 原样。下图截自 Decaid 0.9.5 Linux 版。
+在运行 Decaid 的设备上[下载安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip)，保留 ZIP 原样。下图截自 Decaid 0.9.5 Linux 版。
 
 ### 1. 回到 Decaid 主界面
 

@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.7.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.4 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -15,6 +15,12 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 **Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
 *Recorded in Trace Pro’s offline demo.*
+
+## Changes in 0.7.4
+
+- In landscape, the panel keeps its width when the numeric keyboard opens during stage or recipe editing. If space is tight, the page scrolls to keep the active field and its unit above the keyboard.
+- If you start a shot from the group head while editing, the active field moves up to make room for the Stop button.
+- Your draft stays in place when you switch between target and duration, dismiss the keyboard or rotate the screen. After rotation the panel adapts to the new screen width.
 
 ## Changes in 0.7.3
 
@@ -37,7 +43,7 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 ## Install and try it
 
-On the device running Decaid, [download the skin ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip) and keep it compressed. The screenshots show Decaid 0.9.5 on Linux.
+On the device running Decaid, [download the skin ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip) and keep it compressed. The screenshots show Decaid 0.9.5 on Linux.
 
 ### 1. Return to the Decaid dashboard
 

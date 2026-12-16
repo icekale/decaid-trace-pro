@@ -139,6 +139,123 @@ test('notes survive backgrounding and a remote edit prevents overwrite',async t=
   assert.match(ui.get('#sheetBody .warning').textContent,/已更新/)
 })
 
+test('the numeric keyboard keeps the pre-focus panel width and the active step in view', async t=>{
+  const {get,advance,writes}=await page(t)
+  const main=get('main')
+  window.innerWidth=1280
+  window.innerHeight=800
+  main.getBoundingClientRect=()=>({width:window.innerHeight===800 ? 1280 : 800})
+  get('#tune').click()
+  const goal=get('#value-goal')
+  const slot=goal.closest('.slot')
+  const scroll=t.mock.method(slot,'scrollIntoView')
+  goal.focus()
+  goal.value='4.5'
+  goal.dispatchEvent(new window.Event('input',{bubbles:true}))
+  window.innerHeight=430
+  window.dispatchEvent(new window.Event('resize'))
+  await tick()
+  assert.equal(main.style.maxWidth,'1280px')
+  assert.ok(main.classList.contains('typing'))
+  assert.ok(scroll.mock.callCount()>0)
+  assert.equal(document.activeElement,goal)
+  assert.equal(goal.value,'4.5')
+  get('[data-trim=goal][data-direction="1"]').focus()
+  await advance(700)
+  assert.equal(main.style.maxWidth,'1280px')
+  const duration=get('#value-duration')
+  duration.focus()
+  await advance()
+  assert.equal(main.style.maxWidth,'1280px')
+  duration.blur()
+  window.innerHeight=800
+  window.dispatchEvent(new window.Event('resize'))
+  await advance()
+  assert.equal(main.style.maxWidth,'')
+  assert.ok(!main.classList.contains('typing'))
+  assert.equal(goal.value,'4.5')
+  assert.deepEqual(writes,[])
+})
+
+test('rotating with an open keyboard releases the previous width and preserves the draft', async t=>{
+  const {get,advance}=await page(t)
+  const main=get('main')
+  main.getBoundingClientRect=()=>({width:window.innerWidth})
+  window.innerWidth=800
+  window.innerHeight=1280
+  get('#recipe').click()
+  const dose=get('#value-dose')
+  dose.focus()
+  dose.value='19'
+  dose.dispatchEvent(new window.Event('input',{bubbles:true}))
+  window.innerHeight=740
+  window.dispatchEvent(new window.Event('resize'))
+  await tick()
+  assert.equal(main.style.maxWidth,'800px')
+  window.innerWidth=1280
+  window.innerHeight=410
+  window.dispatchEvent(new window.Event('resize'))
+  await tick()
+  assert.notEqual(main.style.maxWidth,'800px')
+  assert.equal(document.activeElement,dose)
+  assert.equal(dose.value,'19')
+  get('#cancel').click()
+  window.innerHeight=800
+  window.dispatchEvent(new window.Event('resize'))
+  await tick()
+  await advance()
+  assert.ok(!main.classList.contains('typing'))
+  get('#recipe').click()
+  assert.equal(get('#value-dose').value,'19')
+})
+
+test('the normal wide-screen limit returns when Back closes the rotated keyboard without blur', async t=>{
+  const {get,advance}=await page(t)
+  window.innerWidth=412
+  window.innerHeight=915
+  get('#tune').click()
+  const goal=get('#value-goal')
+  goal.focus()
+  const resize=async (width,height)=>{
+    window.innerWidth=width
+    window.innerHeight=height
+    window.dispatchEvent(new window.Event('resize'))
+    await tick()
+  }
+  await resize(412,560)
+  await resize(915,190)
+  assert.ok(get('main').classList.contains('typing'))
+  await resize(915,412)
+  await advance()
+  assert.equal(document.activeElement,goal)
+  assert.ok(!get('main').classList.contains('typing'))
+  assert.equal(get('main').style.maxWidth,'')
+})
+
+test('a group-head start keeps the focused draft above the live stop bar', async t=>{
+  const {get,machine,writes}=await page(t)
+  get('#tune').click()
+  const goal=get('#value-goal')
+  const slot=goal.closest('.slot')
+  const style=document.createElement('style')
+  style.textContent='.dock.dispensing { position:sticky }'
+  document.head.append(style)
+  Object.defineProperty(get('.dock'),'offsetHeight',{value:86})
+  goal.focus()
+  await tick()
+  assert.equal(slot.style.scrollMarginBottom,'')
+  const scroll=t.mock.method(slot,'scrollIntoView')
+  machine('espresso',0,'preparingForShot')
+  await tick()
+  await tick()
+  assert.equal(get('#action').disabled,false)
+  assert.ok(get('.dock').classList.contains('dispensing'))
+  assert.ok(scroll.mock.callCount()>0)
+  assert.ok(parseFloat(slot.style.scrollMarginBottom)>=86)
+  assert.equal(document.activeElement,goal)
+  assert.deepEqual(writes,[])
+})
+
 test('an external grinder edit keeps the local dose usable, a dose conflict requires a choice',async t=>{
   const ui=await page(t)
   ui.get('#recipe').click()

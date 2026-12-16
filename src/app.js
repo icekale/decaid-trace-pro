@@ -22,6 +22,70 @@ const handles = get('#handles')
 const action = get('#action')
 const workbar = get('#workbar')
 const shortcuts = get('#shortcuts')
+
+function setupEditorViewport(main) {
+  const inputs = 'input[type=number],input[type=text],input[type=search],textarea'
+  const dock = get('.dock')
+  const minimumKeyboardInset = 80
+  let restingWidth = 0
+  let restingHeight = 0
+  let releaseTimer = 0
+  let pending = false
+
+  function keyboardOpen() {
+    const fullHeight = window.innerWidth === restingWidth ? restingHeight : restingWidth
+    return fullHeight - window.innerHeight > minimumKeyboardInset
+  }
+
+  function releaseAfterKeyboardCloses() {
+    clearTimeout(releaseTimer)
+    releaseTimer = setTimeout(() => {
+      if (window.innerWidth === restingWidth && keyboardOpen()) return
+      main.style.removeProperty('max-width')
+      main.classList.remove('typing')
+      restingWidth = 0
+    }, 300)
+  }
+
+  function reveal() {
+    pending = false
+    if (!restingWidth) return
+    const input = document.activeElement
+    if (!input?.matches(inputs)) return releaseAfterKeyboardCloses()
+    if (window.innerWidth !== restingWidth) main.style.removeProperty('max-width')
+    main.classList.toggle('typing', keyboardOpen())
+    const target = input.closest('.slot') || input
+    if (target !== input) {
+      target.style.scrollMarginBottom = getComputedStyle(dock).position === 'sticky' ? dock.offsetHeight + 12 + 'px' : ''
+    }
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
+  function scheduleReveal() {
+    if (!restingWidth || pending) return
+    pending = true
+    requestAnimationFrame(reveal)
+  }
+
+  main.addEventListener('focusin', event => {
+    if (!event.target.matches(inputs)) return
+    clearTimeout(releaseTimer)
+    if (!restingWidth) {
+      restingWidth = window.innerWidth
+      restingHeight = window.innerHeight
+      main.style.maxWidth = main.getBoundingClientRect().width + 'px'
+    }
+    scheduleReveal()
+  })
+  main.addEventListener('focusout', event => {
+    if (event.target.matches(inputs)) releaseAfterKeyboardCloses()
+  })
+  window.addEventListener('resize', scheduleReveal)
+  window.visualViewport?.addEventListener('resize', scheduleReveal)
+  return scheduleReveal
+}
+
+const revealEditor = setupEditorViewport(get('main'))
 if (!CSS.supports('width', '1cqw') || !CSS.supports('container-type', 'inline-size')) {
   const breakpoints = instrument.dataset.breakpoints.split(' ').map(token => {
     const [bound, value] = token.split('-')
@@ -35,6 +99,7 @@ if (!CSS.supports('width', '1cqw') || !CSS.supports('container-type', 'inline-si
     instrument.style.setProperty('--u', width / 100 + 'px')
     const active = breakpoints.filter(({ bound, limit }) => bound === 'min' ? width >= limit : width <= limit)
     instrument.dataset.size = active.map(point => point.token).join(' ')
+    revealEditor()
   }
   get('link[href="./style.css"]').href = './classic.css'
   new ResizeObserver(() => requestAnimationFrame(size)).observe(instrument)
@@ -338,6 +403,7 @@ function showAction(view) {
     title = waiting ? t('停止中') : t('停止{operation}', {operation}).trim()
   }
   action.disabled = stop ? waiting || gateway.stopInFlight : Boolean(issue || gateway.busy || startHold)
+  if (action.classList.contains('stop') !== stop) revealEditor()
   action.classList.toggle('stop', stop)
   const glyph = stop ? '<span class="square"></span>' : action.disabled ? '' : review ? '<i>replay</i>' : '<i>play_arrow</i>'
   htmlButton(action, title + glyph, glyph + '<span>' + title + '</span>')

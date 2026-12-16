@@ -253,7 +253,7 @@ button[disabled].profile,button[disabled].chip{opacity:1}
 #sheetBody a{color:var(--accentBlue)}
 
 @media(min-width:600px) and (min-aspect-ratio:19/10){
- main{max-width:max(640px,calc(var(--visible)*1.86))}
+ main:not(.typing){max-width:max(640px,calc(var(--visible)*1.86))}
 }
 @container(min-width:600px) and (max-width:899px){
  .screen .chart-shell{min-height:18cqw}.stage-times #compare,.stage-times #history{font-size:1.74cqw}
@@ -913,6 +913,8 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen.editing .dock:not(.dispensing) { position:static }
   .screen.editing #shortcuts { display:none }
 }
+.typing .screen.editing .dock:not(.dispensing) { position:static }
+#editor .slot { scroll-margin-block:12px }
 
 .screen .numbers { grid-template-columns:repeat(var(--metrics,6),minmax(0,1fr)) }
 .screen.focused #shortcuts,.screen.focused:not(.inspecting) .workflow,.screen.focused #milestones { display:none }
