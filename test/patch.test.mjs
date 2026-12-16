@@ -40,6 +40,10 @@ test('presence heartbeats are throttled and only sent online for real interactio
   host.heartbeat(true,false,0)
   host.heartbeat(true,true,0)
   host.heartbeat(true,true,29999)
+  host.state='sleeping'
+  host.heartbeat(true,true,30000)
+  assert.equal(calls.length,1)
+  host.state='idle'
   host.heartbeat(true,true,30000)
   host.demo=true
   host.heartbeat(true,true,60000)

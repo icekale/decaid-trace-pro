@@ -113,6 +113,8 @@ if (!CSS.supports('width', '1cqw') || !CSS.supports('container-type', 'inline-si
   size()
 }
 const sheet = get('#sheet')
+const standby = get('#standby')
+const showPanel = get('#showPanel')
 const body = get('#sheetBody')
 const profileButton = get('#profiles')
 const readings = Object.fromEntries(many('[data-read]').map(node => [node.dataset.read, node]))
@@ -157,6 +159,7 @@ let observedIdle = false
 let scaleExpected = false
 let appliedUnknown = false
 let onConfirm = null
+let panelTimer = 0
 
 const usable = plan => plan && !checkPlan(plan) ? plan : null
 const changed = () => working && Object.keys(patchOf(original, working)).length > 0
@@ -184,7 +187,7 @@ function theme(mode) {
   const night = mode === 'night'
   instrument.dataset.theme = mode
   document.documentElement.dataset.base = mode
-  get('meta[name=theme-color]').content = night ? '#0c0e11' : '#f9fafc'
+  get('meta[name=theme-color]').content = standby.open ? '#000000' : night ? '#0c0e11' : '#f9fafc'
   put(get('#mode i'), night ? 'light_mode' : 'dark_mode')
   get('#mode').setAttribute('aria-label', night ? t('切换亮色') : t('切换暗色'))
 }
@@ -196,6 +199,45 @@ function notice(value = '', danger = false) {
   if (tip && !danger) tipTimer = setTimeout(() => { tip = ''; requestDraw() }, 5000)
   requestDraw()
 }
+
+function syncStandby() {
+  const sleeping = gateway.sleeping
+  if (!sleeping && panelTimer) {
+    clearTimeout(panelTimer)
+    panelTimer = 0
+  }
+  const dark = sleeping && !panelTimer
+  if (dark === standby.open) return
+  document.documentElement.classList.toggle('standby',dark)
+  if (dark) {
+    drag = null
+    document.activeElement?.blur()
+    if (standby.showModal) standby.showModal()
+    else standby.setAttribute('open','')
+    showPanel.focus({preventScroll:true})
+  } else if (standby.close) standby.close()
+  else standby.removeAttribute('open')
+  theme(preferences.theme)
+  if (window.__DECENT_HOST__) gateway.setDisplayDimmed(dark)
+}
+
+function revealPanel() {
+  clearTimeout(panelTimer)
+  panelTimer = setTimeout(() => {
+    panelTimer = 0
+    syncStandby()
+  }, 30000)
+  if (standby.open) {
+    syncStandby()
+    draw()
+  }
+}
+
+showPanel.onclick = revealPanel
+standby.addEventListener('cancel',event => {
+  event.preventDefault()
+  revealPanel()
+})
 
 function receive(kind, frame, localize) {
   const priorMass = recorder.finalMass
@@ -264,6 +306,7 @@ function receive(kind, frame, localize) {
       else if (validFields()) rebaseDraft(false)
     }
   } else if (kind === 'warning') notice(localize || frame, true)
+  if (kind === 'machine' || kind === 'gap' || kind === 'machineChanged') syncStandby()
   if (completion.observe(kind,frame,recorder) && !document.hidden) {
     if (preferences.chime) bell.play()
     workspace?.completed()
@@ -298,6 +341,7 @@ function statusLabel(view) {
   if (!gateway.fresh) return gateway.dispensing ? t('信号中断') : t('未连接')
   if (gateway.pending === 'stop') return t('停止中')
   if (gateway.pending === 'start') return t('启动中')
+  if (gateway.sleeping) return t('休眠')
   if (view.inspector) return t('回看')
   if (view.live) {
     if (gateway.snapshot.state.substate === 'preparingForShot') return t('准备中')
@@ -343,7 +387,7 @@ function showReadings(view) {
     weight: one(weight)
   }
   for (const [name,node] of Object.entries(readings)) put(node, display[name])
-  screenPanel.dataset.status = !fresh ? 'offline' : inspector ? 'inspect' : live ? 'pour' : review ? 'stopped' : 'ready'
+  screenPanel.dataset.status = !fresh ? 'offline' : gateway.sleeping ? 'sleeping' : inspector ? 'inspect' : live ? 'pour' : review ? 'stopped' : 'ready'
   screenPanel.style.setProperty('--tint', flow ? 'var(--inlet)' : 'var(--pressure)')
   put(get('#phaseStatus'), statusLabel(view))
   put(get('#profileName'), recipe ? shortName(recipe.profile.title) || t('未知配方') : 'Trace Pro')
@@ -401,6 +445,7 @@ function showAction(view) {
   const waiting = gateway.pending === 'stop'
   let title = review ? t('再来一杯') : t('开始萃取')
   if (!gateway.fresh) title = t('等待连接')
+  else if (gateway.sleeping) title = t('机器已休眠')
   else if (gateway.operation === 'apply') title = t('应用中')
   else if (gateway.pending === 'start' || gateway.operation === 'start') title = t('启动中')
   else if (appliedUnknown) title = t('请先核对')
@@ -856,13 +901,14 @@ function showHelp(view) {
   let warn = warning
   if (!gateway.available) note = t('请在 Decaid 安装 ZIP，或点「离线演示」体验。')
   else if (machineAlert) { note = machineAlert; warn = true }
-  else if (warning && tip && gateway.canStop) note = typeof tip === 'function' ? tip() : tip
+  else if (warning && tip && (gateway.canStop || gateway.sleeping)) note = typeof tip === 'function' ? tip() : tip
   else if (view.live && (recorder.scaleLost || scaleExpected && !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
   else if (view.live && gateway.settings?.gatewayMode === 'full') { note = t('完整网关模式：请手动停止，不要依赖按重停机。'); warn = true }
   else if (appliedUnknown) {
     note = warning && tip ? (typeof tip === 'function' ? tip() : tip) : t('写入结果未确认。请检查机器和配方，再重新读取。')
     warn = true
   }
+  else if (gateway.sleeping && !editing) note = t('机器已休眠，点「唤醒」恢复。')
   else if (view.statsSummary.issue==='unknown' && !scaleExpected && !recorder.scaleLost && view.points.length) note = t('无秤模式，请手动监看。')
   else if (view.statsSummary.issue && (view.points.length > 4 || !view.live)) { note = weightNotice(view.statsSummary.issue); warn = true }
   else if (gateway.dispensing && !gateway.brewing) note = t('请关注机器实际状态，点停止可提前结束。')
@@ -893,8 +939,7 @@ function showHelp(view) {
   else if (view.live) {
     if (!view.point?.flow && Math.abs(view.point?.difference) > preferences.threshold) note = t('压力偏差超过 ') + preferences.threshold + t(' bar。')
     else if (preferences.layout !== 'simple') note = view.point?.flow ? t('控流阶段 · 虚线为进水目标。') : t('浅色虚线为后续计划。')
-  } else if (gateway.state === 'sleeping') note = t('机器已休眠，点「唤醒」恢复。')
-  else if (gateway.info?.GHC == null) note = t('未读到机头控制状态，请在「设备连接」中重新连接。')
+  } else if (gateway.info?.GHC == null) note = t('未读到机头控制状态，请在「设备连接」中重新连接。')
   else if (!usable(gateway.plan)) note = t('点「曲线库」选择可用的意式配方。')
   else if (gateway.info?.GHC) note = t('使用机头按键启动，萃取时显示实时曲线与停止键。')
   else if (gateway.startBlock === 'scale') note = t('请在 Decaid 连接电子秤。按重停机需要持续的秤数据。')
@@ -911,6 +956,7 @@ function showHelp(view) {
 }
 
 function draw() {
+  if (standby.open) return
   const view = scene()
   screenPanel.classList.toggle('editing', editing)
   const zoom = get('#enlarge')
@@ -937,7 +983,7 @@ function draw() {
 }
 
 function requestDraw() {
-  if (redraw) return
+  if (redraw || standby.open) return
   redraw = requestAnimationFrame(() => { redraw = 0; draw() })
 }
 
@@ -951,7 +997,7 @@ function closeSheet() {
 }
 
 function openSheet(type, title, label = '', callback = null) {
-  if (gateway.canStop) return false
+  if (gateway.canStop || standby.open) return false
   sheet.dataset.type = type
   sheet.dataset.machineState = gateway.state
   body.replaceChildren()
@@ -1283,7 +1329,7 @@ action.onclick = async () => {
 }
 
 window.addEventListener('keydown', event => {
-  if (sheet.open || event.defaultPrevented) return
+  if (standby.open || sheet.open || event.defaultPrevented) return
   if (event.key === 'Escape' && screenPanel.classList.contains('cup-expanded')) get('#cup').click()
   else if (event.key === 'Escape' && cursor != null) { cursor = null; draw() }
   else if (event.key === 'Escape' && editing) collapse()
@@ -1291,8 +1337,12 @@ window.addEventListener('keydown', event => {
 })
 for (const event of ['pointerdown','pointerup','keydown','click']) {
   document.addEventListener(event, input => {
-    if (event==='pointerdown' || event==='keydown') gateway.heartbeat(input.isTrusted,!document.hidden)
     if (input.isTrusted && preferences.chime && bell.context?.state !== 'running') void bell.unlock()
+    if (standby.open) return
+    if (event==='pointerdown' || event==='keydown') {
+      if (panelTimer) revealPanel()
+      gateway.heartbeat(input.isTrusted,!document.hidden)
+    }
   }, {capture:true, passive:true})
 }
 function resume() {
