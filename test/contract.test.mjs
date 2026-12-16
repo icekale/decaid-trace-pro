@@ -159,6 +159,41 @@ test('a shared temperature revert identifies only the affected stages after over
   assert.deepEqual(stages.map(step=>+step.temperature),[93,92,94,94,94])
 })
 
+test('a shared adjustment that brings a stage back to its source keeps the original temperature format',()=>{
+  const plan = planOf(original)
+  const edits = new DraftEdits(plan)
+  const first = plan.profile.steps[0]
+  first.temperature = 96
+  edits.changeTemperature(plan,94)
+  assert.equal(first.temperature,'94')
+  edits.changes(plan).find(row=>row.key==='temperature').revert()
+  assert.equal(first.temperature,96)
+  edits.changes(plan).find(row=>row.key==='stageTemp').revert()
+  assert.deepEqual(patchOf(original,plan),{})
+})
+
+test('matching stage overrides leave no temperature edit when the shared adjustment is reverted',()=>{
+  const plan = planOf(original)
+  const edits = new DraftEdits(plan)
+  edits.changeTemperature(plan,96)
+  plan.profile.steps[0].temperature = 94
+  edits.changes(plan).find(row=>row.key==='temperature').revert()
+  assert.deepEqual(edits.changes(plan),[])
+  assert.deepEqual(patchOf(original,plan),{})
+})
+
+test('matching stage overrides leave no temperature edit when every stage is reset manually',()=>{
+  const plan = planOf(original)
+  const edits = new DraftEdits(plan)
+  edits.changeTemperature(plan,96)
+  for (const step of plan.profile.steps) {
+    step.temperature = 94
+    edits.matchSource(step,'stageTemp')
+  }
+  assert.deepEqual(edits.changes(plan),[])
+  assert.deepEqual(patchOf(original,plan),{})
+})
+
 test('changing temperature retains offsets, zero placeholders, exit, limiter and all unedited attributes', () => {
   const plan = planOf(original)
   const steps = plan.profile.steps

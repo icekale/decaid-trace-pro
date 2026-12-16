@@ -173,7 +173,7 @@ export class DraftEdits {
   }
 
   matchSource(step, key) {
-    const {source, shift} = this.stages.get(step)
+    const {source} = this.stages.get(step)
     if (key === 'threshold') {
       if (exitKey(step) === exitKey(source) && (!step.exit || +step.exit.value === +source.exit.value)) {
         restoreProperty(step, source, 'exit')
@@ -187,7 +187,6 @@ export class DraftEdits {
       return
     }
     if (key === 'goal' && step.pump !== source.pump) return
-    if (key === 'stageTemp' && shift) return
     const property = {duration:'seconds', volume:'volume', stageWeight:'weight', stageTemp:'temperature', goal:step.pump}[key]
     if (+(step[property] ?? 0) === +(source[property] ?? 0)) restoreProperty(step, source, property)
   }
@@ -213,6 +212,7 @@ export class DraftEdits {
       if (previous === step.temperature) continue
       const state = this.stages.get(step)
       const before = state.shift?.after === previous ? state.shift.before : previous
+      this.matchSource(step, 'stageTemp')
       if (+before === +step.temperature) {
         step.temperature = before
         state.shift = null
@@ -237,7 +237,10 @@ export class DraftEdits {
       const values = key => same ? withUnit(shifts[0][key], '°C') : shifts.map(item => pretty(+item[key])).join(' / ') + ' °C'
       add('temperature', label, values('after'), values('before'), () => {
         for (const step of shifted) step.temperature = this.stages.get(step).shift.before
-        for (const step of steps) this.stages.get(step).shift = null
+        for (const step of steps) {
+          this.stages.get(step).shift = null
+          this.matchSource(step, 'stageTemp')
+        }
       })
     }
     for (const [index, step] of steps.entries()) {

@@ -735,6 +735,33 @@ test('manual return to numeric string values and optional settings removes phant
   assert.ok(get('[data-revert="weight"]'))
 })
 
+test('reverting water temperature drops a matching legacy stage temperature and writes only the yield', async t=>{
+  const {get,api,emit,advance,writes} = await page(t)
+  api['machine/state'] = {state:{state:'idle'}}
+  const profile = api.workflow.profile
+  profile.steps[0].temperature = '94.0'
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('#recipe').click()
+  editNumber(get,'weight',40)
+  editNumber(get,'temperature',96)
+  get('[data-phase="0"]').click()
+  get('#options').click()
+  get('#options').click()
+  editNumber(get,'stageTemp',94)
+  get('#restore').click()
+  get('[data-revert="temperature"]').click()
+  get('#restore').click()
+  assert.deepEqual([...document.querySelectorAll('[data-revert]')].map(row=>row.dataset.revert),['weight'])
+  get('#decline').click()
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.equal(api.workflow.context.targetYield,40)
+  assert.equal(api.workflow.profile,profile)
+})
+
 test('revert the shared water temperature after copying a shifted stage and adjusting again', async t=>{
   const {get,writes} = await page(t)
   get('#recipe').click()
