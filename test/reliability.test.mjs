@@ -242,6 +242,50 @@ test('a scale reset behind a few missing readings still invalidates yield', () =
   }
 })
 
+test('a scale reset behind repeated stale readings invalidates yield live and in history', () => {
+  const held = (weights,last) => samples(weights).map((item,i,all)=>({...item,scale:item.scale ?? all[last].scale}))
+  const shots = measurements => {
+    const recorder = new Recorder()
+    for (const {machine,scale} of measurements) recorder.receive(machine,null,scale)
+    return [['history',summary(recordedPoints({measurements}))],['live',summary(recorder.points)]]
+  }
+  for (const [peak,resume] of [[5,.3],[10,.6],[15,.9]]) for (const stale of [1,3,8,12]) {
+    const flow = Array.from({length:peak*10+1},(_,i)=>i/10)
+    const weights = [...Array(50).fill(0),...flow,...Array(stale).fill(null),...[0,.1,.2,.3].map(value=>value+resume)]
+    for (const [path,result] of shots(held(weights,50+peak*10))) {
+      const label = path+' '+peak+' g, '+stale+' stale, resumed at '+resume
+      assert.equal(result.issue,'changed',label)
+      assert.equal(result.netWeight,null,label)
+      assert.equal(result.average,null,label)
+    }
+  }
+  const jumped = [...Array(50).fill(0),...Array.from({length:101},(_,i)=>i/10),...Array(12).fill(null),25,25.1,25.2,25.3]
+  for (const [path,result] of shots(held(jumped,150))) assert.equal(result.issue,'changed',path+' jump')
+  const bumped = samples([...Array(50).fill(0),...Array.from({length:101},(_,i)=>i/10 + (i === 80 ? 3 : 0))])
+  for (const [path,result] of shots(bumped.map((item,i)=>i === 70 ? {...item,scale:bumped[69].scale} : item))) {
+    assert.equal(result.issue,'',path+' bump')
+    assert.equal(result.netWeight.toFixed(1),'10.0')
+  }
+  for (const resume of [4.6,5.4]) for (const stale of [3,12]) {
+    const flow = Array.from({length:51},(_,i)=>i/10)
+    const weights = [...Array(50).fill(0),...flow,...Array(stale).fill(null),...[0,.1,.2,.3].map(value=>value+resume)]
+    for (const [path,result] of shots(held(weights,100))) {
+      assert.equal(result.issue,'',path+' '+resume+' '+stale)
+      assert.equal(result.netWeight.toFixed(1),(resume+.3).toFixed(1))
+    }
+  }
+  for (const cup of [0,120]) for (const every of [2,3]) {
+    const weights = readings(i=>cup + (i > 60 && i % 7 === 3 ? -1 : 0))
+    const measurements = samples(weights).map((item,i,all)=>({...item,scale:all[i - i % every].scale}))
+    for (const [path,result] of shots(measurements)) {
+      const label = path+' '+cup+' g cup, reading every '+every
+      assert.equal(result.issue,'',label)
+      assert.ok(Math.abs(result.netWeight - 39.6) < 1,label)
+      assert.ok(result.average > 3.9,label)
+    }
+  }
+})
+
 test('history and the live recorder distinguish automatic gross readings from saved net yield', () => {
   const measurements = samples(readings(()=>120))
   const points = recordedPoints({measurements})

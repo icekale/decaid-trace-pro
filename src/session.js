@@ -190,6 +190,7 @@ function detectDrop(points) {
   let base = null
   let previous = null
   let missing = false
+  let stale = false
   let replaced = false
   let issue = ''
   let first = null
@@ -211,14 +212,16 @@ function detectDrop(points) {
     if (point.scaleTime != null) {
       if (point.scaleTime <= lastScaleTime) {
         if (!missing) net[net.length - 1] = net[net.length - 2] ?? null
+        stale = true
         continue
       }
       lastScaleTime = point.scaleTime
     }
     const dt = previous ? point.time - previous.time : 0
-    const maxRate = missing && dt > .85 ? 8 : 20
+    const lapse = missing || stale
+    const maxRate = lapse && dt > .85 ? 8 : 20
     const jump = previous && Math.abs(weight - previous.weight) > 2 + maxRate * dt
-    const fell = missing && previous && previous.weight - weight > 2
+    const fell = lapse && previous && previous.weight - weight > 2
     const zero = Math.abs(weight) < .5
     const tare = zero && base != null && Math.abs(base) >= .5
     previous = point
@@ -231,7 +234,7 @@ function detectDrop(points) {
       stable.length = 0
       count = 0
     }
-    missing = false
+    missing = stale = false
     if (base == null) {
       if (zero) base = weight
       else if (replaced || (point.time <= 1 && !(point.phase > 0))) {

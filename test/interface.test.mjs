@@ -80,7 +80,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   let time = 1710000000000
   function machine(state,weight=0,substate='idle',weightFlow=0) {
     const timestamp=new Date(time+=100).toISOString()
-    if (scale) emit('scale/snapshot',{timestamp,weight,weightFlow})
+    if (scale && weight != null) emit('scale/snapshot',{timestamp,weight,weightFlow})
     emit('machine/snapshot',{timestamp,state:{state,substate},profileFrame:0,pressure:1,flow:1,mixTemperature:92})
   }
   function brew(id,idle='idle') {
@@ -1816,6 +1816,21 @@ test('a cup change with the scale online marks yield as uncertain',async t=>{
   assert.equal(get('[data-metric=weight] .detail').textContent,'')
   assert.equal(get('[data-metric=outlet] .detail').textContent,'')
   assert.match(get('#hint').textContent,/换杯/)
+})
+
+for (const silent of [3,8,12]) test('a scale re-zeroed during '+silent*100+' ms of silence in flow marks yield as uncertain',async t=>{
+  const {get,emit,machine,rings}=await page(t)
+  emit('machine/shotState',{state:'preheating',shotId:'one'})
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<=40;i++) machine('espresso',Math.max(i-10,0)/3,'pouring')
+  for (let i=0;i<silent;i++) machine('espresso',null,'pouring')
+  for (let i=0;i<5;i++) machine('espresso',.6+i/10,'pouring')
+  await tick()
+  assert.equal(get('#remaining').textContent,'液重待确认')
+  assert.match(get('#hint').textContent,/换杯/)
+  machine('idle',1)
+  emit('machine/shotState',{state:'finished',shotId:'one'})
+  assert.equal(rings(),0)
 })
 
 test('Classic uses net mass from an untared cup and drops stale data on scale loss',async t=>{
