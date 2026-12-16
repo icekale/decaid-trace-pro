@@ -38,6 +38,15 @@ function unconfirmedWrite(error) {
 
 const stamp = info => JSON.stringify([info?.model, info?.serialNumber, info?.GHC])
 
+function reflects(value, patch) {
+  if (patch && typeof patch === 'object') {
+    return Boolean(value) && typeof value === 'object' && Array.isArray(value) === Array.isArray(patch) &&
+      (!Array.isArray(patch) || value.length === patch.length) && Object.keys(patch).every(key => reflects(value[key], patch[key]))
+  }
+  if (patch == null || value == null) return patch == value
+  return value === patch || typeof value !== typeof patch && value !== '' && patch !== '' && Number(value) === Number(patch)
+}
+
 export class Gateway {
   constructor(origin, notify) {
     this.origin = new URL(origin)
@@ -574,7 +583,7 @@ export class Gateway {
       failure.status = error.status
       throw failure
     }
-    if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online) {
+    if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online || !reflects(result, patch)) {
       this.workflowReady = false
       this.loadWorkflow()
       throw unconfirmedWrite(localizedError('配方写入未确认，请在 Decaid 核对'))

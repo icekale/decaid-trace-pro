@@ -63,6 +63,30 @@ test('validation and superseded writes are distinct from uncertain writes', asyn
   }
 })
 
+test('a workflow write is confirmed only when the normalized response carries every requested value', async t => {
+  const host = connected('idle')
+  host.loadWorkflow = () => {}
+  const step = {name:'Hold',pump:'pressure',pressure:'9.0',seconds:30,temperature:93.5,sensor:'coffee',transition:'fast',volume:0}
+  const patch = {profile:{title:'Lever',beverage_type:'espresso',steps:[step]},context:{targetYield:42,beanBatchId:null}}
+  const saved = {id:'w',profile:{version:null,title:'Lever',notes:'',beverage_type:'espresso',steps:[{...step,pressure:9,exit:null,limiter:null,weight:null}]},context:{targetYield:42,targetDoseWeight:18}}
+  const respond = body => t.mock.method(globalThis,'fetch',async () => Response.json(body))
+  let fn = respond(saved)
+  assert.deepEqual(await host.writeWorkflow(patch),saved)
+  fn.mock.restore()
+  const variants = [
+    {...saved,context:{targetYield:36,targetDoseWeight:18}},
+    {...saved,context:{targetYield:42,beanBatchId:'old'}},
+    {...saved,profile:{...saved.profile,steps:[{...saved.profile.steps[0],pressure:6}]}},
+    {...saved,profile:{...saved.profile,steps:[saved.profile.steps[0],saved.profile.steps[0]]}}
+  ]
+  for (const variant of variants) {
+    fn = respond(variant)
+    const error = await host.writeWorkflow(patch).catch(e=>e)
+    assert.equal(error.writeUnconfirmed,true)
+    fn.mock.restore()
+  }
+})
+
 const stamp = index => new Date(1700000000000 + index*100).toISOString()
 function samples(weights) {
   return weights.map((weight,i)=>({

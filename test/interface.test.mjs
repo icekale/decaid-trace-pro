@@ -2106,6 +2106,26 @@ test('revert preinfusion across panels and apply only the new target yield', asy
   assert.equal(api.workflow.profile,originalProfile)
 })
 
+test('an apply response without the requested yield keeps the draft and asks for verification', async t=>{
+  const {get,api,writes,advance} = await page(t,{GHC:false})
+  api['machine/state'] = {state:{state:'idle'}}
+  const request = globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>url.pathname==='/api/v1/workflow' && options.method==='PUT' ? Response.json(api.workflow) : request(url,options))
+  get('#recipe').click()
+  editNumber(get,'weight',42)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.match(get('#hint').textContent,/配方写入未确认/)
+  assert.equal(get('#action').disabled,true)
+  assert.equal(get('#verify').hidden,false)
+  get('#verify').click()
+  await advance()
+  assert.equal(get('#value-weight').value,'42')
+  assert.match(get('#action').textContent,/草稿待应用/)
+  assert.deepEqual(writes,[])
+})
+
 test('revert yield to zero, keep the stage edit and require confirmation to discard everything', async t=>{
   const {get,writes} = await page(t,{language:'en',scale:false})
   get('#tune').click()
