@@ -209,6 +209,43 @@ test('an older idle snapshot delivered after Stop cannot confirm it or end the s
   host.disconnect()
 })
 
+test('fresh sleeping snapshots settle an unconfirmed start so Stop never sends a wake', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  for (const mode of ['expired','pending','checking']) {
+    const host = new Gateway('http://localhost', () => {})
+    host.loadInfo = host.loadWorkflow = () => {}
+    const writes = []
+    const info = Promise.withResolvers()
+    host.request = async (path,method) => {
+      if (method === 'PUT') writes.push(path)
+      if (mode === 'checking' && path === 'machine/info') return info.promise
+      return {serialNumber:'A'}
+    }
+    host.connect()
+    let index = 0
+    const frame = state => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state},timestamp:stamp(++index)})})
+    frame('idle')
+    host.info = {serialNumber:'A'}
+    Object.assign(host,{pending:'start',deadline:performance.now() + (mode === 'pending' ? 5000 : -1)})
+    if (mode !== 'pending') {
+      host.machineTime -= 3500
+      t.mock.timers.tick(350)
+      assert.equal(host.unconfirmedStart,true,mode)
+    }
+    const stopping = mode === 'checking' ? host.stop() : null
+    frame('sleeping')
+    frame('sleeping')
+    info.resolve({serialNumber:'A'})
+    if (stopping) await assert.rejects(stopping)
+    assert.equal(host.canStop,false,mode)
+    assert.equal(host.sleeping,true,mode)
+    await assert.rejects(host.stop())
+    assert.deepEqual(writes,[],mode)
+    host.disconnect()
+  }
+})
+
 test('a cup lift after the first drop leaves comparison cells blank even when the saved yield is zero', () => {
   const record = recordedPoints({measurements:samples(readings(i=>i<70?120:220))})
   const result = summary(record,0)

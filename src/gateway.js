@@ -330,9 +330,11 @@ export class Gateway {
         }
         this.state = frame.state.state
         if (first) this.loadInfo()
-        if (this.dispensing || idleState(this.state)) this.unconfirmedStart = false
+        const sleeping = this.state === 'sleeping'
+        if (this.dispensing || idleState(this.state) || sleeping) this.unconfirmedStart = false
         const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation
-        if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && this.state !== 'sleeping')) this.pending = ''
+        const starting = this.pending === 'start' || Object.prototype.hasOwnProperty.call(operations, this.pending)
+        if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && !sleeping) || (starting && sleeping)) this.pending = ''
         this.notify(kind, frame)
         if (stopped) this.notify('stopped')
       } else if (kind === 'scale') {
@@ -587,7 +589,7 @@ export class Gateway {
   }
 
   async stop() {
-    if (!this.canStop || this.stopInFlight || this.pending === 'stop') throw localizedError('请在机身检查并停止萃取')
+    if (!this.canStop || this.stopInFlight || this.pending === 'stop' || this.fresh && this.state === 'sleeping') throw localizedError('请在机身检查并停止萃取')
     this.attempt++
     const machineId = this.machineId
     const serial = this.info?.serialNumber || this.lastSerial
@@ -600,7 +602,8 @@ export class Gateway {
     try {
       if (!this.fresh || (!this.info && this.lastSerial)) {
         const info = await this.request('machine/info', 'GET', undefined, 1200)
-        if (!serial || info?.serialNumber !== serial || machineId !== this.machineId || epoch !== this.epoch || this.pending !== 'stop') {
+        if (!serial || info?.serialNumber !== serial || machineId !== this.machineId || epoch !== this.epoch || this.pending !== 'stop' ||
+            this.fresh && this.state === 'sleeping') {
           throw localizedError(unavailable)
         }
       }
