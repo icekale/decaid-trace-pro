@@ -97,7 +97,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     localOption(display, 'theme', t('外观'), { auto: t('跟随系统'), day: t('亮色'), night: t('暗色') })
     localOption(display, 'layout', t('首页布局'), {pro:t('专业'),classic:t('经典'),simple:t('极简')})
     localOption(display, 'precision', t('压力与流量精度'), { 1: t('一位小数'), 2: t('两位小数') })
-    localOption(display, 'review', t('萃取后自动回看'), null, t('关闭后直接显示下一杯，仍可点「上杯曲线」回看。'))
+    localOption(display, 'review', t('萃取后自动回看'), null, t('保留本杯曲线到下次萃取。关闭后可点「上杯曲线」回看。'))
     localOption(display,'focus',t('萃取时自动专注'),null,t('萃取时放大图表，保留停止和警示。'))
     const stock = group(t('豆子库存'))
     localOption(stock,'lowStock',t('低库存提醒'),Object.fromEntries([0,36,54,72,90,180].map(g=>[g,g ? g+' g' : t('关闭')])))
@@ -150,14 +150,15 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
       },t('每次合并最多 100 条超过 90 天的已完成记录。'))
     }
     const audio = group(t('萃取提示音'))
-    option(audio,'chime',t('萃取结束响一声'),preferences.chime,null,(_,enabled)=>{
-      if (!update({chime:enabled})) storageWarning.hidden = false
-    },t('出液并确认结束后响一声。若没有声音，请点试听。'))
+    localOption(audio,'chime',t('萃取结束响一声'),null,t('出液并确认结束后响一声。若没有声音，请点试听。'))
+    const tones = {ding:t('经典叮声'),soft:t('柔和钟声'),wood:t('木琴轻敲'),double:t('双响铃'),rise:t('三音上行')}
+    const tone = localOption(audio,'chimeTone',t('结束音效'),tones)
+    tone.addEventListener('change',()=>{result.textContent=''})
     const preview = action(audio,t('试听'),async()=>{
       preview.disabled = true
       const ready = await bell.unlock()
       if (!preview.isConnected) return
-      const played = ready && bell.play()
+      const played = ready && bell.play(preferences.chimeTone)
       result.textContent = played ? t('已播放提示音。') : t('当前浏览器无法播放提示音，请检查声音权限。')
       preview.disabled = false
     })

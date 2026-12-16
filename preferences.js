@@ -1,9 +1,10 @@
 import { languageNames, localizedError } from './i18n.js'
+import { chimeTones } from './chime.js'
 
 export const metrics = ['pressure','goal','deviation','inlet','outlet','temperature']
 
 export function defaults(theme) {
-  return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', focus: false, hidden: [], autoStock: false, lowStock: 54, colors: {}, stroke: 1, fullLevel: 0, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, chime: true, precision: 2 }
+  return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', focus: false, hidden: [], autoStock: false, lowStock: 54, colors: {}, stroke: 1, fullLevel: 0, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, chime: true, chimeTone: 'ding', precision: 2 }
 }
 
 export function readPreferences(edition, storage) {
@@ -12,6 +13,7 @@ export function readPreferences(edition, storage) {
     const store = storage ?? window.localStorage
     const saved = JSON.parse(store.getItem('trace-pro:preferences:' + edition) || '{}')
     if (Object.keys(languageNames).includes(saved?.language)) preferences.language = saved.language
+    if (chimeTones.includes(saved?.chimeTone)) preferences.chimeTone = saved.chimeTone
     const theme = saved?.theme ?? store.getItem('trace-pro:theme:' + edition)
     if (['night', 'day', 'auto'].includes(theme)) preferences.theme = theme
     if (['pro','classic','simple'].includes(saved?.layout)) preferences.layout = saved.layout
@@ -72,6 +74,7 @@ function displayBackup(data) {
   const preferences = readPreferences('unified',{getItem:()=>JSON.stringify(data.preferences)})
   for (const [key,value] of Object.entries(preferences)) {
     const source = data.preferences[key]
+    if (key==='chimeTone' && source===undefined) continue
     if (key==='hidden' && Array.isArray(source) && source.length===value.length && value.every(name=>source.includes(name))) continue
     const valid = key==='colors' ? source && Object.keys(source).length===Object.keys(value).length : JSON.stringify(source)===JSON.stringify(value)
     if (!valid) throw localizedError('未找到可用的收藏备份。')
