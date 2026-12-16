@@ -114,6 +114,7 @@ export function studio(options) {
   let finished = ''
   let savedId = ''
   let interrupted = false
+  let serviceCycle = false
   let earlyRecord = null
   let stockMessage = null
   const recapId = ()=>finished && finished===savedId ? finished : ''
@@ -123,6 +124,7 @@ export function studio(options) {
       pending.clear()
       issues.clear()
     }
+    serviceCycle = ['cleaning','calibrate'].includes(gateway.workflow?.profile?.beverage_type)
     finished = savedId = ''
     stockMessage = earlyRecord = null
     interrupted = false
@@ -134,7 +136,7 @@ export function studio(options) {
     }
     const current = pending.get(recorder.shotId)
     if (current) current.interrupted = true
-    if (preferences.autoStock && !gateway.demo && recorder.points.length && !savedId && recorder.shotId) {
+    if (!serviceCycle && preferences.autoStock && !gateway.demo && recorder.points.length && !savedId && recorder.shotId) {
       issues.set(recorder.shotId,()=>t('记录中断，请核对批次余量。'))
     }
   }
@@ -146,7 +148,7 @@ export function studio(options) {
   }
   function ended() {
     const id = recorder.shotId
-    if (!id || !recorder.points.length) return
+    if (serviceCycle || !id || !recorder.points.length) return
     const autoStock = preferences.autoStock && !gateway.demo
     const partial = recorder.partial || recorder.points.some(point=>point.gap)
     const pouring = recorder.points.some(point=>point.pouring)
@@ -180,17 +182,24 @@ export function studio(options) {
     const {measurements,...metadata} = record
     const reason = ()=>stockSkipReason(metadata,shot,shot.interrupted)
     if (reason()) { issues.set(id,reason); return }
-    const epoch = gateway.epoch
+    const machine = gateway.machineId
     try {
       const result = await deduct(gateway,record,true)
+      if (machine!==gateway.machineId) return
+      if (result==='disabled' || result==='remote') {
+        const message = result==='disabled' ? ()=>t('自动扣库存已关闭，请核对余量。') : ()=>t('库存由另一台设备管理。')
+        if (savedId===id) stockMessage = message
+        else issues.set(id,message)
+        update({autoStock:false})
+        return
+      }
       if (savedId!==id) return
-      if (result==='disabled' || result==='remote') update({autoStock:false})
-      if (result==='disabled') stockMessage = ()=>t('自动扣库存已关闭，请核对余量。')
-      else if (result==='dye') stockMessage = ()=>t('由 DYE2 管理')
-      else if (result==='remote') stockMessage = ()=>t('库存由另一台设备管理。')
+      if (result==='dye') stockMessage = ()=>t('由 DYE2 管理')
       else stockMessage = ()=>result ? t('已扣库存') : t('此杯已扣库存')
     } catch (err) {
-      if (gateway.epoch===epoch) issues.set(id,err.localize || (()=>err.message))
+      if (gateway.machineId!==machine) return
+      issues.set(id,err.localize || (()=>err.message))
+      if (err.storageUnavailable) update({autoStock:false})
     } finally { draw() }
   }
   get('#recap').onclick = ()=>{

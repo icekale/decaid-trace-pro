@@ -236,3 +236,34 @@ test('three successive shots retain prior deductions when the last one aborts',a
   assert.equal(ui.stock.weightRemaining,133)
   assert.match(ui.get('#recap').textContent,/核对库存/)
 })
+
+for (const type of ['cleaning','calibrate']) test(type+' without a saved record leaves no inventory warning on the next espresso',async t=>{
+  const ui=await page(t)
+  const workflow=structuredClone(ui.api.workflow)
+  const special=structuredClone(workflow)
+  special.profile.beverage_type=type
+  ui.emit('app/events',{event:'workflow.updated',data:{workflow:special,revision:5}})
+  ui.brew('service')
+  delete ui.api['shots/service']
+  ui.emit('app/events',{event:'workflow.updated',data:{workflow,revision:6}})
+  for (const ms of [480,1250,3000,6000]) await ui.advance(ms)
+  assert.equal(ui.get('#recap').hidden,true)
+  ui.brew('next')
+  await ui.advance()
+  await ui.advance(45000)
+  assert.equal(ui.stock.weightRemaining,150.5)
+  assert.equal(ui.rings(),1)
+  assert.doesNotMatch(ui.get('#recap').textContent,/核对库存/)
+})
+
+test('a prior shot reports a stock handover even after the next shot begins',async t=>{
+  const ui=await page(t)
+  ui.api['store/trace-pro/stock-device']={device:'other'}
+  ui.brew('first')
+  ui.brew('next')
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,168)
+  ui.get('#recap').click()
+  assert.match(ui.get('#sheetBody').textContent,/另一台设备/)
+  assert.match(ui.get('#sheetBody').textContent,/first/)
+})

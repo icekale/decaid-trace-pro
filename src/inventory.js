@@ -79,7 +79,7 @@ export async function stockOwner(host) {
 
 export async function setStockDevice(host, enabled) {
   const device = deviceId(host)
-  if (!device) throw localizedError('请允许本机存储后再开启自动扣库存。')
+  if (!device) throw Object.assign(localizedError('请允许本机存储后再开启自动扣库存。'),{storageUnavailable:true})
   if (!enabled && await stockOwner(host)!=='local') return
   await host.request(ownerPath,'POST',{device:enabled ? device : null})
   if (enabled && await stockOwner(host)!=='local') throw localizedError(otherDevice)

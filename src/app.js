@@ -579,14 +579,13 @@ function renderForm() {
   get('#restore').title = conflict() ? t('解决冲突') : t('放弃草稿，读取当前配方')
   options.disabled = !valid || applying
   if ('inert' in fields) fields.inert = applying
-  else if (applying !== fields.hasAttribute('data-locked')) {
-    fields.toggleAttribute('data-locked',applying)
-    if (applying) {
-      for (const field of fields.querySelectorAll('input,select,button')) field.disabled = true
-    } else {
-      formKey = ''
-      return renderForm()
-    }
+  else if (applying) {
+    fields.setAttribute('data-locked','')
+    for (const field of fields.querySelectorAll('input,select,button')) field.disabled = true
+  } else if (fields.hasAttribute('data-locked')) {
+    fields.removeAttribute('data-locked')
+    formKey = ''
+    return renderForm()
   }
   put(get('#save'), applying ? t('应用中') : conflict() ? t('已冲突') : t('应用配方'))
   if (panel === 'brew') put(get('.dose-ratio b'), valid && working.dose > 0 && working.weight > 0 ? '1:' + (working.weight / working.dose).toFixed(2) : '—')
