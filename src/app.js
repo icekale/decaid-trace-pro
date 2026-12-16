@@ -658,6 +658,8 @@ function collapse() {
   draw()
 }
 
+const degrees = ['temperature', 'stageTemp']
+
 function fieldSpec(key) {
   const step = currentStep()
   const temp = baseline(working)
@@ -676,8 +678,13 @@ function fieldSpec(key) {
     volume: [t('段水量'), 'mL', 0, 1023, 1, +step.volume]
   }
   const [name, unit, min, max, increment, value] = options[key]
-  const precision = key === 'volume' ? 1 : .01
+  const precision = key === 'volume' ? 1 : degrees.includes(key) ? .5 : .01
   return { name, unit, min, max, increment, value, precision }
+}
+
+function fitStep(input) {
+  const { value, precision } = fieldSpec(input.dataset.field)
+  input.step = degrees.includes(input.dataset.field) && input.valueAsNumber === +pretty(value) ? 'any' : precision
 }
 
 function setField(key, input) {
@@ -744,6 +751,7 @@ function renderForm() {
   for (const input of fields.querySelectorAll('input')) {
     const { value, min, max } = fieldSpec(input.dataset.field)
     if (document.activeElement !== input && input.getAttribute('aria-invalid') !== 'true') input.value = pretty(value ?? 0)
+    fitStep(input)
     input.setAttribute('aria-invalid', !input.validity.valid)
     const box = input.closest('.stepper')
     box.classList.toggle('invalid', input.getAttribute('aria-invalid') === 'true')
@@ -774,6 +782,7 @@ function renderForm() {
 function inputNumber(input, commit) {
   if (gateway.operation === 'apply') return
   const key = input.dataset.field
+  fitStep(input)
   input.setAttribute('aria-invalid', !input.validity.valid)
   if (input.validity.valid) {
     setField(key, input.valueAsNumber)
@@ -802,9 +811,10 @@ fields.onclick = event => {
   const step = currentStep()
   notice()
   if (trim) {
-    const { value, increment } = fieldSpec(trim)
+    const { value, increment, precision } = fieldSpec(trim)
     const amount = trim === 'duration' && value === 13 && direction === '-1' ? .3 : increment
-    setField(trim, (value ?? 0) + amount * Number(direction))
+    const next = (value ?? 0) + amount * Number(direction)
+    setField(trim, degrees.includes(trim) ? Math[direction > 0 ? 'floor' : 'ceil'](next / precision) * precision : next)
     const input = get('[data-field="' + trim + '"]')
     input.setAttribute('aria-invalid', 'false')
     input.value = pretty(fieldSpec(trim).value)
