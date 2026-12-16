@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.9.1 · ZIP](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.9.2 · ZIP](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -15,6 +15,11 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 **Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
 *Recorded in Trace Pro’s offline demo.*
+
+## Changes in 0.9.2
+
+- **Minimal** uses separate dials for time and net yield. The timer marks first drop and the yield dial shows progress toward the shot target.
+- Pressure and cup flow now show their trends alongside peak pressure and average cup flow. With all five slots empty, the toolbar shows a single **Pin a profile** action.
 
 ## Changes in 0.9.1
 
@@ -194,13 +199,13 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-wid
 
 - **Classic**. Tap the cup to enlarge it and tap again to shrink it. On tablets the chart stays beside the cup. On phones the enlarged cup uses the whole chart area. Net yield sets the level, the dashed line marks the goal and a check appears when you reach it. The stream follows cup flow and stays still with reduced motion enabled. Idle readings show scale weight. Each new shot starts with an empty cup.
 - **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
-- **Minimal**. The dot under the timer marks estimated first drop. The colored section shows flow time. Small charts track yield, pressure and cup flow. Short screens give priority to the large readings.
+- **Minimal**. At rest the dials show the maximum profile time and target yield. During a shot the timer expands its range in one-minute increments. A dot marks estimated first drop and the colored strip shows flow time. The yield dial tracks net weight against the target. The pressure and cup flow charts include peak pressure and average cup flow. Swipe the toolbar on narrow screens or scroll down for shortcuts on very short landscape screens.
 
 [Watch the cup fill at 3× speed, then replay first drop, peak pressure and decline (14 seconds with sound)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro-cup.mp4)
 
 | Classic · cup and chart | Minimal · time, yield, pressure and cup flow |
 | --- | --- |
-| ![Light Classic layout with the handleless cup beside the pressure chart](media/en-classic-light.png) | ![Dark Minimal layout with four large readings](media/en-minimal-dark.png) |
+| ![Light Classic layout with the handleless cup beside the pressure chart](media/en-classic-light.png) | ![Dark Minimal layout with timer and yield dials above pressure and cup flow charts](media/en-minimal-dark.png) |
 
 - **Beans** tracks roast batches, roast date, grinder and setting. Select **Use batch** to prepare the next shot. Check remaining doses, reuse a grind setting and see the top-rated shot. The low-stock threshold defaults to 54 g. Use **Adjust stock** for corrections.
 - **Stock deduction** in Trace Pro is off by default. When DYE2 manages inventory, Trace Pro leaves deductions to DYE2. Otherwise confirm a deduction in the shot details or enable **Settings → Display → Deduct after a shot** on one device. Trace Pro uses the saved shot ID and the observed pouring stage, even without a scale. Keep the skin open through saving. Interrupted sessions or missing records can require a manual stock check. If a write is uncertain, check the batch balance. Decaid offers no atomic cross-device stock update.

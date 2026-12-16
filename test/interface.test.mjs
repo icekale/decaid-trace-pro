@@ -33,6 +33,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   const canvas=window.HTMLCanvasElement.prototype
   canvas.getBoundingClientRect=function(){
     if (this.closest('.shot-chart')) return {left:10,width:640,height:300}
+    if (this.closest('#bigReadings')) return {left:0,width:340,height:296}
     return window.HTMLElement.prototype.getBoundingClientRect.call(this)
   }
   canvas.setPointerCapture=function(){}
@@ -40,12 +41,14 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
     const plot=this
     plot.strokes=[]
     plot.labels=[]
+    plot.arcs=[]
     let lines=0, dashes=[]
     return {
       beginPath(){lines=0},moveTo(){},lineTo(){lines++;plot.lines=(plot.lines||0)+1},
       stroke(){if(lines>1) plot.strokes.push({lines,dashes})},setLineDash(value){dashes=value},
       fillText(text){plot.labels.push(text)},measureText(text){return {width:text.length*7}},
-      createLinearGradient(){return {addColorStop(){}}},fill(){},fillRect(){},arc(){},
+      createLinearGradient(){return {addColorStop(){}}},fill(){},fillRect(){},
+      arc(x,y,r,start,end){plot.arcs.push({x,y,start,end})},
       setTransform(){},clearRect(){},save(){},restore(){},rect(){},clip(){},closePath(){}
     }
   }
@@ -1758,6 +1761,10 @@ test('a cup change with the scale online marks yield as uncertain',async t=>{
   assert.equal(get('#cupMass').textContent,'—')
   assert.equal(get('#cupPercent').textContent,'')
   assert.equal(get('#weightBar').style.transform,'scaleX(0)')
+  get('#layout').click()
+  assert.equal(get('[data-metric=weight] .detail').textContent,'')
+  assert.equal(get('[data-metric=outlet] .detail').textContent,'')
+  assert.match(get('#hint').textContent,/换杯/)
 })
 
 test('Classic uses net mass from an untared cup and drops stale data on scale loss',async t=>{
@@ -1797,6 +1804,82 @@ test('no goal shows net yield without a target or percentage, including after sw
   assert.equal(get('.screen').dataset.layout,'simple')
   assert.equal(get('#cup').getAttribute('aria-pressed'),'false')
   assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'5.7')
+  assert.equal(get('#bigReadings [data-metric=weight] .detail').textContent,'')
+  assert.deepEqual(get('[data-metric=weight] .graduations').labels,[])
+})
+
+test('Minimal labels the timer range and scales first drop and elapsed time together for long shots',async t=>{
+  const {get,machine}=await page(t)
+  get('#layout').click()
+  get('#layout').click()
+  const timer=get('[data-metric=time] .graduations')
+  assert.deepEqual(timer.labels,['0','60'])
+  assert.deepEqual(get('[data-metric=weight] .graduations').labels,['0','36'])
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<=750;i++) machine('espresso',i*.04,'pouring',.4)
+  await tick()
+  assert.deepEqual(timer.labels,['0','120'])
+  const [track,elapsed,drop]=timer.arcs
+  assert.ok(Math.abs((elapsed.end-elapsed.start)/(track.end-track.start)-75/120)<.0001)
+  const angle=Math.atan2(drop.y-track.y,drop.x-track.x)
+  assert.ok(Math.abs((angle-track.start)/(track.end-track.start)-.8/120)<.0001)
+})
+
+test('Minimal uses net yield for progress and clears stale details for a new cup',async t=>{
+  const {get,machine,emit,brew,advance}=await page(t,{language:'en'})
+  get('#layout').click()
+  get('#layout').click()
+  const read=(key,part='.detail')=>get('#bigReadings [data-metric='+key+'] '+part).textContent
+  machine('idle',120)
+  await tick()
+  assert.equal(read('weight','strong'),'120.0')
+  assert.equal(read('time'),'Max 26 s')
+  assert.equal(read('weight'),'Goal 36 g')
+  assert.equal(get('[data-metric=weight] .graduations').arcs.length,1)
+  assert.equal(read('pressure'),'')
+  brew('one')
+  await advance()
+  assert.match(read('time'),/Drop ≈ 1.1 s/)
+  assert.match(read('weight'),/15%/)
+  assert.match(read('pressure'),/Peak 1.00 bar/)
+  assert.match(read('outlet'),/Avg 3.17 g\/s/)
+  for (const key of ['pressure','outlet','weight']) {
+    assert.ok(get('#bigReadings [data-metric='+key+'] .trend').strokes.some(line=>line.lines>20))
+  }
+  machine('espresso',120,'preparingForShot')
+  await tick()
+  assert.equal(read('time'),'')
+  assert.equal(read('outlet'),'')
+  assert.doesNotMatch(read('weight'),/%/)
+  for (let i=0;i<=100;i++) machine('espresso',120+Math.max(i-10,0)*.36,'pouring',3.6)
+  await tick()
+  assert.equal(read('weight','strong'),'32.4')
+  assert.match(read('weight'),/90%/)
+  assert.equal(get('[data-metric=weight] .graduations').arcs.length,3)
+  emit('scale/snapshot',{status:'disconnected'})
+  await tick()
+  assert.equal(read('weight','strong'),'—')
+  assert.equal(get('[data-metric=weight] .graduations').arcs.length,1)
+  assert.doesNotMatch(read('weight'),/%/)
+  assert.equal(read('outlet'),'')
+  assert.equal(get('#action').disabled,false)
+})
+
+test('Minimal starts with one pin action and restores all five slots after pinning', async t=>{
+  const {get,api}=await page(t)
+  get('#layout').click()
+  get('#layout').click()
+  const slots=get('#slots')
+  assert.ok(get('#shortcuts').classList.contains('unbound'))
+  assert.equal(get('#slots .bind').textContent,'＋ 绑定常用曲线')
+  api.profiles=[{id:'demo0',profile:api.workflow.profile}]
+  slots.firstElementChild.click()
+  await tick()
+  get('#list .profile-row button').click()
+  assert.equal(get('#shortcuts').classList.contains('unbound'),false)
+  assert.equal(slots.children.length,5)
+  assert.equal(slots.firstElementChild.textContent,'晨光 · 杠杆')
+  assert.equal(slots.lastElementChild.textContent,'＋ 常用 5')
 })
 
 test('Minimal opens the selected moment and restores the large readings on exit', async t=>{
