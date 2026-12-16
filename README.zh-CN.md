@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.9.3 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.3/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.9.4 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.4/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极简**双表盘看时间和液重，或在**经典**布局里对照动态杯和曲线。想复现上次最好喝的那杯？切到**专业**布局，叠加参考杯的曲线，直接拖动节点调整下一杯的压力和进水流量。
 
@@ -28,13 +28,21 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.9.4 更新
+
+- **经典布局**改为无底手柄出液：咖啡液从上方直接落入素面玻璃杯，不再显示出水口和杯身文字。
+- 网络慢或断线时，启停更可靠。启动检查期间点 **停止** 会取消这次启动。启动请求没有回应时，Trace Pro 提示启动请求可能仍会执行，保留 **停止** 并阻止再次启动。延迟或重放的机器、秤数据不再用来确认停机或放行启动，点停止也不会唤醒休眠中的咖啡机。
+- Decaid 未跟踪或未确认跟踪本杯时，Trace Pro 会提示手动停止，例如萃取中途重连，或网关模式为完整、未读到时。Decaid 报告配方尚未写入咖啡机时暂缓启动。蒸汽目标低于 135 °C 时不能启动蒸汽。
+- 重连后不再把两杯合并成一条曲线，下一杯预热也不会抢走上一杯的扣库存。秤短暂断流期间换杯，液重会标为存疑。
+- 保存仍在核对记录时点 **放弃更改**，也会取消写入。只改评分会保留笔记。热水显示目标温度。Bengle 控压段可保留 20 mL/s 的流量上限。另存的配方与已归档或已删除的曲线相同时，会如实提示，不再显示已加入。
+
+<details>
+<summary>查看往期更新 · 0.9.3 至 0.7.1</summary>
+
 ## 0.9.3 更新
 
 - 修复 **历史 → 自动清理** 反复提示「机器状态已改变」的问题。核对预览后，点 **确认开启 → 允许自动清理**。即使预计清理 0 杯，或机器正在休眠、加热，也能保存规则。只有机器空闲且 Trace Pro 在前台时才会删除记录。
 - 断线重连后，点 **重新读取** 就能核对新预览。同一台机器会保留已选期限，换机后需要重新选择。
-
-<details>
-<summary>查看往期更新 · 0.9.2 至 0.7.1</summary>
 
 ## 0.9.2 更新
 
@@ -133,7 +141,7 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 
 </details>
 
-**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.3/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
+**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.4/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
