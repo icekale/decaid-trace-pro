@@ -74,10 +74,15 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
       else if (options.method==='POST') api[path]=data
       else Object.assign(api[path],data)
     }
+    if (path==='machine/state' && api[path] && api[path].timestamp===undefined) return Response.json({...api[path],timestamp:snapshotTime})
     return Response.json(api[path] ?? null)
   }
   const get = selector=>document.querySelector(selector)
-  const emit = (channel,frame)=>sockets.get(channel).onmessage({data:JSON.stringify(frame)})
+  let snapshotTime
+  const emit = (channel,frame)=>{
+    if (channel==='machine/snapshot') snapshotTime=frame.timestamp
+    sockets.get(channel).onmessage({data:JSON.stringify(frame)})
+  }
   let time = 1710000000000
   function machine(state,weight=0,substate='idle',weightFlow=0) {
     const timestamp=new Date(time+=100).toISOString()
@@ -103,6 +108,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   t.after(async()=>{window.dispatchEvent(new window.Event('pagehide'));await tick();window.close()})
   await import('../src/app.js?case='+encodeURIComponent(t.name))
   emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
   machine('idle')
   await tick()
   t.mock.timers.enable({apis:['setTimeout']})
@@ -694,6 +700,7 @@ test('cleanup refreshes a stale preview for the same machine without reopening h
   add('imported',35)
   await visibility('visible')
   machine('idle')
+  machine('idle')
   await advance()
   sheetButton('确认开启').click()
   assert.match(get('#sheetBody [role=alert]').textContent,/重新预览/)
@@ -1192,6 +1199,32 @@ test('Stop during the read-only start check cancels that start without a machine
   await advance()
   assert.deepEqual(writes,[])
   assert.equal(get('#action').classList.contains('stop'),false)
+})
+
+test('a cached machine state older than the live snapshots cannot pass a start, steam or settings check',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  Object.assign(api,{'machine/state':{state:{state:'idle'},timestamp:'2024-03-09T15:59:59.950123'},'machine/state/espresso':{},'machine/state/steam':{}})
+  machine('idle')
+  await advance()
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,[])
+  get('[data-command=steam]').click()
+  sheetButton('启动蒸汽').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,[])
+  get('#close')?.click()
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  const mode=get('select[name=gatewayMode]')
+  mode.value='full'
+  mode.dispatchEvent(new window.Event('change'))
+  sheetButton('保存到 Decaid').click()
+  await advance()
+  assert.deepEqual(writes,[])
 })
 
 function holdWrite(t,path) {

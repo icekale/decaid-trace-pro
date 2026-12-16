@@ -125,7 +125,7 @@ test('bean and grinder context changes are minimal and participate in conflict d
 test('device controls refuse stale, unknown GHC, changed settings and overlapping commands',async()=>{
   const host = new Gateway('http://localhost',()=>{})
   Object.assign(host,{online:true, state:'idle',machineTime:performance.now(),workflowReady:true,info:{GHC:false},settings:{gatewayMode:'tracking'},workflow:{rinseData:{duration:3,targetTemperature:90}}})
-  const responses={'machine/state':{state:{state:'idle'}},'machine/info':host.info,settings:host.settings,workflow:host.workflow}
+  const responses={'machine/state':{state:{state:'idle'},timestamp:new Date().toISOString()},'machine/info':host.info,settings:host.settings,workflow:host.workflow}
   const writes=[]
   host.request=async (path,method)=>method==='PUT'?writes.push(path):responses[path]
   await assert.rejects(host.control('flush',{duration:4}))
@@ -145,7 +145,7 @@ test('verify the saved operation against the host after a successful write respo
   const workflow = {profile:{steps:[]},rinseData}
   Object.assign(host,{online:true,state:'idle',machineTime:performance.now(),info:{GHC:false}})
   host.setWorkflow(workflow)
-  const responses = {'machine/state':{state:{state:'idle'}},'machine/info':host.info,settings:{gatewayMode:'tracking'},workflow}
+  const responses = {'machine/state':{state:{state:'idle'},timestamp:new Date().toISOString()},'machine/info':host.info,settings:{gatewayMode:'tracking'},workflow}
   host.request = async (path,method) => method === 'PUT' ? {...workflow,rinseData:{...rinseData,duration:6}} : responses[path]
   await assert.rejects(host.control('flush',rinseData,{duration:6}),/回读/)
   assert.equal(host.workflow.rinseData.duration,3)

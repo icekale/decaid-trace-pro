@@ -288,6 +288,33 @@ test('a host clock that steps back costs one snapshot, not a machine or scale ga
   host.disconnect()
 })
 
+test('a machine snapshot replayed when the socket reconnects neither confirms Stop nor counts as fresh', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const host = new Gateway('http://localhost', () => {})
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = host.loadWorkflow = () => {}
+  host.connect()
+  const send = state => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state,substate:'idle'},timestamp:stamp(index++)})})
+  let index = 1
+  send('idle')
+  for (let i=0;i<5;i++) send('espresso')
+  host.info = {serialNumber:'A'}
+  host.request = async () => {}
+  await host.stop()
+  host.links.get('machine').socket.onclose()
+  t.mock.timers.tick(650)
+  index = 1
+  send('idle')
+  assert.equal(events.includes('stopped'),false)
+  assert.equal(host.fresh,false)
+  index = 9
+  send('idle')
+  assert.equal(events.filter(event=>event === 'stopped').length,1)
+  host.disconnect()
+})
+
 test('fresh sleeping snapshots settle an unconfirmed start so Stop never sends a wake', async t => {
   t.mock.property(globalThis,'WebSocket',class { close() {} })
   t.mock.timers.enable({apis:['setInterval','setTimeout']})
@@ -412,11 +439,12 @@ test('a scale reading outside the recorder window or older than the last one can
   const writes = []
   host.request = async (path,method) => {
     if (method === 'PUT') writes.push(path)
-    return path === 'machine/state' ? {state:{state:'idle'}} : {serialNumber:'A',GHC:false}
+    return path === 'machine/state' ? {state:{state:'idle'},timestamp:stamp(36000)} : {serialNumber:'A',GHC:false}
   }
   host.subscribe('machine','machine/snapshot')
   host.subscribe('scale','scale/snapshot')
   const send = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  send('machine',{state:{state:'idle'},timestamp:stamp(35999)})
   send('machine',{state:{state:'idle'},timestamp:stamp(36000)})
   for (const index of [0,36030,35975]) {
     send('scale',{weight:90,timestamp:stamp(index)})
@@ -517,6 +545,7 @@ test('a device dropout preserves the current shot until another machine is ident
   const emit = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
   const device = (id,state) => emit('devices',{devices:[{id,state,type:'machine'}]})
   const frames = samples([0,0,0])
+  emit('machine',{...frames[0].machine,timestamp:stamp(-1)})
   emit('machine',frames[0].machine)
   device('machine-a','disconnected')
   assert.equal(host.machineId,'machine-a')
@@ -640,7 +669,7 @@ test('resume accepts fresh snapshots but checks identity before stopping without
   host.disconnect()
   host.connect()
   try {
-    host.links.get('machine').socket.onmessage({data:JSON.stringify(samples([0])[0].machine)})
+    for (const sample of samples([0,0])) host.links.get('machine').socket.onmessage({data:JSON.stringify(sample.machine)})
     assert.equal(host.fresh,true)
     assert.equal(host.lastSerial,'A')
     const writes = []

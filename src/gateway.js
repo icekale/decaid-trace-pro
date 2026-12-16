@@ -44,9 +44,9 @@ function hostTime(value) {
   return parts ? Date.parse(parts[1] + parts[3]) + Number('0.' + (parts[2] || '0')) * 1000 : NaN
 }
 
-function advances(item, at, data) {
+function advances(item, at, data, replays = false) {
   if (!Number.isFinite(at)) return false
-  const next = item.mark == null || at > item.mark || at === item.mark && data !== item.data
+  const next = item.mark == null ? !replays : at > item.mark || at === item.mark && data !== item.data
   item.mark = at
   item.data = data
   return next
@@ -368,7 +368,7 @@ export class Gateway {
       } else if (kind === 'machine') {
         if (this.machineDisconnected) return
         const at = hostTime(frame.timestamp)
-        if (!frame.state?.state || !advances(item, at, message.data)) return
+        if (!frame.state?.state || !advances(item, at, message.data, true)) return
         this.machineStamp = at
         const first = !this.fresh
         this.snapshot = frame
@@ -496,9 +496,10 @@ export class Gateway {
     if (!keys.length) return
     this.settingsRevision++
     this.operation = 'settings'
+    const mark = this.machineStamp
     try {
       const [current, snapshot] = await Promise.all([this.request('settings'), this.request('machine/state')])
-      if (generation !== this.generation || !this.idle || !idleState(snapshot?.state?.state)) throw localizedError(notIdle)
+      if (generation !== this.generation || !this.idle || !idleState(snapshot?.state?.state) || !(hostTime(snapshot.timestamp) >= mark)) throw localizedError(notIdle)
       this.settings = current
       if (keys.some(key => current[key] !== before[key])) throw localizedError('设置已在别处更改，请重新读取后再保存。')
       this.settings = null
@@ -522,8 +523,9 @@ export class Gateway {
     const generation = this.generation
     const identity = stamp(this.info)
     const serial = this.workflowSerial
+    const mark = this.machineStamp
     const [workflow, info, settings, snapshot] = await Promise.all(['workflow', 'machine/info', 'settings', 'machine/state'].map(path => this.request(path)))
-    if (generation !== this.generation || !this.idle || !this.workflowReady || !idleState(snapshot?.state?.state)) throw localizedError(notIdle)
+    if (generation !== this.generation || !this.idle || !this.workflowReady || !idleState(snapshot?.state?.state) || !(hostTime(snapshot.timestamp) >= mark)) throw localizedError(notIdle)
     if (identity !== stamp(info)) { this.loadInfo(); throw localizedError('机器状态已改变，请重新确认') }
     this.settings = settings
     if (!this.canWrite) throw localizedError('请先在 Decaid 开启 Tracking 模式')
@@ -541,6 +543,7 @@ export class Gateway {
     const generation = this.generation
     const identity = stamp(this.info)
     const attempt = this.attempt
+    const mark = this.machineStamp
     this.operation = 'control'
     if (section && !update) this.preflight = attempt
     try {
@@ -548,7 +551,8 @@ export class Gateway {
       if (section) paths.push('settings','workflow')
       const [snapshot, info, settings, workflow] = await Promise.all(paths.map(path => this.request(path)))
       if (attempt !== this.attempt && section && !update && this.preflight !== attempt) throw localizedError('已取消启动')
-      if (attempt !== this.attempt || generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || stamp(info) !== identity) throw localizedError('设备已改变，请重新确认')
+      if (attempt !== this.attempt || generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || !(hostTime(snapshot.timestamp) >= mark) ||
+          stamp(info) !== identity) throw localizedError('设备已改变，请重新确认')
       if (kind === 'tare') {
         if (!this.latestScale()) throw localizedError('请连接主秤')
         await this.request('scale/tare','PUT')
