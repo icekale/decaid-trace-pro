@@ -2313,3 +2313,26 @@ test('tank calibration saves the level shown when it is chosen, not when Devices
   assert.equal(get('#waterLevel').textContent,'Tank 50%')
   get('#close').click()
 })
+
+test('reloading after an archived profiles failure stays in the archived view',async t=>{
+  const {get,api}=await page(t,{language:'en'})
+  api.profiles=[{id:'demo0',profile:api.workflow.profile}]
+  const send=globalThis.fetch
+  const reads=[]
+  let fail=true
+  globalThis.fetch=async(url,options)=>{
+    if (url.pathname.endsWith('/profiles')) {
+      reads.push(url.search)
+      if (url.search==='?visibility=hidden' && fail) {fail=false;return new Response('busy',{status:503})}
+    }
+    return send(url,options)
+  }
+  get('#library').click()
+  await tick()
+  sheetButton('Archived').click()
+  await tick()
+  sheetButton('Reload').click()
+  await tick()
+  assert.deepEqual(reads,['?visibility=visible','?visibility=hidden','?visibility=hidden'])
+  assert.ok(sheetButton('Back to profiles'))
+})

@@ -279,7 +279,7 @@ export function library(ui) {
     } catch (error) {
       if (!panel.isConnected) return
       status.textContent = error.message
-      button(panel,t('重新读取'),()=>open(slot))
+      button(panel,t('重新读取'),()=>open(slot,archived))
       return
     }
     const previews = new Map()
