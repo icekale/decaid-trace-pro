@@ -209,8 +209,14 @@ function scene() {
   const index = Math.min(cursor ?? points.length - 1, points.length - 1)
   const point = points[index]
   const proposal = editing || changed() && comparing ? working : null
-  return { plan, points, index, point, inspector: cursor != null && Boolean(point), proposal, selected: isEditingStage() ? selected : -1,
-    statsSummary: summary(points,live ? null : recorder.finalMass), ghost: workspace?.ghost()?.points, stroke: preferences.stroke,
+  const inspector = cursor != null && Boolean(point)
+  const statsSummary = summary(points, recorded ? recorder.finalMass : null)
+  const stale = live && !inspector && !gateway.fresh
+  const missingCup = live && !inspector && !gateway.latestScale()
+  const selectedMass = inspector ? statsSummary.net[index] : statsSummary.netWeight
+  const netYield = stale || missingCup ? null : selectedMass
+  return { plan, points, index, point, inspector, proposal, selected: isEditingStage() ? selected : -1,
+    statsSummary, stale, missingCup, netYield, ghost: workspace?.ghost()?.points, stroke: preferences.stroke,
     live, layers, drag, threshold: preferences.threshold, stats: statsAt(points, index) }
 }
 
@@ -243,8 +249,7 @@ function showReadings(view) {
   const snapshot = fresh ? gateway.snapshot : null
   const ended = !live && !inspector && review && point
   const latest = points[points.length - 1]
-  let weight = point ? view.statsSummary.netWeight : scale?.weight
-  if (inspector) weight = view.statsSummary.net[view.index]
+  const weight = preview ? scale?.weight : view.netYield
   const yieldGoal = plan?.weight
   const target = point ? point.target : plan ? +plan.profile.steps[0][plan.profile.steps[0].pump] : null
   const pressure = point ? point.pressure : snapshot?.pressure
@@ -257,13 +262,12 @@ function showReadings(view) {
   if (showTemp) put(get('#tempDelta'),one(targetTemp)+'° · Δ '+(temperature>targetTemp?'+':'')+one(temperature-targetTemp))
   const outlet = point ? point.outlet : scale?.weightFlow
   const delta = point?.difference
-  const stale = live && !fresh && !inspector
-  const missingCup = live && !scale
+  const {stale, missingCup} = view
   const display = {
     time: point ? one(live ? latest.time : point.time) : live || fresh ? '0.0' : '—', pressure: stale ? '—' : reading(pressure),
     target: stale ? '—' : reading(target), difference: stale ? '—' : (delta > 0 ? '+' : '') + reading(delta),
     inlet: stale ? '—' : reading(inlet), outlet: stale || missingCup ? '—' : reading(outlet), temperature: stale ? '—' : one(temperature),
-    weight: stale || missingCup ? '—' : one(weight)
+    weight: one(weight)
   }
   for (const [name,node] of Object.entries(readings)) put(node, display[name])
   screenPanel.dataset.status = !fresh ? 'offline' : inspector ? 'inspect' : live ? 'pour' : review ? 'stopped' : 'ready'
@@ -288,12 +292,21 @@ function showReadings(view) {
   get('.goal').style.setProperty('--channel', flow ? 'var(--inlet)' : 'var(--target)')
   get('.deviation').classList.toggle('flag', !flow && Math.abs(delta) > preferences.threshold)
   for (const button of many('[data-layer]')) button.setAttribute('aria-pressed', layers.has(button.dataset.layer))
-  put(get('#massLabel'), ended ? recorder.verified ? t('登记液重') : recorder.finalMass != null ? t('稳定液重') : t('末帧液重') : inspector ? t('回看液重') : t('液重'))
+  let massLabel = preview ? t('秤重') : t('液重')
+  if (inspector) massLabel = t('回看液重')
+  if (ended) massLabel = recorder.verified ? t('登记液重') : recorder.finalMass != null ? t('稳定液重') : t('末帧液重')
+  put(get('#massLabel'), massLabel)
   put(get('#yield'), yieldGoal > 0 ? t('目标 ') + pretty(yieldGoal) + ' g' : t('按重停机关闭'))
-  const canWeigh = !stale && !missingCup && Number.isFinite(weight)
+  const canWeigh = Number.isFinite(view.netYield)
   get('#weightBar').style.transform = 'scaleX(' + (canWeigh && yieldGoal > 0 ? clamp(weight / yieldGoal, 0, 1) : 0) + ')'
-  const diff = yieldGoal - weight
-  let status = !canWeigh ? t('秤无数据') : yieldGoal > 0 ? (diff >= 0 ? t('还差 ') : t('超出 ')) + one(Math.abs(diff)) + ' g' : t('仅显示液重')
+  let status = canWeigh ? t('仅显示液重') : t('秤无数据')
+  if (canWeigh && yieldGoal > 0) {
+    const diff = yieldGoal - tenth(weight)
+    const amount = Math.abs(diff) < .05 ? '<0.1' : one(Math.abs(diff))
+    status = (weight < yieldGoal ? t('还差 ') : t('超出 ')) + amount + ' g'
+    if (weight >= yieldGoal && tenth(diff) === 0) status = t('达到目标液重')
+  }
+  if (preview && scale) status = plan?.dose > 0 ? t('粉量') + ' ' + pretty(plan.dose) + ' g' : ''
   if (ended && canWeigh && plan?.dose > 0) status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)
   put(get('#remaining'), status)
   chart.setAttribute('aria-valuenow', String(point?.time ?? 0))
@@ -679,6 +692,12 @@ function inspect(position) {
   cursor = position >= last ? null : clamp(position, 0, last)
   draw()
 }
+function inspectEvent(time) {
+  const position = recorder.points.findIndex(point=>point.time === time)
+  if (position < 0 || editing || !review && !gateway.brewing) return
+  cursor = cursor === position ? null : position
+  draw()
+}
 function inspectTime(event) {
   const bounds = chart.getBoundingClientRect()
   const time = (event.clientX - bounds.left - plotted.left) / (plotted.right - plotted.left) * plotted.extent
@@ -819,7 +838,7 @@ function draw() {
   showPhases(view)
   showHelp(view)
   workspace.render(view,editing)
-  const layout = [phaseKey,editing,preferences.layout,view.live,view.inspector,gateway.state,language].join('|')
+  const layout = [phaseKey,editing,preferences.layout,view.live,view.inspector,gateway.state,language,screenPanel.classList.contains('cup-expanded')].join('|')
   if (!view.live || layout!==overflowKey) {
     overflowKey = layout
     showOverflow(phases)
@@ -1135,7 +1154,8 @@ action.onclick = async () => {
 
 window.addEventListener('keydown', event => {
   if (sheet.open || event.defaultPrevented) return
-  if (event.key === 'Escape' && cursor != null) { cursor = null; draw() }
+  if (event.key === 'Escape' && screenPanel.classList.contains('cup-expanded')) get('#cup').click()
+  else if (event.key === 'Escape' && cursor != null) { cursor = null; draw() }
   else if (event.key === 'Escape' && editing) collapse()
   if (event.key === 'Enter' && event.target.matches('[data-field]') && validFields()) event.target.blur()
 })
@@ -1186,7 +1206,7 @@ function connectWorkspace() {
   const draftContext = () => gateway.displayContext(working?.context || gateway.plan?.context || {})
   workspace = studio({
     gateway, get, put, openSheet, close:closeSheet, append, preferences, update:updatePreferences, recorder,
-    draw, notice, selectProfile, draftContext, confirmStart, canStart:()=>!action.disabled && !gateway.canStop, draftPlan:()=>working || gateway.plan, parentProfile:()=>working ? parentProfile : gateway.workflow?.profileHash, changed, demo:toggleDemo,
+    draw, inspectEvent, notice, selectProfile, draftContext, confirmStart, canStart:()=>!action.disabled && !gateway.canStop, draftPlan:()=>working || gateway.plan, parentProfile:()=>working ? parentProfile : gateway.workflow?.profileHash, changed, demo:toggleDemo,
     setContext: patch => {
       if (!usable(working || gateway.plan) || conflict() || (editing && !validFields())) throw Error(t('请先核对当前意式配方和草稿。'))
       closeSheet()
@@ -1256,6 +1276,7 @@ const observer = new ResizeObserver(() => {
   requestDraw()
 })
 observer.observe(chart)
+observer.observe(get('#plot'))
 for (const node of [phases, workbar, shortcuts]) {
   observer.observe(node)
   node.addEventListener('scroll', () => showOverflow(node), { passive: true })

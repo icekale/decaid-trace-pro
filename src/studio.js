@@ -6,13 +6,18 @@ import { machinePanel, renderMachine } from './machine.js'
 import { analyze } from './analysis.js'
 import { deduct, stockSkipReason } from './inventory.js'
 import { summary } from './session.js'
-import { one, pretty, clamp, shortName } from './recipe.js'
+import { one, shortName } from './recipe.js'
+import { renderCup } from './cup.js'
+import { drawTrend } from './graph.js'
 
 const layouts = {pro:'专业',classic:'经典',simple:'极简'}
 
-export function milestones(stats, ending) {
-  const events = [[stats.first,t('首滴≈')], [stats.main,t('主萃')], [stats.peakTime,t('峰压')], [stats.decline,t('降压')]]
-  const times = events.filter(([time]) => time > 0).sort(([a],[b]) => a - b)
+function shotEvents(stats) {
+  const events = [[stats.first,t('首滴≈'),'first'], [stats.main,t('主萃'),'main'], [stats.peakTime,t('峰压'),'peakTime'], [stats.decline,t('降压'),'decline']]
+  return events.filter(([time]) => time > 0).sort(([a],[b]) => a - b)
+}
+
+export function milestones(stats, ending, times = shotEvents(stats)) {
   const durations = []
   if (ending && stats.duration > 0) durations.push([stats.duration,t('总时长')])
   if (stats.output != null) durations.push([stats.output,t('出液时长')])
@@ -233,26 +238,64 @@ export function studio(options) {
   }
   get('#layout').onclick = ()=>{
     const names = Object.keys(layouts)
-    update({layout:names[(names.indexOf(preferences.layout)+1)%names.length]})
+    const shown = get('.screen').dataset.layout
+    update({layout:names[(names.indexOf(shown)+1)%names.length]})
   }
   get('#demo').onclick = demo
   for (const node of get('#tools').children) node.onclick = ()=>machinePanel(ui,node.dataset.command)
+  const cup = get('#cup')
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  let expanded = false
+  cup.onclick = () => {
+    expanded = !expanded
+    draw()
+  }
+  const events = get('#events')
+  events.replaceChildren()
+  function renderEvents(view, ending, hidden) {
+    const times = shotEvents(view.statsSummary)
+    const [description,durations] = milestones(view.statsSummary,ending,times)
+    get('#milestones').hidden = hidden || (!description && !durations)
+    put(get('#durations'),durations)
+    for (const [index,[time,label,key]] of times.entries()) {
+      let node = events.children[index]
+      if (!node) {
+        node = button(events,'',()=>options.inspectEvent(Number(node.dataset.time)))
+        append('small','',node)
+        append('b','',node)
+      }
+      node.dataset.event = key
+      node.dataset.time = time
+      const selected = view.inspector && view.point.time === time
+      node.title = selected ? t('退出回看') : t('回看{event}',{event:label})
+      node.setAttribute('aria-pressed',selected)
+      put(node.firstElementChild,label)
+      put(node.lastElementChild,one(time)+'s')
+    }
+    while (events.children.length > times.length) events.lastElementChild.remove()
+  }
   const big = get('#bigReadings')
   big.replaceChildren()
   const labels = ['时间 s','液重 g','压力 bar','杯流 g/s']
   const large = labels.map(label=>{
     const metric = append('div','',big)
     append('small',t(label),metric)
-    return append('strong','—',metric)
+    const value = append('strong','—',metric)
+    append('canvas','',metric).setAttribute('aria-hidden','true')
+    return value
   })
 
   function render(view,editing) {
     const busy = gateway.dispensing || gateway.busy
     const screen = get('.screen')
     const aux = gateway.dispensing && !gateway.brewing
-    const layout = editing || view.inspector ? 'pro' : preferences.layout
+    const layout = editing || view.inspector && preferences.layout === 'simple' ? 'pro' : preferences.layout
     screen.dataset.layout = layout
+    if (layout !== 'classic' || aux) expanded = false
+    screen.classList.toggle('cup-expanded',expanded)
+    cup.setAttribute('aria-pressed',expanded)
     screen.classList.toggle('focused',preferences.focus && view.live && !editing)
+    screen.classList.toggle('inspecting',view.inspector)
     const recap = get('#recap')
     recap.hidden = (!recapId() && !stockMessage && !issues.size) || editing || busy || gateway.canStop
     if (recapId()) {
@@ -279,24 +322,17 @@ export function studio(options) {
     put(get('#beans'), coffee || t('咖啡豆'))
     get('#beans').setAttribute('aria-label', coffee ? t('咖啡豆 · ') + coffee : t('咖啡豆'))
     renderMachine(gateway,preferences,get,put)
-    const stats = view.statsSummary
-    const ending = view.points.length && !view.live
-    const [events, durations] = milestones(stats, ending)
-    get('#milestones').hidden = editing || aux || (!events && !durations)
-    put(get('#events'), events)
-    put(get('#durations'), durations)
-    if (layout==='classic') {
-      const mass = view.live && (!gateway.fresh || !gateway.latestScale()) ? null : stats.netWeight
-      const goal = view.plan?.weight
-      const fraction = goal > 0 && mass != null ? clamp(mass/goal,0,1) : 0
-      get('#cup').style.setProperty('--fill',fraction*100+'%')
-      get('#cup').classList.toggle('dripping',!!(view.live && gateway.fresh && gateway.latestScale() && stats.first!=null && view.point?.outlet>0))
-      put(get('#cup span'),one(mass)+' / '+pretty(goal)+' g')
+    renderEvents(view,view.points.length && !view.live,editing || aux)
+    if (layout==='classic' && !aux) {
+      const stopped = recorder.endedAt != null || gateway.sequence === 'stopping' || gateway.sequence === 'finished'
+      renderCup(view,get,put,expanded,stopped,reducedMotion.matches)
     }
     if (layout === 'simple') {
+      big.classList.toggle('has-shot',view.points.length > 1)
       put(large[1].previousElementSibling, get('#massLabel').textContent + ' g')
       for (const [index, name] of ['time','weight','pressure','outlet'].entries()) {
         put(large[index], get('[data-read=' + name + ']').textContent)
+        if (view.points.length > 1) drawTrend(large[index].nextElementSibling,view,name)
       }
     }
   }

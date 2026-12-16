@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.7.1 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.1/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.2 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.2/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -9,6 +9,12 @@ One Decaid skin includes **English and Simplified Chinese**, light and dark them
 ![Live espresso chart, shot replay, profile selection, language switch and reference overlay in Trace Pro](media/trace-pro.gif)
 
 *The demo uses Decaid’s “Two spring lever machine to 9 bar” profile and simulated readings from MockDe1 and MockScale.*
+
+## Changes in 0.7.2
+
+- **Classic** adds an expandable cup. The level follows net yield and a check marks the target when reached. Idle scale weight stays out of shot progress.
+- **Replay** keeps the cup in sync with the chart. Tap the first drop, brew, peak or decline time to inspect that moment. Tap it again to return.
+- **Minimal** shows first drop, flow time and small yield, pressure and cup flow charts below the large readings.
 
 ## Changes in 0.7.1
 
@@ -75,7 +81,13 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 
 ## Set up the dashboard
 
-Tap **Pro → Classic → Minimal** to cycle layouts. Pro gives the chart the full width. Editing and replay use this view. The sun or moon beside **Settings** changes the theme in one tap.
+Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-width Pro chart. The sun or moon beside **Settings** changes the theme in one tap.
+
+- **Classic**. Tap the cup to enlarge it and tap again to shrink it. On tablets the chart stays beside the cup. On phones the enlarged cup uses the whole chart area. Net yield sets the level, the dashed line marks the goal and a check appears when you reach it. The stream follows cup flow and stays still with reduced motion enabled. Idle readings show scale weight. Each new shot starts with an empty cup.
+- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Tap the selected time again or choose **Exit replay** to return.
+- **Minimal**. The dot under the timer marks estimated first drop. The colored section shows flow time. Small charts track yield, pressure and cup flow when there is room below the readings.
+
+[Watch the cup fill and replay a shot (10 seconds, offline demo, extraction at 3× speed)](media/trace-pro-cup.mp4)
 
 | Classic · cup and chart | Minimal · time, yield, pressure and cup flow |
 | --- | --- |

@@ -8,6 +8,22 @@ import { Demo } from '../src/demo.js'
 import { journal } from '../src/journal.js'
 import * as studio from '../src/studio.js'
 import * as graph from '../src/graph.js'
+import { cupLevel } from '../src/cup.js'
+
+test('cup level reaches the target only at the goal, with headroom for extra yield',()=>{
+  const empty = cupLevel(null,36)
+  const near = cupLevel(32.4,36)
+  const full = cupLevel(36,36)
+  const extra = cupLevel(39.6,36)
+  assert.equal(empty.percent,'')
+  assert.equal(near.percent,'90%')
+  assert.equal(cupLevel(35.99,36).percent,'99%')
+  assert.equal(full.percent,'100%')
+  assert.equal(extra.percent,'110%')
+  assert.ok(empty.surface > near.surface && near.surface > full.surface && full.surface > extra.surface)
+  assert.equal(cupLevel(40,0).percent,'')
+  assert.ok(cupLevel(40,0).surface < cupLevel(20,0).surface)
+})
 
 test('reference overlays extend plotted axes without changing the current temperature range', () => {
   const points = [{ phase: -1, time: 1, temperature: 78 }, { phase: -1, time: 2, temperature: 94 }]

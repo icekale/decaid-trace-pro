@@ -1,7 +1,7 @@
 import { t } from './i18n.js'
 import { clamp, one, pretty, segments, stageName, shortStage } from './recipe.js'
 
-function canvasContext(canvas,width,height){
+export function canvasContext(canvas,width,height){
  const density=Math.min(3,Math.max(1,window.devicePixelRatio||1))
  const pixels=Math.max(1,Math.round(width*density))
  const rows=Math.max(1,Math.round(height*density))
@@ -10,6 +10,68 @@ function canvasContext(canvas,width,height){
  context.setTransform(pixels/width,0,0,rows/height,0,0)
  context.clearRect(0,0,width,height)
  return context
+}
+
+export function drawTrend(canvas, view, key) {
+  const {width,height} = canvas.getBoundingClientRect()
+  if (!width || !height) return
+  const ctx = canvasContext(canvas,width,height)
+  const {points,statsSummary} = view
+  if (!statsSummary.duration || points.length < 2) return
+  const x = time => 6 + time / statsSummary.duration * (width - 12)
+  const style = getComputedStyle(canvas)
+  if (key === 'time') {
+    const first = statsSummary.first
+    if (first == null) return
+    const y = height * .55
+    ctx.fillStyle = style.getPropertyValue('--line')
+    ctx.fillRect(6,y-1.5,width-12,3)
+    ctx.fillStyle = style.getPropertyValue('--outlet')
+    ctx.fillRect(x(first),y-1.5,width-6-x(first),3)
+    ctx.beginPath()
+    ctx.arc(x(first),y,4,0,Math.PI*2)
+    ctx.fill()
+    return
+  }
+  const sample = (point,i) => key === 'weight' ? statsSummary.net[i] : point[key]
+  let high = 1
+  let low = 0
+  for (const [index,point] of points.entries()) {
+    const value = sample(point,index)
+    if (value == null) continue
+    high = Math.max(high,value)
+    low = Math.min(low,value)
+  }
+  const color = style.getPropertyValue('--'+key).trim()
+  const shade = ctx.createLinearGradient(0,0,0,height)
+  shade.addColorStop(0,color+'30')
+  shade.addColorStop(1,color+'00')
+  ctx.fillStyle = shade
+  ctx.strokeStyle = color
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 1.65
+  let start = null
+  let end = null
+  function finish() {
+    ctx.stroke()
+    ctx.lineTo(end,height)
+    ctx.lineTo(start,height)
+    ctx.fill()
+    start = null
+  }
+  for (const [index,point] of points.entries()) {
+    const value = sample(point,index)
+    if (start != null && (point.gap || value == null)) finish()
+    if (value == null) continue
+    const y = 3 + (high - value) / (high - low) * (height - 7)
+    end = x(point.time)
+    if (start == null) {
+      start = end
+      ctx.beginPath()
+      ctx.moveTo(start,y)
+    } else ctx.lineTo(end,y)
+  }
+  if (start != null) finish()
 }
 
 function makePen(canvas,width,height){
@@ -336,12 +398,16 @@ export function drawGraph(canvas, scene) {
   }
   if (scene.statsSummary?.first != null && !tuning) {
     const x = timeAt(scene.statsSummary.first)
-    segment(x,top,x,bottom,color('outlet'),unit,[3*unit,4*unit])
-    if (bottom - top >= size * 9) {
-      const caption = t('首滴')
+    const showLabel = bottom - top >= size * 9
+    const lineTop = showLabel ? top + size * 1.45 : top
+    segment(x,lineTop,x,bottom,color('outlet'),unit,[3*unit,4*unit])
+    if (showLabel) {
+      const caption = compact ? t('首滴') : t('首滴') + ' ' + one(scene.statsSummary.first) + 's'
       context.font = '480 ' + annotation + 'px Inter, sans-serif'
       const margin = context.measureText(caption).width / 2 + 2
-      const labelX = clamp(x, left + margin, right - margin)
+      const labelX = x - 2*margin > left ? x - margin : clamp(x + margin,left + margin,right - margin)
+      context.fillStyle = color('paper')
+      context.fillRect(labelX-margin,top+unit,2*margin,size*1.26)
       label(caption, labelX, top + size * .7, color('outlet'), 'center', annotation)
     }
   }
