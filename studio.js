@@ -1,0 +1,380 @@
+import { t } from './i18n.js'
+import { saveBookmarks, loadBookmarks, restoreBookmarks } from './preferences.js'
+import { library } from './library.js'
+import { journal } from './journal.js'
+import { machinePanel, renderMachine } from './machine.js'
+import { analyze } from './analysis.js'
+import { deduct, stockSkipReason } from './inventory.js'
+import { summary } from './session.js'
+import { one, shortName } from './recipe.js'
+import { renderCup } from './cup.js'
+import { drawTrend } from './graph.js'
+
+const layouts = {pro:'专业',classic:'经典',simple:'极简'}
+
+function shotEvents(stats) {
+  const events = [[stats.first,t('首滴≈'),'first'], [stats.main,t('主萃'),'main'], [stats.peakTime,t('峰压'),'peakTime'], [stats.decline,t('降压'),'decline']]
+  return events.filter(([time]) => time > 0).sort(([a],[b]) => a - b)
+}
+
+export function milestones(stats, ending, times = shotEvents(stats)) {
+  const durations = []
+  if (ending && stats.duration > 0) durations.push([stats.duration,t('总时长')])
+  if (stats.output != null) durations.push([stats.output,t('出液时长')])
+  const format = list => list.map(([time,label]) => label + ' ' + one(time) + 's').join(' · ')
+  return [format(times), format(durations)]
+}
+
+export function studio(options) {
+  const { get, put, gateway, openSheet, append, preferences, update, recorder, close, demo, draw } = options
+  const slots = get('#slots')
+  let ghost = null
+  const current = () => summary(recorder.points,recorder.finalMass)
+  function sheet(type,title,label,confirm) {
+    if (!openSheet(type,title,label,confirm)) return null
+    return append('section','',get('#sheetBody'),'workspace')
+  }
+  function button(parent,label,click,style='') {
+    const node = append('button',label,parent,style)
+    node.type = 'button'
+    node.onclick = click
+    return node
+  }
+  const drafts = new Map()
+  function protectForm(panel,key,inputs,version) {
+    const fields = inputs.map(input=>({input,initial:input.value}))
+    const previous = drafts.get(key)
+    if (previous) {
+      fields.forEach(({input},i)=>{
+        if (previous.edits[i]!==undefined) input.value = previous.edits[i]
+      })
+      const conflict = previous.version!==version
+      append('p',conflict ? t('底稿已更新，请核对恢复的内容。') : t('已恢复本页未保存的编辑。'),panel,conflict?'warning':'')
+    }
+    const remember = ()=>{
+      const edits = fields.map(({input,initial})=>input.value!==initial ? input.value : undefined)
+      if (edits.some(value=>value!==undefined)) drafts.set(key,{edits,version})
+      else drafts.delete(key)
+      return drafts.has(key)
+    }
+    panel.remember = remember
+    panel.discard = ()=>drafts.delete(key)
+    panel.addEventListener('input',remember)
+    panel.addEventListener('change',remember)
+  }
+  function field(panel,label,value,type='text',min,max,step) {
+    const row = append('label','',panel,'form-row')
+    append('span',label,row)
+    const input = append(type==='textarea'?'textarea':'input','',row,'entry')
+    if (type !== 'textarea') input.type = type
+    input.value = value ?? ''
+    if (type==='number') Object.assign(input,{min,max,step})
+    return input
+  }
+  function error(panel,err) {
+    if (!panel.isConnected) return
+    const issue = panel.querySelector('.warning') || append('p','',panel,'warning')
+    issue.setAttribute('role','alert')
+    issue.textContent = err.message
+    issue.scrollIntoView({block:'nearest'})
+  }
+  function submit(panel,label,save) {
+    const node = button(panel,label,async()=>{
+      node.disabled = true
+      try { await save(); panel.discard?.() }
+      catch (err) { error(panel,err) }
+      finally { node.disabled = false; draw() }
+    },'emphasis')
+    return node
+  }
+  const referenceKey = 'trace-pro:reference'
+  let reference = ''
+  let loading = false
+  try { if (!gateway.demo) reference = localStorage.getItem(referenceKey) || '' } catch {}
+  function setGhost(value) {
+    ghost = value
+    reference = value?.record.id || ''
+    try { if (!gateway.demo) localStorage.setItem(referenceKey,reference) }
+    catch { options.notice(t('参考曲线仅在本次打开期间有效。')) }
+    draw()
+  }
+  async function loadReference() {
+    if (!reference || ghost || loading || gateway.demo || !gateway.online) return
+    loading = true
+    const key = reference
+    try {
+      const record = await gateway.request('shots/'+encodeURIComponent(key))
+      if (key!==reference || !gateway.online || record?.id!==key) return
+      ghost = analyze(record)
+      draw()
+    } catch (err) {
+      if (key===reference && err.status===404) setGhost(null)
+    } finally { loading = false }
+  }
+  const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,reference:()=>reference}
+  const curves = library(ui)
+  const book = journal(ui)
+  const pending = new Map()
+  const issues = new Map()
+  let finished = ''
+  let savedId = ''
+  let interrupted = false
+  let serviceCycle = false
+  let earlyRecord = null
+  let stockMessage = null
+  const recapId = ()=>finished && finished===savedId ? finished : ''
+  function resetShot(changedMachine=false) {
+    if (changedMachine) {
+      for (const shot of pending.values()) clearTimeout(shot.expiry)
+      pending.clear()
+      issues.clear()
+    }
+    serviceCycle = ['cleaning','calibrate'].includes(gateway.workflow?.profile?.beverage_type)
+    finished = savedId = ''
+    stockMessage = earlyRecord = null
+    interrupted = false
+  }
+  function interruptStock(disconnected=false) {
+    interrupted = true
+    if (disconnected) {
+      for (const id of pending.keys()) missingRecord(id)
+    }
+    const current = pending.get(recorder.shotId)
+    if (current) current.interrupted = true
+    if (!serviceCycle && preferences.autoStock && !gateway.demo && recorder.points.length && !savedId && recorder.shotId) {
+      issues.set(recorder.shotId,()=>t('记录中断，请核对批次余量。'))
+    }
+  }
+  function missingRecord(id) {
+    const shot = pending.get(id)
+    if (shot?.autoStock && preferences.autoStock) issues.set(id,()=>t('未读取到保存记录，请核对批次余量。'))
+    clearTimeout(shot?.expiry)
+    pending.delete(id)
+  }
+  function ended() {
+    const id = recorder.shotId
+    if (serviceCycle || !id || !recorder.points.length) return
+    const autoStock = preferences.autoStock && !gateway.demo
+    const partial = recorder.partial || recorder.points.some(point=>point.gap)
+    const pouring = recorder.points.some(point=>point.pouring)
+    const expiry = setTimeout(()=>{missingRecord(id);draw()},45000)
+    pending.set(id,{autoStock,partial,points:[{pouring}],interrupted,expiry})
+    if (earlyRecord) {
+      recorder.saved(earlyRecord)
+      void saved(earlyRecord)
+      earlyRecord = null
+    }
+  }
+  function completed() {
+    finished = recorder.shotId
+  }
+  async function saved(record) {
+    const id = record?.id
+    if (!id) return
+    if (recorder.active && id===recorder.shotId) { earlyRecord = record; return }
+    const shot = pending.get(id)
+    if (!shot) return
+    clearTimeout(shot.expiry)
+    pending.delete(id)
+    if (id===recorder.shotId) savedId = id
+    if (!shot.autoStock || !preferences.autoStock) return
+    const workflow = record.workflow
+    if (workflow?.profile?.beverage_type !== 'espresso') return
+    if (!workflow.context?.beanBatchId) {
+      if (savedId===id) stockMessage = ()=>t('未关联批次')
+      return
+    }
+    const {measurements,...metadata} = record
+    const reason = ()=>stockSkipReason(metadata,shot,shot.interrupted)
+    if (reason()) { issues.set(id,reason); return }
+    const machine = gateway.machineId
+    try {
+      const result = await deduct(gateway,record,true)
+      if (machine!==gateway.machineId) return
+      if (result==='disabled' || result==='remote') {
+        const message = result==='disabled' ? ()=>t('自动扣库存已关闭，请核对余量。') : ()=>t('库存由另一台设备管理。')
+        if (savedId===id) stockMessage = message
+        else issues.set(id,message)
+        update({autoStock:false})
+        return
+      }
+      if (savedId!==id) return
+      if (result==='dye') stockMessage = ()=>t('由 DYE2 管理')
+      else stockMessage = ()=>result ? t('已扣库存') : t('此杯已扣库存')
+    } catch (err) {
+      if (gateway.machineId!==machine) return
+      issues.set(id,err.localize || (()=>err.message))
+      if (err.storageUnavailable) update({autoStock:false})
+    } finally { draw() }
+  }
+  get('#recap').onclick = ()=>{
+    if (!issues.size) {
+      if (recapId()) return book.shot(recapId(),true,stockMessage?.())
+      const panel = sheet('stock',t('本杯库存'))
+      if (!panel) return
+      append('p',stockMessage?.(),panel)
+      button(panel,t('我的咖啡豆'),book.beans)
+      if (savedId) button(panel,t('萃取详情'),()=>book.shot(savedId))
+      return
+    }
+    const panel = sheet('stock',t('核对库存'))
+    if (!panel) return
+    if (recapId()) button(panel,t('萃取总结'),()=>book.shot(recapId(),true,stockMessage?.()))
+    button(panel,t('我的咖啡豆'),book.beans)
+    for (const [id,message] of issues) {
+      append('p',message(),panel)
+      button(panel,t('萃取详情')+' · '+id,()=>book.shot(id))
+      button(panel,t('已核对'),()=>{issues.delete(id);close();draw()})
+    }
+  }
+  get('#beans').onclick = book.beans
+  get('#shots').onclick = ()=>book.history()
+  get('#ghost').onclick = ()=>{
+    const panel = sheet('comparison',t('参考 · ')+shortName(ghost.title))
+    if (!panel) return
+    append('p',t('同色点线对应历史记录的压力、进水、杯流和液重。'),panel)
+    book.comparison(panel,ghost.stats,current())
+    button(panel,t('移除参考曲线'),()=>{ui.setGhost(null);close()})
+  }
+  get('#layout').onclick = ()=>{
+    const names = Object.keys(layouts)
+    const shown = get('.screen').dataset.layout
+    update({layout:names[(names.indexOf(shown)+1)%names.length]})
+  }
+  get('#demo').onclick = demo
+  for (const node of get('#tools').children) node.onclick = ()=>machinePanel(ui,node.dataset.command)
+  const cup = get('#cup')
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  let expanded = false
+  cup.onclick = () => {
+    expanded = !expanded
+    draw()
+  }
+  const events = get('#events')
+  events.replaceChildren()
+  function renderEvents(view, ending, hidden) {
+    const times = shotEvents(view.statsSummary)
+    const [description,durations] = milestones(view.statsSummary,ending,times)
+    get('#milestones').hidden = hidden || (!description && !durations)
+    put(get('#durations'),durations)
+    for (const [index,[time,label,key]] of times.entries()) {
+      let node = events.children[index]
+      if (!node) {
+        node = button(events,'',()=>options.inspectEvent(Number(node.dataset.time)))
+        append('small','',node)
+        append('b','',node)
+      }
+      node.dataset.event = key
+      node.dataset.time = time
+      const selected = view.inspector && view.point.time === time
+      node.title = selected ? t('退出回看') : t('回看{event}',{event:label})
+      node.setAttribute('aria-pressed',selected)
+      put(node.firstElementChild,label)
+      put(node.lastElementChild,one(time)+'s')
+    }
+    while (events.children.length > times.length) events.lastElementChild.remove()
+  }
+  const big = get('#bigReadings')
+  big.replaceChildren()
+  const labels = ['时间 s','液重 g','压力 bar','杯流 g/s']
+  const large = labels.map(label=>{
+    const metric = append('div','',big)
+    append('small',t(label),metric)
+    const value = append('strong','—',metric)
+    append('canvas','',metric).setAttribute('aria-hidden','true')
+    return value
+  })
+
+  function render(view,editing) {
+    const busy = gateway.dispensing || gateway.busy
+    const screen = get('.screen')
+    const aux = gateway.dispensing && !gateway.brewing
+    const layout = editing || view.inspector && preferences.layout === 'simple' ? 'pro' : preferences.layout
+    screen.dataset.layout = layout
+    if (layout !== 'classic' || aux) expanded = false
+    screen.classList.toggle('cup-expanded',expanded)
+    cup.setAttribute('aria-pressed',expanded)
+    screen.classList.toggle('focused',preferences.focus && view.live && !editing)
+    screen.classList.toggle('inspecting',view.inspector)
+    const recap = get('#recap')
+    recap.hidden = (!recapId() && !stockMessage && !issues.size) || editing || busy || gateway.canStop
+    if (recapId()) {
+      const mass = view.points.length ? view.statsSummary.netWeight : current().netWeight
+      put(recap,t('萃取总结')+' · '+(issues.size ? t('核对库存') : one(mass)+' g'))
+    } else if (issues.size || stockMessage) put(recap,issues.size ? t('核对库存') : stockMessage())
+    screen.classList.toggle('aux',aux)
+    screen.classList.toggle('demoing',!!gateway.demo)
+    slots.hidden = editing || busy
+    get('.dock').classList.toggle('dispensing', gateway.canStop)
+    get('#tools').hidden = editing || gateway.canStop
+    get('#shortcuts').hidden = gateway.dispensing && !gateway.demo && !ghost
+    get('#shortcuts').classList.toggle('solo',slots.hidden)
+    get('#demo').hidden = !gateway.demo && gateway.fresh
+    put(get('#demo'),gateway.demo ? t('演示 · 退出') : t('离线演示'))
+    get('#demo').disabled = busy
+    get('#layout').disabled = editing
+    get('#ghost').hidden = !ghost
+    get('#ghost').disabled = busy
+    get('#beans').disabled = get('#shots').disabled = busy
+    put(get('#layout'),t(layouts[layout]))
+    const coffee = options.draftContext().coffeeName
+    get('#beans').classList.toggle('selected-bean', Boolean(coffee))
+    put(get('#beans'), coffee || t('咖啡豆'))
+    get('#beans').setAttribute('aria-label', coffee ? t('咖啡豆 · ') + coffee : t('咖啡豆'))
+    renderMachine(gateway,preferences,get,put)
+    renderEvents(view,view.points.length && !view.live,editing || aux)
+    if (layout==='classic' && !aux) {
+      const stopped = recorder.endedAt != null || gateway.sequence === 'stopping' || gateway.sequence === 'finished'
+      renderCup(view,get,put,expanded,stopped,reducedMotion.matches)
+    }
+    if (layout === 'simple') {
+      big.classList.toggle('has-shot',view.points.length > 1)
+      put(large[1].previousElementSibling, get('#massLabel').textContent + ' g')
+      for (const [index, name] of ['time','weight','pressure','outlet'].entries()) {
+        put(large[index], get('[data-read=' + name + ']').textContent)
+        if (view.points.length > 1) drawTrend(large[index].nextElementSibling,view,name)
+      }
+    }
+  }
+  function translate() {
+    curves.renderSlots()
+    labels.forEach((label,index) => put(large[index].previousElementSibling, t(label)))
+  }
+  function bookmarks(restore) {
+    const title = restore ? t('从 Decaid 恢复') : t('备份到 Decaid')
+    const panel = sheet('bookmarks',title)
+    if (!panel) return
+    append('p',restore ? t('恢复会替换收藏和标记。新版备份也会恢复界面设置和参考曲线，自动扣库存需在本机重新开启。') : t('将界面设置、参考曲线、常用位、收藏、最近使用和最佳标记备份到 Decaid，覆盖上次备份。'),panel)
+    submit(panel,title,async()=>{
+      if (restore) {
+        const data = await loadBookmarks(gateway)
+        if (!panel.isConnected) return
+        restoreBookmarks(data)
+        curves.restore(data.library)
+        book.restore(data.best)
+        if (data.preferences) {
+          ghost = null
+          reference = data.reference || ''
+          update(data.preferences)
+          void loadReference()
+        }
+      } else {
+        const data = {library:curves.snapshot(), best:book.snapshot(),preferences:{...preferences},reference:reference || null}
+        if (!await saveBookmarks(gateway,data)) {
+          if (!panel.isConnected) return
+          const confirm = sheet('bookmarks',t('本机收藏为空'),t('确认覆盖备份'),async()=>{
+            await saveBookmarks(gateway,data,true)
+            options.notice(t('已备份到 Decaid。'))
+          })
+          if (confirm) append('p',t('本机没有常用曲线、收藏或最佳标记。继续会覆盖 Decaid 上的备份。换设备后，请取消并选择「从 Decaid 恢复」。'),confirm)
+          return
+        }
+      }
+      if (panel.isConnected) {
+        close()
+        options.notice(restore ? t('已恢复收藏和标记。') : t('已备份到 Decaid。'))
+      }
+    })
+  }
+  return {curves,render,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,saved,ghost:()=>ghost}
+}
