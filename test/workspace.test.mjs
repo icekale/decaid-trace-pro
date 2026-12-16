@@ -131,6 +131,21 @@ test('backup accepts hidden metrics in tap order and rejects invalid or duplicat
   }
 })
 
+test('v2 backups accept the old sound switch alone and retain a new sound choice',async()=>{
+  const host=example()
+  host.demo=false
+  const library={pins:Array(5).fill(null),stars:['profile'],recent:[]}
+  const preferences={...defaults('unified'),chime:false,chimeTone:'rise'}
+  await saveBookmarks(host,{preferences,library,best:[]})
+  assert.equal((await loadBookmarks(host)).preferences.chimeTone,'rise')
+  delete host.store.get('store/trace-pro/bookmarks').preferences.chimeTone
+  const legacy=await loadBookmarks(host)
+  assert.equal(legacy.preferences.chime,false)
+  assert.equal(legacy.preferences.chimeTone,'ding')
+  const invalid=readPreferences('unified',{getItem:()=>JSON.stringify({chimeTone:'toString'})})
+  assert.equal(invalid.chimeTone,'ding')
+})
+
 test('history profile filters use original titles while keyword search accepts fragments',async()=>{
   const host = example()
   const title = host.shots[0].workflow.profile.title

@@ -225,9 +225,9 @@ export function journal(ui) {
     return list()
   }
 
-  async function list() {
-    const panel = sheet('shots',pick ? t('选择第二杯 B') : t('萃取历史'))
-    if (!panel) return
+  const list = ()=>showHistory()
+
+  function historyFilters(panel,active) {
     const actions = append('div','',panel,'filters')
     const open = button(actions,t('筛选'),()=>{
       form.hidden = controls.hidden = !form.hidden
@@ -242,6 +242,7 @@ export function journal(ui) {
     button(actions,t('萃取统计'),()=>trends(ui,list))
     if (pick) button(actions,t('取消对比'),()=>{pick=null;list()})
     if (ui.reference?.() || ui.ghost()) button(actions,t('移除参考曲线'),()=>{setGhost(null);close()})
+    if (!pick) button(actions,t('管理'),()=>showHistory(new Map()),'manage-shots')
     const form = append('div','',panel,'history-filters')
     const inputs = {}
     const search = append('input','',form,'entry')
@@ -299,9 +300,6 @@ export function journal(ui) {
     const filtered = Object.keys(filters).some(key=>key!=='best')
     open.setAttribute('aria-pressed',filtered)
     form.hidden = controls.hidden = !filtered
-    const wait = append('p',t('读取中…'),panel)
-    const rows = append('div','',panel)
-    const active = ()=>panel.isConnected
     if (filtered) void loadTitles()
     async function choices() {
       const [beans,batches,mills] = await Promise.all(['beans','bean-batches','grinders'].map(path=>request(path).catch(()=>[])))
@@ -317,6 +315,131 @@ export function journal(ui) {
     }
     apply.disabled = true
     choices().catch(err=>error(panel,err)).finally(()=>{apply.disabled=false})
+  }
+
+  function selectionBar(panel,selected) {
+    const bar = append('div','',panel,'filters shot-selection')
+    const count = append('strong','',bar)
+    count.setAttribute('role','status')
+    const rows = new Map()
+    const allSelected = ()=>[...rows.keys()].every(record=>selected.has(record.id))
+    const all = button(bar,'',()=>{
+      const remove = allSelected()
+      for (const record of rows.keys()) {
+        if (remove) selected.delete(record.id)
+        else selected.set(record.id,record)
+      }
+      refresh()
+    })
+    const download = button(bar,t('导出所选'),()=>exportSelected(selected))
+    button(bar,t('取消'),list)
+    const remove = button(bar,t('删除'),()=>confirmDelete(selected),'delete-shots')
+    function refresh() {
+      count.textContent = t('已选 {n} 杯',{n:selected.size})
+      all.disabled = !rows.size
+      all.textContent = rows.size && allSelected() ? t('取消全选本页') : t('全选本页')
+      download.disabled = remove.disabled = !selected.size
+      for (const [record,row] of rows) row.setAttribute('aria-pressed',selected.has(record.id))
+    }
+    refresh()
+    return {
+      add(record,row) {
+        rows.set(record,row)
+        row.onclick = ()=>{
+          if (!selected.delete(record.id)) selected.set(record.id,record)
+          refresh()
+        }
+      },
+      refresh
+    }
+  }
+
+  async function exportSelected(selected) {
+    const panel = sheet('exportShots',t('导出所选')+' · '+countLabel(selected.size,'杯'))
+    if (!panel) return
+    button(panel,t('返回选择'),()=>showHistory(selected))
+    const wait = append('p',t('读取中…'),panel)
+    const results = []
+    let loaded = 0
+    await detailsFor(gateway,[...selected.values()],()=>panel.isConnected,(value,index)=>{
+      results[index] = value
+      wait.textContent = t('读取中…')+' '+(++loaded)+' / '+selected.size
+    })
+    if (!panel.isConnected) return
+    wait.remove()
+    if (!results.every(Boolean)) return error(panel,Error(t('部分记录读取失败，请返回选择后重试。')))
+    exportActions(ui,panel,results)
+  }
+
+  function confirmDelete(selected) {
+    const panel = sheet('deleteShots',t('永久删除 {n} 杯记录？',{n:selected.size}))
+    if (!panel) return
+    const stars = new Set(best.values())
+    append('p',gateway.demo ? t('仅删除本次演示中的记录。') : t('记录、曲线、评分和笔记将从 Decaid 永久删除，无法撤销。已扣的咖啡豆库存不会退回。'),panel,'warning')
+    const actions = append('div','',panel,'filters shot-selection')
+    const cancel = button(actions,t('取消'),()=>showHistory(selected))
+    const confirm = button(actions,t('确认删除'),async()=>{
+      if (!panel.isConnected || confirm.disabled) return
+      confirm.disabled = cancel.disabled = true
+      await deleteShots(panel,selected,progress)
+    },'delete-shots')
+    const progress = append('span','',actions)
+    progress.setAttribute('role','status')
+    const records = append('ul','',panel,'delete-list')
+    for (const record of selected.values()) {
+      const line = append('li',compact([date(record.timestamp),shortName(record.workflow?.profile?.title)]),records)
+      if (stars.has(record.id)) append('span',t('★ 最佳'),line,'journal-best')
+      if (ui.reference()===record.id) append('span',t('参考曲线'),line,'journal-best')
+    }
+  }
+
+  async function deleteShot(shotId) {
+    const path = 'shots/'+id(shotId)
+    try {
+      const result = await request(path,'DELETE')
+      if (result?.success && result.id===shotId) return true
+    } catch (err) {
+      if (err.status===404) return true
+    }
+    try { await request(path) }
+    catch (err) { return err.status===404 }
+    return false
+  }
+
+  async function deleteShots(panel,selected,progress) {
+    const total = selected.size
+    let processed = 0
+    let storageFailed = false
+    for (const shotId of selected.keys()) {
+      if (!panel.isConnected || gateway.canStop || !gateway.online) break
+      progress.textContent = t('正在删除 {current} / {total}',{current:++processed,total})
+      if (!await deleteShot(shotId)) continue
+      selected.delete(shotId)
+      invalidateUsage(gateway)
+      for (const [bean,marked] of best) {
+        if (marked!==shotId) continue
+        best.delete(bean)
+        try { if (!gateway.demo) localStorage.setItem(bestKey,JSON.stringify([...best])) }
+        catch { storageFailed = true }
+      }
+      ui.forgetShot(shotId)
+    }
+    if (!panel.isConnected) return
+    const message = compact([t('已删除 {n} 杯',{n:total-selected.size}),
+      selected.size && t('{n} 杯未确认，请核对后重试。',{n:selected.size}),
+      storageFailed && t('本机存储空间不足，标记未保存。')])
+    return showHistory(selected.size ? selected : null,message)
+  }
+
+  async function showHistory(selected=null,message='') {
+    const panel = sheet('shots',pick ? t('选择第二杯 B') : t('萃取历史'))
+    if (!panel) return
+    const active = ()=>panel.isConnected
+    if (message) append('p',message,panel,selected?'warning':'').setAttribute('role','status')
+    const selection = selected && selectionBar(panel,selected)
+    if (!selection) historyFilters(panel,active)
+    const wait = append('p',t('读取中…'),panel)
+    const rows = append('div','',panel)
     try {
       const {best:onlyBest,...query} = filters
       const size = 20
@@ -327,7 +450,10 @@ export function journal(ui) {
         page = {total:matches.length,items:matches.slice(offset,offset+size)}
       } else page = await request('shots?'+new URLSearchParams({...query,offset,limit:size}))
       if (!active()) return
-      if (offset && !page.items.length) { offset = Math.max(0,offset-size); return list() }
+      if (offset && !page.items.length) {
+        offset = Math.max(0,Math.min(offset-size,Math.floor((page.total-1)/size)*size))
+        return showHistory(selected,message)
+      }
       wait.textContent = page.items.length ? (offset+1)+'–'+(offset+page.items.length)+' / '+countLabel(page.total,'杯') : t('暂无记录。')
       const stats = []
       for (const record of page.items) {
@@ -338,16 +464,19 @@ export function journal(ui) {
         if (pick?.record.id===record.id) row.disabled = true
         append('small',date(record.timestamp),row.firstElementChild,'journal-date')
         if (stars.has(record.id)) append('span',t('★ 最佳'),row.querySelector('strong'),'journal-best')
+        if (selection && ui.reference()===record.id) append('span',t('参考曲线'),row.querySelector('strong'),'journal-best')
+        selection?.add(record,row)
         stats.push(row.querySelector('.journal-aside small'))
       }
-      if (offset) button(panel,t('上一页'),()=>{offset-=size;list()})
-      if (offset+size < page.total) button(panel,t('下一页'),()=>{offset+=size;list()})
+      selection?.refresh()
+      if (offset) button(panel,t('上一页'),()=>{offset-=size;showHistory(selected)})
+      if (offset+size < page.total) button(panel,t('下一页'),()=>{offset+=size;showHistory(selected)})
       const results = []
       await detailsFor(gateway,page.items,active,(value,i)=>{
         stats[i].textContent = value ? pretty(value.dose)+' → '+pretty(value.stats.netWeight)+' g · '+ratioText(value)+' · '+pretty(value.stats.duration)+' s' : '—'
         results[i] = value
       })
-      if (active() && results.length && results.every(Boolean)) {
+      if (!selection && active() && results.length && results.every(Boolean)) {
         append('small',t('导出本页记录'),panel)
         exportActions(ui,panel,results)
       }

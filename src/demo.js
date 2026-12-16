@@ -224,6 +224,10 @@ export class Demo extends Gateway {
     if (!key) return rows.map(row=>this.sampleRow(row))
     const row = rows.find(row=>row.id===key)
     if (!row) throw localizedError('记录不存在')
+    if (type==='shots' && method==='DELETE') {
+      rows.splice(rows.indexOf(row),1)
+      return {success:true,id:key}
+    }
     if (body?.annotations) Object.assign(row.annotations,body.annotations)
     else if (body) Object.assign(row,body)
     return this.sampleRow(row)

@@ -89,6 +89,31 @@ test('demo signals completion and the local switch defaults on and survives relo
   } finally { demo.disconnect() }
 })
 
+test('five short distinct envelopes play one buffer per cue, with the original ding as fallback',()=>{
+  const bell=new Bell()
+  const output=[]
+  bell.context={
+    state:'running',sampleRate:44100,
+    createBuffer(channels,length){
+      const samples=new Float32Array(length)
+      return {getChannelData:()=>samples}
+    },
+    createBufferSource(){return {connect(){},stop(){},start(){output.push(this.buffer.getChannelData(0))}}}
+  }
+  for (const tone of ['ding','wood','soft','double','rise','unknown']) assert.ok(bell.play(tone))
+  assert.equal(output.length,6)
+  assert.deepEqual(output[0],output[5])
+  const shapes=new Set()
+  for (const data of output) {
+    assert.ok(data.length<=44100*1.5)
+    assert.ok(data.every(value=>Math.abs(value)<1))
+    assert.ok(data.some(value=>Math.abs(value)>.05))
+    assert.ok(Math.abs(data.at(-1))<.001)
+    shapes.add(Buffer.from(data.buffer).toString('base64'))
+  }
+  assert.equal(shapes.size,5)
+})
+
 test('audio errors are contained and a disabled or locked context never schedules a delayed bell', async () => {
   const unavailable = new Bell()
   assert.equal(await unavailable.unlock(),false)
