@@ -8,7 +8,7 @@ import { Gateway } from '../src/gateway.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A'}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A', capabilities=[]}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
@@ -59,7 +59,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   if (!scale) workflow.context.targetYield=0
   const stock = {id:'batch',beanId:'bean',weightRemaining:168}
   const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC:true},
-    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
+    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[],'machine/capabilities':{capabilities}}
   globalThis.fetch = async(url,options)=>{
     const path = url.pathname.slice(8)
     if (history && path.startsWith('shots')) {
@@ -2676,4 +2676,24 @@ test('hot water shows its requested target instead of the mixer reading',async t
   await advance()
   assert.equal(get('#process').hidden,false)
   assert.equal(get('#process h2').textContent,'热水 · 目标 80.0 °C')
+})
+
+test('a Bengle pressure stage can keep and edit a flow limiter above 12 mL/s',async t=>{
+  const {get,api,emit,advance,writes}=await page(t,{capabilities:['integratedScale']})
+  api['machine/state']={state:{state:'idle'}}
+  api.workflow.profile.steps[1].limiter={value:20,range:1}
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('[data-phase="1"]').click()
+  get('#options').click()
+  const limit=get('#value-limit')
+  assert.equal(limit.value,'20')
+  assert.equal(limit.validity.valid,true)
+  editNumber(get,'limit',18)
+  assert.equal(limit.validity.valid,true)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.deepEqual(api.workflow.profile.steps[1].limiter,{value:18,range:1})
 })

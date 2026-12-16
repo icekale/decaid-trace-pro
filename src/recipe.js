@@ -18,6 +18,9 @@ export const exitKey = step => step.exit ? step.exit.type + '-' + step.exit.cond
 export const metric = value => typeof value === 'number' && Number.isFinite(value) ? value : null
 const numeric = value => value == null || value === '' ? null : metric(Number(value))
 const within = (value, min, max) => numeric(value) !== null && +value >= min && +value <= max
+let flowLimit = 12
+export const setFlowLimit = value => { flowLimit = value }
+export const limitCeiling = step => step.pump === 'pressure' ? flowLimit : 12
 const modes = ['pressure', 'flow']
 const equal = (first, second) => JSON.stringify(first) === JSON.stringify(second)
 
@@ -93,7 +96,7 @@ export function planIssue(plan) {
     if (!within(step.volume, 0, 1023) || step.weight != null && !within(step.weight, 0, 500)) return stageIssue(index, '体积或阶段液重无效')
     if (step.exit && (!modes.includes(step.exit.type) || !['over', 'under'].includes(step.exit.condition) ||
         !within(step.exit.value, 0, 12))) return stageIssue(index, '退出条件无效')
-    if (step.limiter && (!within(step.limiter.value, 0, 12) || !within(step.limiter.range, 0, 15.9))) return stageIssue(index, '上限无效')
+    if (step.limiter && (!within(step.limiter.value, 0, limitCeiling(step)) || !within(step.limiter.range, 0, 15.9))) return stageIssue(index, '上限无效')
   }
   if (!profile.steps.some(step => +step.seconds > 0)) return () => t('至少一段需要有效时长')
   return null

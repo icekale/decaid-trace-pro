@@ -1,5 +1,5 @@
 import { localizedError, t } from './i18n.js'
-import { checkPlan, fingerprint, metric, patchOf, planIssue, planOf } from './recipe.js'
+import { checkPlan, fingerprint, metric, patchOf, planIssue, planOf, setFlowLimit } from './recipe.js'
 
 export const idleState = state => state === 'idle' || state === 'schedIdle'
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
@@ -245,8 +245,10 @@ export class Gateway {
     const revision = ++this.settingsRevision
     const generation = this.generation
     try {
-      const [info, settings] = await Promise.all([this.request('machine/info'), this.request('settings')])
+      const [info, settings, capabilities] = await Promise.all([this.request('machine/info'), this.request('settings'),
+        this.request('machine/capabilities').catch(() => null)])
       if (generation !== this.generation || revision !== this.settingsRevision) return
+      setFlowLimit(capabilities?.capabilities?.includes?.('integratedScale') ? 20 : 12)
       this.info = info
       this.lastSerial = info?.serialNumber || null
       this.settings = settings

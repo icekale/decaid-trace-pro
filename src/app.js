@@ -8,7 +8,7 @@ import { Completion, Bell } from './chime.js'
 import { Demo } from './demo.js'
 import { Recorder, statsAt, summary, weightNotice } from './session.js'
 import { drawGraph, nearestNode } from './graph.js'
-import { baseline, checkPlan, clamp, control, copy, DraftEdits, exitKey, exits, fingerprint,
+import { baseline, checkPlan, clamp, control, copy, DraftEdits, exitKey, exits, fingerprint, limitCeiling,
   maxSteps, mergePlan, one, patchOf, planOf, pretty, reachedGoal, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
 
 const get = selector => document.querySelector(selector)
@@ -672,7 +672,7 @@ function fieldSpec(key) {
     goal: [t('目标'), units[step.pump], 0, 12, .1, +step[step.pump]],
     duration: [t('最长'), 's', 0, 127, +step.seconds >= 13 ? 1 : .1, +step.seconds],
     threshold: [t('阈值'), units[step.exit?.type], 0, 12, .1, +step.exit?.value],
-    limit: [lower ? t('压力上限') : t('进水上限'), lower ? 'bar' : 'mL/s', .1, 12, .1, +step.limiter?.value],
+    limit: [lower ? t('压力上限') : t('进水上限'), lower ? 'bar' : 'mL/s', .1, limitCeiling(step), .1, +step.limiter?.value],
     stageTemp: [t('段温'), '°C', 0, 100, .5, +step.temperature],
     stageWeight: [t('段液重'), 'g', 0, 500, .5, +(step.weight ?? 0)],
     volume: [t('段水量'), 'mL', 0, 1023, 1, +step.volume]

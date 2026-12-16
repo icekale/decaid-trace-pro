@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Gateway } from '../src/gateway.js'
 import { Demo } from '../src/demo.js'
-import { fingerprint, planOf, patchOf, mergePlan } from '../src/recipe.js'
+import { checkPlan, fingerprint, planOf, patchOf, mergePlan } from '../src/recipe.js'
 import { deduct, setStockDevice, compactStock } from '../src/inventory.js'
 import { detailsFor, profileUsage } from '../src/analysis.js'
 
@@ -28,6 +28,38 @@ test('scheduled idle accepts verified settings and start but still enforces GHC 
   await host.saveSettings({...settings},{blockOnNoScale:false})
   await host.start(fingerprint(workflow))
   assert.deepEqual(writes,['settings','machine/state/espresso'])
+})
+
+test('a 20 mL/s flow limiter is accepted only on pressure stages of a Bengle',async()=>{
+  const host = new Gateway('http://localhost',()=>{})
+  const workflow = new Demo(()=>{}).workflow
+  const [fill,hold] = workflow.profile.steps
+  hold.limiter = {value:20,range:1}
+  host.setWorkflow(workflow)
+  Object.assign(host,{online:true,state:'idle',machineTime:performance.now()})
+  host.latestScale=()=>({weight:0})
+  const responses = {'machine/info':{serialNumber:'A',GHC:false,model:'Bengle'},settings:{gatewayMode:'tracking'}}
+  host.request=async path=>responses[path]
+  const load = async capabilities=>{
+    responses['machine/capabilities'] = {capabilities}
+    await host.loadInfo()
+    return host.startBlock
+  }
+  assert.equal(await load([]),'profile')
+  assert.equal(await load(['cupWarmer','integratedScale','stopAtWeight']),'')
+  hold.limiter.value = 20.1
+  assert.ok(checkPlan(planOf(workflow)))
+  hold.limiter.value = 20
+  fill.limiter = {value:13,range:1}
+  assert.ok(checkPlan(planOf(workflow)))
+  delete fill.limiter
+  assert.equal(checkPlan(planOf(workflow)),'')
+  host.request=async path=>{
+    if (path==='machine/capabilities') throw Error('missing')
+    return responses[path]
+  }
+  await host.loadInfo()
+  assert.equal(host.startBlock,'profile')
 })
 
 test('presence heartbeats are throttled and only sent online for real interaction in foreground',()=>{
