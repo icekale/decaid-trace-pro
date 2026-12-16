@@ -7,8 +7,8 @@ import { analyze } from './analysis.js'
 import { deduct, stockSkipReason } from './inventory.js'
 import { summary } from './session.js'
 import { one, shortName } from './recipe.js'
-import { renderCup } from './cup.js'
-import { drawTrend } from './graph.js'
+import { cupLevel, renderCup } from './cup.js'
+import { drawDial, drawTrend } from './graph.js'
 
 const layouts = {pro:'专业',classic:'经典',simple:'极简'}
 
@@ -294,14 +294,63 @@ export function studio(options) {
   }
   const big = get('#bigReadings')
   big.replaceChildren()
-  const labels = ['时间 s','液重 g','压力 bar','杯流 g/s']
-  const large = labels.map(label=>{
-    const metric = append('div','',big)
-    append('small',t(label),metric)
-    const value = append('strong','—',metric)
-    append('canvas','',metric).setAttribute('aria-hidden','true')
-    return value
-  })
+  function metric(key,unit,dial) {
+    const row = append('div','',big,dial ? 'dial' : 'signal')
+    row.dataset.metric = key
+    const label = append('small','',row)
+    const digits = append('span','',row,'digits')
+    const value = append('strong','—',digits)
+    append('span',unit,digits,'unit')
+    const detail = append('span','',row,'detail')
+    const trend = append('canvas','',row,'trend')
+    trend.setAttribute('aria-hidden','true')
+    const scale = dial ? append('canvas','',row,'graduations') : null
+    scale?.setAttribute('aria-hidden','true')
+    return {key,label,value,detail,trend,scale,reading:get('[data-read='+key+']')}
+  }
+  const meters = [
+    metric('time','s',true),metric('weight','g',true),
+    metric('pressure','bar',false),metric('outlet','g/s',false)
+  ]
+
+  function sizeMeters() {
+    const {width,height} = big.getBoundingClientRect()
+    const wide = width > height*3.2 || (height < 255 && width >= 490)
+    const stacked = !wide && (width < 550 || height > width*.86)
+    const maxWidth = width * (wide ? .32 : .49)
+    const rowHeight = height * (stacked ? .56 : .70)
+    const maxHeight = (wide ? height : rowHeight) * 1.06
+    big.classList.toggle('wide',wide)
+    big.classList.toggle('stacked',stacked)
+    big.style.setProperty('--dial',Math.floor(Math.min(maxWidth,maxHeight,560))+'px')
+  }
+
+  function renderMeters(view) {
+    const {first,peak,average} = view.statsSummary
+    const preview = !view.live && !view.points.length && view.plan && !view.proposal
+    const labels = [t('时间'),get('#massLabel').textContent,t('压力'),t('杯流')]
+    const drop = first == null ? '' : t('首滴≈')+' '+one(first)+' s'
+    const progress = cupLevel(view.netYield,view.plan?.weight).percent
+    const details = [
+      preview ? get('#planTime').textContent : drop,
+      preview && view.plan.weight > 0 ? get('#yield').textContent : progress,
+      peak == null ? '' : t('峰压')+' '+peak.toFixed(preferences.precision)+' bar',
+      view.netYield == null || average == null ? '' : t('平均')+' '+average.toFixed(preferences.precision)+' g/s'
+    ]
+    sizeMeters()
+    big.classList.toggle('has-shot',view.points.length > 1)
+    for (const [i,meter] of meters.entries()) {
+      const text = meter.reading.textContent
+      put(meter.label,labels[i])
+      put(meter.value,text)
+      meter.value.style.fontSize = text.length > 4 ? 4/text.length+'em' : ''
+      put(meter.detail,details[i])
+    }
+    for (const {key,scale,trend} of meters) {
+      if (scale) drawDial(scale,view,key)
+      if (view.points.length > 1) drawTrend(trend,view,key)
+    }
+  }
 
   function render(view,editing) {
     const busy = gateway.dispensing || gateway.busy
@@ -345,18 +394,10 @@ export function studio(options) {
       const stopped = recorder.endedAt != null || gateway.sequence === 'stopping' || gateway.sequence === 'finished'
       renderCup(view,get,put,expanded,stopped,reducedMotion.matches)
     }
-    if (layout === 'simple') {
-      big.classList.toggle('has-shot',view.points.length > 1)
-      put(large[1].previousElementSibling, get('#massLabel').textContent + ' g')
-      for (const [index, name] of ['time','weight','pressure','outlet'].entries()) {
-        put(large[index], get('[data-read=' + name + ']').textContent)
-        if (view.points.length > 1) drawTrend(large[index].nextElementSibling,view,name)
-      }
-    }
+    if (layout === 'simple' && !aux) renderMeters(view)
   }
   function translate() {
     curves.renderSlots()
-    labels.forEach((label,index) => put(large[index].previousElementSibling, t(label)))
   }
   function bookmarks(restore) {
     const title = restore ? t('从 Decaid 恢复') : t('备份到 Decaid')
