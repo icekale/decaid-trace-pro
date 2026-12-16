@@ -57,14 +57,18 @@ test('a lost stock response never silently repeats the deduction',async()=>{
   assert.equal(host.data['bean-batches'][0].weightRemaining,150)
 })
 
-test('pressure thumbnails are bounded even for long shots and preserve missing samples',()=>{
+test('each thumbnail channel is bounded and preserves its own gaps',()=>{
   const record=example().shots[0]
   record.measurements[51].machine.pressure=null
-  const {trace}=analyze(record,null,true)
-  assert.ok(trace.length<=81*3)
-  assert.ok(trace.some((value,index)=>index%3===2 && value===1))
-  assert.equal(trace[0],0)
-  assert.equal(trace.at(-3),1)
+  record.measurements[91].scale=null
+  const {traces}=analyze(record,null,true)
+  assert.deepEqual(Object.keys(traces),['pressure','inlet','outlet'])
+  for (const [channel,trace] of Object.entries(traces)) {
+    assert.ok(trace.length<=81*3)
+    assert.equal(trace.some((value,index)=>index%3===2 && value===1),channel!=='inlet')
+    assert.equal(trace[0],0)
+    assert.equal(trace.at(-3),1)
+  }
 })
 
 test('aligned samples never bridge gaps or extrapolate and chart uses net yield',()=>{

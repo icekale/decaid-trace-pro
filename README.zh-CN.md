@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.9.0 三语安装包](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.9.1 三语安装包](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -15,6 +15,11 @@
 **精彩片段**　0:06 选曲线 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 萃取总结 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
 
 *画面录自 Trace Pro 离线演示。*
+
+## 0.9.1 更新
+
+- **历史** 列表用三条线预览压力、进水和杯流。点开单杯或 **萃取总结**，同一张图会显示压力、进水、杯流、水温和净液重。实线为本杯实测，虚线为记录中的控压或控流目标。
+- 在历史里选一杯，点 **叠加参考曲线**。打开另一杯就能看到同色点线。两杯从萃取开始对齐，拖动游标时各项读数上排为本杯，下排为参考杯。点读数、目标或参考杯名称可单独开关对应曲线，至少保留一项本杯实测。缺测或已结束的一杯显示「—」。
 
 ## 0.9.0 更新
 
