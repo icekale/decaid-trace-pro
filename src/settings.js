@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { languageNames, t } from './i18n.js'
 import { dyeManagesStock, stockOwner, setStockDevice, compactStock } from './inventory.js'
 import { defaults } from './preferences.js'
 
@@ -88,7 +88,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
 
   function appearance() {
     const display = group(t('显示偏好'))
-    option(display, 'language', t('语言'), preferences.language, { auto: t('跟随系统'), zh: '简体中文', en: 'English' }, (_, language) => {
+    option(display, 'language', t('语言'), preferences.language, { auto: t('跟随系统'), ...languageNames }, (_, language) => {
       const saved = update({language})
       const next = body.querySelector('select[name=language]')
       next.focus({preventScroll:true})

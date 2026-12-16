@@ -1,4 +1,4 @@
-import { localizedError } from './i18n.js'
+import { languageNames, localizedError } from './i18n.js'
 
 export const metrics = ['pressure','goal','deviation','inlet','outlet','temperature']
 
@@ -11,7 +11,7 @@ export function readPreferences(edition, storage) {
   try {
     const store = storage ?? window.localStorage
     const saved = JSON.parse(store.getItem('trace-pro:preferences:' + edition) || '{}')
-    if (['auto','zh','en'].includes(saved?.language)) preferences.language = saved.language
+    if (Object.keys(languageNames).includes(saved?.language)) preferences.language = saved.language
     const theme = saved?.theme ?? store.getItem('trace-pro:theme:' + edition)
     if (['night', 'day', 'auto'].includes(theme)) preferences.theme = theme
     if (['pro','classic','simple'].includes(saved?.layout)) preferences.layout = saved.layout

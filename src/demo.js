@@ -1,10 +1,6 @@
-import { localizedError, t } from './i18n.js'
+import { localizedError, t, translateExample } from './i18n.js'
 import { Gateway, operations } from './gateway.js'
-import { copy, segments, clamp, planOf } from './recipe.js'
-
-function example(value, original, translated) {
-  return value === original || value === translated ? t(original) : value
-}
+import { copy, segments, clamp, planOf, shortName } from './recipe.js'
 
 const stage = (name,pump,value,seconds) => ({name,pump,[pump]:value,seconds,temperature:93,sensor:'coffee',transition:'fast',volume:0,weight:0})
 function profile(title,pressure,length) {
@@ -66,20 +62,23 @@ export class Demo extends Gateway {
 
   displayContext(context) {
     const display = {...context}
-    if (context.beanBatchId === 'batch') display.coffeeName = example(context.coffeeName,'花园拼配','Garden blend')
-    if (context.grinderId === 'mill') display.grinderModel = example(context.grinderModel,'演示磨豆机','Demo grinder')
+    if (context.beanBatchId === 'batch') {
+      display.coffeeName = translateExample(context.coffeeName,'花园拼配')
+      display.coffeeRoaster = translateExample(context.coffeeRoaster,'示例烘焙')
+    }
+    if (context.grinderId === 'mill') display.grinderModel = translateExample(context.grinderModel,'演示磨豆机')
     return display
   }
 
   sampleRow(row) {
     const result = copy(row)
     if (row.id === 'bean') {
-      result.name = example(row.name,'花园拼配','Garden blend')
-      result.roaster = example(row.roaster,'示例烘焙','Demo roaster')
-      result.processing = example(row.processing,'水洗','Washed')
+      result.name = translateExample(row.name,'花园拼配')
+      result.roaster = translateExample(row.roaster,'示例烘焙')
+      result.processing = translateExample(row.processing,'水洗')
     }
-    if (row.id === 'batch') result.roastLevel = example(row.roastLevel,'中烘','Medium')
-    if (row.id === 'mill') result.model = example(row.model,'演示磨豆机','Demo grinder')
+    if (row.id === 'batch') result.roastLevel = translateExample(row.roastLevel,'中烘')
+    if (row.id === 'mill') result.model = translateExample(row.model,'演示磨豆机')
     return result
   }
 
@@ -201,9 +200,11 @@ export class Demo extends Gateway {
         if (filters.has('beanId') && !this.data['bean-batches'].some(batch=>batch.beanId===filters.get('beanId') && batch.id===ctx.beanBatchId)) return false
         for (const key of ['grinderId','beanBatchId']) if (filters.has(key) && filters.get(key)!==ctx[key]) return false
         if (filters.has('minEnjoyment') && !(row.annotations.enjoyment>=+filters.get('minEnjoyment'))) return false
-        const name = row.workflow.profile.title.toLowerCase()
+        const name = row.workflow.profile.title
         if (filters.has('profileTitle') && row.workflow.profile.title!==filters.get('profileTitle')) return false
-        const text = [name,ctx.coffeeName,ctx.coffeeRoaster,ctx.grinderModel,row.annotations.espressoNotes].join(' ')
+        const display = this.displayContext(ctx)
+        const text = [name,shortName(name),ctx.coffeeName,ctx.coffeeRoaster,ctx.grinderModel,
+          display.coffeeName,display.coffeeRoaster,display.grinderModel,row.annotations.espressoNotes].join(' ')
         return text.toLowerCase().includes((filters.get('search') || '').toLowerCase())
       })
       if (filters.get('order')==='asc') rows.reverse()

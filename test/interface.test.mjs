@@ -307,6 +307,39 @@ test('a disconnected scale during pouring warns and blocks the chime',async t=>{
   assert.equal(ui.rings(),0)
 })
 
+test('selecting Traditional Chinese redraws the editor, labels and warnings while retaining the draft',async t=>{
+  const {get,writes,machine}=await page(t,{language:'en'})
+  get('#tune').click()
+  editNumber(get,'goal',4.5)
+  get('#settings').click()
+  for (const lang of ['zh-Hant','zh','en','zh-Hant']) {
+    const select=get('select[name=language]')
+    assert.equal(select.querySelector('option[value="zh-Hant"]').textContent,'繁體中文')
+    select.value=lang
+    select.dispatchEvent(new window.Event('change'))
+    assert.equal(document.documentElement.lang,lang==='zh'?'zh-CN':lang)
+    assert.equal(get('select[name=language]').value,lang)
+    assert.equal(JSON.parse(localStorage.getItem('trace-pro:preferences:unified')).language,lang)
+    assert.equal(get('#value-goal').value,'4.5')
+  }
+  assert.equal(get('#sheetTitle').textContent,'設定')
+  assert.equal(get('select[name=language]').getAttribute('aria-label'),'語言')
+  get('#close').click()
+  assert.equal(get('#save').textContent,'套用配方')
+  assert.equal(get('#tune').getAttribute('aria-label'),'開啟分段調壓')
+  assert.equal(get('#profileName').textContent,'晨光 · 槓桿')
+  assert.equal(get('#fields label').textContent,'目標')
+  get('#restore').click()
+  assert.equal(get('#sheetTitle').textContent,'還原參數')
+  assert.equal(get('#confirm').textContent,'全部還原')
+  assert.equal(get('[data-revert="goal"]').getAttribute('aria-label'),'第 1 段 · 預浸 · 將目標由 4.5 mL/s 還原為 4 mL/s')
+  get('#decline').click()
+  machine('espresso',0,'preparingForShot')
+  await tick()
+  assert.equal(get('#action').getAttribute('aria-label'),'停止萃取')
+  assert.deepEqual(writes,[])
+})
+
 test('recap reflects the selected language after the deduction',async t=>{
   const ui=await page(t)
   ui.brew('one')

@@ -1,3 +1,5 @@
+import { traditional } from './zh-Hant.js'
+
 const english = {
   "归档需要支持完整读取的 Decaid 版本。": "Archiving requires a Decaid version with full namespace reads.",
   "自动扣库存已关闭，请核对余量。": "Automatic deduction is off. Check the batch balance.",
@@ -701,6 +703,8 @@ const english = {
   "总时长 s": "Total s",
   "出液时长 s": "Flow time s",
   "预浸": "PI",
+  "扫描": "Scan",
+  "恒流": "Constant flow",
   "保压": "Hold",
   "晨光 · 杠杆": "Daybreak · Lever",
   "轻盈 · 低压": "Light · Low pressure",
@@ -774,11 +778,16 @@ const english = {
   "关闭弹窗": "Close"
 }
 
+export const languageNames = { zh: '简体中文', 'zh-Hant': '繁體中文', en: 'English' }
+const translations = { en: english, 'zh-Hant': traditional }
 export let language = 'zh'
 
 export function resolveLanguage(choice, device) {
-  if (choice === 'en' || choice === 'zh') return choice
-  return /^zh(?:[-_]|$)/i.test(device || 'zh') ? 'zh' : 'en'
+  if (Object.keys(languageNames).includes(choice)) return choice
+  const [code, subtag] = (device || 'zh').toLowerCase().split(/[-_]/)
+  if (code !== 'zh' && code !== 'yue') return 'en'
+  if (subtag === 'hans') return 'zh'
+  return code === 'yue' || ['hant','hk','mo','tw','yue'].includes(subtag) ? 'zh-Hant' : 'zh'
 }
 
 export function setLanguage(choice, device) {
@@ -786,9 +795,18 @@ export function setLanguage(choice, device) {
 }
 
 export function t(source, values) {
-  const text = language === 'en' && Object.prototype.hasOwnProperty.call(english, source) ? english[source] : source
+  const dictionary = translations[language]
+  const text = dictionary && Object.prototype.hasOwnProperty.call(dictionary, source) ? dictionary[source] : source
   if (!values) return text
   return text.replace(/\{(\w+)\}/g, (_, name) => values[name])
+}
+
+export function translateExample(value, source) {
+  return value === source || value === english[source] || value === traditional[source] ? t(source) : value
+}
+
+export function dateLocale() {
+  return language === 'zh' ? 'zh-CN' : language === 'en' ? 'en-GB' : language
 }
 
 export function localizedError(source, values) {
@@ -799,7 +817,7 @@ export function localizedError(source, values) {
 const nouns = { 天:['day','days'], 批:['batch','batches'], 杯:['shot','shots'], 条:['profile','profiles'], 段:['stage','stages'] }
 
 export function countLabel(count, unit) {
-  return count + ' ' + (language === 'zh' ? unit : nouns[unit][count === 1 ? 0 : 1])
+  return count + ' ' + (language === 'en' ? nouns[unit][count === 1 ? 0 : 1] : t(unit))
 }
 
 export function bindPage(page) {
@@ -817,7 +835,7 @@ export function bindPage(page) {
     }
   }
   return () => {
-    page.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
+    page.documentElement.lang = language === 'zh' ? 'zh-CN' : language
     for (const apply of bindings) apply()
   }
 }

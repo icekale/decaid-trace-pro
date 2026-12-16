@@ -1,7 +1,7 @@
 import { countLabel, t } from './i18n.js'
 import { baseline, pretty, shortName, stageName, segments, fingerprint, control, copy, checkPlan } from './recipe.js'
 import { profileUsage } from './analysis.js'
-import { categories, categoryIds, categoryLabels, titles, uses } from './catalog.js'
+import { categories, categoryIds, categoryLabels, uses } from './catalog.js'
 
 function preview(canvas, profile) {
   canvas.width = 220
@@ -286,7 +286,7 @@ export function library(ui) {
       const query = search.value.trim().toLowerCase()
       const results = records.filter(item => {
         const profile = item.profile
-        if (![profile.title,titles[profile.title],shortName(profile.title),profile.author].join(' ').toLowerCase().includes(query)) return false
+        if (query && ![profile.title,shortName(profile.title,'zh'),shortName(profile.title,'zh-Hant'),profile.author].join(' ').toLowerCase().includes(query)) return false
         if (filter === 'all') return true
         if (filter === 'favorites') return stars.has(item.id)
         if (filter === 'recent') return recent.includes(item.id)
