@@ -1,10 +1,10 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.7.4 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.7.5 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.5/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
-[0.7.5 试用版](downloads/Decaid-Trace-Pro.zip)包含**简体中文、繁體中文和 English**，支持亮暗一键切换，提供专业、经典和极简三种布局。v0.7.4 正式版提供简体中文和英文。
+一个安装包包含**简体中文、繁體中文和 English**，支持亮暗一键切换，提供专业、经典和极简三种布局。
 
 [![无柄杯中的液面随出液升高，回看首滴、拖动保压节点，再对齐两杯曲线。点击获取有声演示](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
@@ -16,9 +16,12 @@
 
 *画面录自 Trace Pro 离线演示。*
 
-## 0.7.5 试用版
+## 0.7.5 更新
 
-[下载试用版 ZIP](downloads/Decaid-Trace-Pro.zip)。点编辑器底部的 **还原**，可以单独恢复预浸时间、目标液重等参数。要撤销载入曲线、增删分段或调整顺序等整份草稿的改动，点 **全部还原** 并确认。
+- **单项还原**　同时改了预浸时间和目标液重，想保留新的液重？点编辑器底部的 **还原**，再点「预浸」分段中「最长时长」旁的 **还原**。要放弃整份草稿，包括载入曲线、增删分段或调整顺序，点 **全部还原** 并确认。
+- **繁體中文**　在 **设置 → 界面与读数 → 语言** 中切换。曲线库支持用繁体中文、简体中文、原名或作者搜索。
+- 修复部分旧配方还原水温后仍显示「段温 94 °C → 94 °C」的问题。
+- 修复部分旧版浏览器首次打开时偶发的图表绘制错误。
 
 ## 0.7.4 更新
 
@@ -47,7 +50,7 @@
 
 ## 安装与首次使用
 
-在运行 Decaid 的设备上[下载安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip)，保留 ZIP 原样。下图截自 Decaid 0.9.5 Linux 版。
+在运行 Decaid 的设备上[下载安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.5/Decaid-Trace-Pro.zip)，保留 ZIP 原样。下图截自 Decaid 0.9.5 Linux 版。
 
 ### 1. 回到 Decaid 主界面
 
@@ -86,7 +89,7 @@
 
 **切换语言**　右上角点 **设置 → 界面与读数 → 语言**。英文界面点 **Settings → Display → Language**。手动选择的语言会保存在当前设备上。
 
-**繁體中文**　安裝 0.7.5 試用版後，在 **設定 → 介面與讀數 → 語言** 選擇 **繁體中文**。曲線庫可用繁體中文、簡體中文、原名或作者搜尋。自訂曲線名稱、咖啡豆資料及筆記會保留原文。
+**繁體中文**　在 **設定 → 介面與讀數 → 語言** 選擇 **繁體中文**。曲線庫可用繁體中文、簡體中文、原名或作者搜尋。自訂曲線名稱、咖啡豆資料及筆記會保留原文。
 
 **跟随系统**　系统语言为繁体中文或粤语时，默认使用繁体中文。明确指定简体字时优先使用简体中文。其他中文环境使用简体中文，其余语言使用英文。
 

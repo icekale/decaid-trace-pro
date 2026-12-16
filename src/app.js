@@ -101,7 +101,14 @@ if (!CSS.supports('width', '1cqw') || !CSS.supports('container-type', 'inline-si
     instrument.dataset.size = active.map(point => point.token).join(' ')
     revealEditor()
   }
-  get('link[href="./style.css"]').href = './classic.css'
+  const standard = get('link[href="./style.css"]')
+  const classic = standard.cloneNode()
+  classic.href = './classic.css'
+  classic.addEventListener('load', () => {
+    standard.remove()
+    requestDraw()
+  }, {once:true})
+  standard.after(classic)
   new ResizeObserver(() => requestAnimationFrame(size)).observe(instrument)
   size()
 }

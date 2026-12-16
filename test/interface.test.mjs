@@ -7,7 +7,7 @@ import { Demo } from '../src/demo.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh'}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
@@ -15,7 +15,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh'}={}) {
   const {document} = window
   for (const key of ['window','document','localStorage','location','NodeFilter','getComputedStyle']) globalThis[key]=window[key]
   Object.assign(globalThis,{
-    CSS:{supports:()=>true},matchMedia:()=>({matches:true,addEventListener(){}}),ResizeObserver:class {observe(){}},
+    CSS:{supports:()=>containerQueries},matchMedia:()=>({matches:true,addEventListener(){}}),ResizeObserver:class {observe(){}},
     requestAnimationFrame:fn=>setImmediate(()=>{if(window.document) fn()}),
     AudioContext:class {
       state='running'
@@ -80,6 +80,16 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh'}={}) {
   async function advance(ms=500) {t.mock.timers.tick(ms);await tick();await tick()}
   return {get,emit,brew,stock,writes,api,machine,visibility,advance,rings:()=>rings}
 }
+
+test('graph colors stay available until the classic stylesheet loads', async t=>{
+  const {get} = await page(t,{containerQueries:false})
+  const classic = get('link[href="./classic.css"]')
+  assert.ok(classic)
+  assert.ok(get('link[href="./style.css"]'))
+  classic.dispatchEvent(new window.Event('load'))
+  assert.equal(get('link[href="./style.css"]'),null)
+  assert.ok(classic.isConnected)
+})
 
 test('scheduled idle to scheduled idle produces one chime, one recap and one deduction',async t=>{
   const ui=await page(t)
@@ -733,6 +743,33 @@ test('manual return to numeric string values and optional settings removes phant
   get('#restore').click()
   assert.equal(document.querySelectorAll('[data-revert]').length,1)
   assert.ok(get('[data-revert="weight"]'))
+})
+
+test('reverting water temperature drops a matching legacy stage temperature and writes only the yield', async t=>{
+  const {get,api,emit,advance,writes} = await page(t)
+  api['machine/state'] = {state:{state:'idle'}}
+  const profile = api.workflow.profile
+  profile.steps[0].temperature = '94.0'
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('#recipe').click()
+  editNumber(get,'weight',40)
+  editNumber(get,'temperature',96)
+  get('[data-phase="0"]').click()
+  get('#options').click()
+  get('#options').click()
+  editNumber(get,'stageTemp',94)
+  get('#restore').click()
+  get('[data-revert="temperature"]').click()
+  get('#restore').click()
+  assert.deepEqual([...document.querySelectorAll('[data-revert]')].map(row=>row.dataset.revert),['weight'])
+  get('#decline').click()
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.equal(api.workflow.context.targetYield,40)
+  assert.equal(api.workflow.profile,profile)
 })
 
 test('revert the shared water temperature after copying a shifted stage and adjusting again', async t=>{
