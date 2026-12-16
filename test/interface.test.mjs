@@ -1157,6 +1157,21 @@ test('Stop during the steam check cancels the steam request of that panel',async
   assert.deepEqual(writes,['machine/state/idle'])
 })
 
+test('a scale reading an hour older than the machine cannot enable or send a start',async t=>{
+  const {get,api,emit,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  const now=Date.now()
+  emit('scale/snapshot',{timestamp:new Date(now-3600000).toISOString(),weight:90,weightFlow:0})
+  emit('machine/snapshot',{timestamp:new Date(now).toISOString(),state:{state:'idle',substate:'idle'},profileFrame:0,pressure:1,flow:1,mixTemperature:92})
+  await advance()
+  assert.match(get('#linkState').textContent,/秤离线/)
+  assert.equal(get('#action').disabled,true)
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,[])
+})
+
 test('manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
   const {get,api,machine,writes,advance}=await page(t)
   api.display={platformSupported:{brightness:true},requestedBrightness:80}

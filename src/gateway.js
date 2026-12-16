@@ -68,6 +68,7 @@ export class Gateway {
     this.machineTime = null
     this.machineStamp = null
     this.scaleTime = null
+    this.scaleStamp = null
     this.scaleConnected = false
     this.state = ''
     this.sequence = 'idle'
@@ -107,7 +108,9 @@ export class Gateway {
   }
 
   latestScale() {
-    return this.online && this.scaleConnected && this.scaleTime != null && performance.now() - this.scaleTime < 1800 ? this.scale : null
+    const now = performance.now()
+    const age = this.machineStamp == null ? 0 : this.machineStamp + now - this.machineTime - this.scaleStamp
+    return this.online && this.scaleConnected && this.scaleTime != null && now - this.scaleTime < 1800 && age <= 1500 && age >= -750 ? this.scale : null
   }
 
   get busy() {
@@ -220,6 +223,7 @@ export class Gateway {
 
   clearScale() {
     this.scaleTime = null
+    this.scaleStamp = null
     this.scaleConnected = false
     this.scale = null
     this.notify('scale', null)
@@ -340,9 +344,11 @@ export class Gateway {
       } else if (kind === 'scale') {
         if (frame.status === 'disconnected') { this.clearScale(); return }
         if (frame.status === 'connected') { this.scaleConnected = true; return }
-        if (metric(frame.weight) == null || !Number.isFinite(Date.parse(frame.timestamp))) return
+        const at = Date.parse(frame.timestamp)
+        if (metric(frame.weight) == null || !Number.isFinite(at) || this.scaleStamp != null && at < this.scaleStamp) return
         this.scaleConnected = true
         this.scaleTime = performance.now()
+        this.scaleStamp = at
         this.scale = frame
         this.notify(kind, frame)
       } else if (kind === 'shot') {

@@ -246,6 +246,37 @@ test('fresh sleeping snapshots settle an unconfirmed start so Stop never sends a
   }
 })
 
+test('a scale reading outside the recorder window or older than the last one cannot satisfy start or tare', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  const host = connected('idle')
+  const workflow = {profile:{title:'Lever',beverage_type:'espresso',tank_temperature:0,target_volume_count_start:1,
+    steps:[{name:'Hold',pump:'pressure',pressure:9,seconds:30,temperature:93,sensor:'coffee',transition:'fast',volume:0}]},context:{targetYield:36}}
+  Object.assign(host,{loadInfo:() => {},workflowReady:true,plan:planOf(workflow),info:{serialNumber:'A',GHC:false},settings:{gatewayMode:'tracking'}})
+  const writes = []
+  host.request = async (path,method) => {
+    if (method === 'PUT') writes.push(path)
+    return path === 'machine/state' ? {state:{state:'idle'}} : {serialNumber:'A',GHC:false}
+  }
+  host.subscribe('machine','machine/snapshot')
+  host.subscribe('scale','scale/snapshot')
+  const send = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  send('machine',{state:{state:'idle'},timestamp:stamp(36000)})
+  for (const index of [0,36030,35975]) {
+    send('scale',{weight:90,timestamp:stamp(index)})
+    assert.equal(host.latestScale(),null,index)
+    assert.equal(host.startBlock,'scale',index)
+    await assert.rejects(host.control('tare'),/主秤/)
+    host.clearScale()
+  }
+  send('scale',{weight:90,timestamp:stamp(36000)})
+  send('scale',{weight:12,timestamp:stamp(35999)})
+  assert.equal(host.latestScale().weight,90)
+  assert.equal(host.startBlock,'')
+  assert.deepEqual(writes,[])
+  await host.control('tare')
+  assert.deepEqual(writes,['scale/tare'])
+})
+
 test('a cup lift after the first drop leaves comparison cells blank even when the saved yield is zero', () => {
   const record = recordedPoints({measurements:samples(readings(i=>i<70?120:220))})
   const result = summary(record,0)
