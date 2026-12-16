@@ -1227,12 +1227,12 @@ function openInfo() {
 function dismissSheet() {
   const panel = body.querySelector('.workspace')
   if (!panel?.remember?.()) return closeSheet()
-  if (get('#discardForm')) return
+  if (panel.writing || get('#discardForm')) return
   const confirm = append('div','',panel,'filters')
   confirm.id = 'discardForm'
   append('span',t('放弃未保存的更改？'),confirm)
   append('button',t('继续编辑'),confirm).onclick = ()=>confirm.remove()
-  append('button',t('放弃更改'),confirm).onclick = ()=>{panel.discard(); closeSheet()}
+  append('button',t('放弃更改'),confirm).onclick = ()=>{if (panel.writing) return confirm.remove(); panel.discard(); closeSheet()}
   confirm.scrollIntoView({block:'nearest'})
 }
 get('#close').onclick = get('#decline').onclick = dismissSheet

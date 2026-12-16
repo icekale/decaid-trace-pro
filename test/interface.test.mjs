@@ -2250,6 +2250,21 @@ function edit(input,value) {
   return true
 }
 
+function choose(select,value) {
+  if (select.disabled) return false
+  select.value = value
+  select.dispatchEvent(new window.Event('change',{bubbles:true}))
+  return true
+}
+
+async function openGrinders(ui) {
+  ui.api.grinders = [{id:'niche',model:'Niche'}]
+  ui.get('#beans').click()
+  await ui.advance()
+  sheetButton('磨豆机与刻度').click()
+  await ui.advance()
+}
+
 async function discardWhileChecking(ui,path) {
   const hold = holdRequest(path,'GET')
   ui.get('#sheetBody .emphasis').click()
@@ -2281,6 +2296,61 @@ test('discarding a stock or bean edit while its save is still checking the recor
   ui.get('#sheetBody .emphasis').click()
   await ui.advance()
   assert.equal(ui.stock.weightRemaining,100)
+})
+
+test('notes that are already being written cannot be discarded and still report the save',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const check = holdShotRequest('GET')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  ui.get('#close').click()
+  assert.ok(ui.get('#discardForm'))
+  check.release()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#discardForm button:last-child').click()
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child')?.click()
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  assert.equal(ui.get('#sheet').open,false)
+  assert.match(ui.get('#hint').textContent,/评分和笔记已保存/)
+})
+
+async function closeWhileWriting(ui,path) {
+  const write = holdRequest(path,'POST')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child')?.click()
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+}
+
+test('a new batch or grinder that is already being written cannot be discarded',async t=>{
+  const ui=await page(t)
+  await openBean(ui)
+  sheetButton('＋ 添加批次').click()
+  edit(ui.get('#sheetBody input[type=number]'),'250')
+  await closeWhileWriting(ui,'beans/bean/batches')
+  assert.equal(ui.get('#sheetTitle').textContent,'Ethiopia Guji')
+  await openGrinders(ui)
+  choose(ui.get('#sheetBody select'),'new')
+  edit(ui.get('#sheetBody input'),'EK43')
+  await closeWhileWriting(ui,'grinders')
+  assert.deepEqual(ui.writes,['beans/bean/batches','grinders'])
+  assert.match(ui.get('#hint').textContent,/已带入草稿/)
 })
 
 test('a fractional stage temperature stays valid while editing another recipe value', async t=>{

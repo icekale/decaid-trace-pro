@@ -87,9 +87,9 @@ export function studio(options) {
       const revision = panel.revision?.()
       const current = ()=>panel.revision?.()===revision
       panel.lock?.(true)
-      try { await save(current); if (current()) panel.discard?.() }
+      try { await save(()=>current() && (panel.writing = true)); if (current()) panel.discard?.() }
       catch (err) { error(panel,err) }
-      finally { panel.lock?.(false); node.disabled = false; draw() }
+      finally { panel.writing = false; panel.lock?.(false); node.disabled = false; draw() }
     },'emphasis')
     return node
   }
