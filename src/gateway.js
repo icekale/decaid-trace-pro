@@ -18,7 +18,7 @@ const settleTime = 10000
 const brightnessKey = 'trace-pro:pre-sleep-brightness'
 const startMessages = {
   offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
-  manual: '请按机头键', profile: '检查配方', scale: '等待电子秤'
+  manual: '请按机头键', profile: '检查配方', scale: '等待电子秤', upload: '配方未同步'
 }
 
 function savedBrightness() {
@@ -82,6 +82,7 @@ export class Gateway {
     this.online = false
     this.machineId = null
     this.machineDisconnected = false
+    this.uploadFailure = null
     this.lastSerial = null
     this.stopInFlight = false
     this.records = new Map()
@@ -137,6 +138,11 @@ export class Gateway {
     return this.fresh && this.state === 'sleeping' && !this.canStop
   }
 
+  get profileUnsynced() {
+    const device = this.uploadFailure?.device
+    return Boolean(this.uploadFailure) && (device == null || device === this.machineId)
+  }
+
   latestScale() {
     const now = performance.now()
     const age = this.machineStamp == null ? 0 : this.machineStamp + now - this.machineTime - this.scaleStamp
@@ -158,6 +164,7 @@ export class Gateway {
   get startBlock() {
     if (!this.fresh || !this.info || !this.workflowReady || !this.settings) return 'offline'
     if (!this.idle) return 'busy'
+    if (this.profileUnsynced) return 'upload'
     if (this.settings.gatewayMode !== 'tracking') return 'tracking'
     if (this.info.GHC == null) return 'head'
     if (this.info.GHC) return 'manual'
@@ -342,6 +349,14 @@ export class Gateway {
         item.revision = frame.data.revision
         this.setWorkflow(frame.data.workflow)
       } else if (kind === 'devices' && Array.isArray(frame.devices)) {
+        const status = frame.connectionStatus
+        if (status && typeof status === 'object') {
+          const failure = status.error?.kind === 'profileUploadFailed' ? { device: status.error.deviceId ?? null } : status.error ? this.uploadFailure : null
+          if (JSON.stringify(failure) !== JSON.stringify(this.uploadFailure)) {
+            this.uploadFailure = failure
+            this.notify('status')
+          }
+        }
         const scales = frame.devices.filter(device => device.type === 'scale' && device.state === 'connected')
         this.scaleName = scales.length === 1 ? scales[0].name : null
         const next = frame.devices.find(device => device.type === 'machine' && device.state === 'connected')?.id ?? null
