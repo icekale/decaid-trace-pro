@@ -584,9 +584,10 @@ export function journal(ui) {
       const rating = field(panel,t('评分 · 0–10'),record.annotations?.enjoyment,'number',0,10,.1)
       const notes = field(panel,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
       ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
-      submit(panel,t('保存评分与笔记'),async()=>{
+      submit(panel,t('保存评分与笔记'),async current=>{
         if (!rating.checkValidity()) throw Error(t('请填写 0 至 10 的分数。'))
         const fresh = await request(path)
+        if (!current()) return
         if (fresh.updatedAt !== record.updatedAt || fresh.annotations?.enjoyment !== record.annotations?.enjoyment ||
             (fresh.annotations?.espressoNotes ?? fresh.shotNotes) !== (record.annotations?.espressoNotes ?? record.shotNotes)) {
           throw Error(t('记录已更新，请重新打开。'))

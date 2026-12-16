@@ -57,8 +57,11 @@ export function studio(options) {
       else drafts.delete(key)
       return drafts.has(key)
     }
+    let revision = 0
     panel.remember = remember
-    panel.discard = ()=>drafts.delete(key)
+    panel.revision = ()=>revision
+    panel.lock = locked=>{for (const input of inputs) input.readOnly = locked}
+    panel.discard = ()=>{revision++;drafts.delete(key)}
     panel.addEventListener('input',remember)
     panel.addEventListener('change',remember)
   }
@@ -81,9 +84,12 @@ export function studio(options) {
   function submit(panel,label,save) {
     const node = button(panel,label,async()=>{
       node.disabled = true
-      try { await save(); panel.discard?.() }
+      const revision = panel.revision?.()
+      const current = ()=>panel.revision?.()===revision
+      panel.lock?.(true)
+      try { await save(current); if (current()) panel.discard?.() }
       catch (err) { error(panel,err) }
-      finally { node.disabled = false; draw() }
+      finally { panel.lock?.(false); node.disabled = false; draw() }
     },'emphasis')
     return node
   }

@@ -1413,6 +1413,7 @@ test('notes survive backgrounding and a remote edit prevents overwrite',async t=
   await tick()
   assert.equal(ui.writes.includes('shots/one'),false)
   assert.match(ui.get('#sheetBody .warning').textContent,/已更新/)
+  assert.equal(ui.get('#sheetBody textarea').readOnly,false)
 })
 
 test('the numeric keyboard keeps the pre-focus panel width and the active step in view', async t=>{
@@ -2164,4 +2165,67 @@ test('a draft without any stage duration keeps Revert reachable instead of colla
   assert.equal(get('#tune').disabled,false)
   assert.equal(get('#action').disabled,idleAction)
   assert.deepEqual(writes,[])
+})
+
+function holdShotRequest(method) {
+  const send = globalThis.fetch
+  const hold = {release:null}
+  globalThis.fetch = async(url,options)=>{
+    if (url.pathname.endsWith('/shots/one') && options.method===method && !hold.release) await new Promise(resolve=>{hold.release = resolve})
+    return send(url,options)
+  }
+  return hold
+}
+
+function typeNotes(get,value) {
+  const notes = get('#sheetBody textarea')
+  if (notes.readOnly || notes.disabled) return false
+  notes.value = value
+  notes.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+
+test('discarding notes while their save is still checking the record sends no write',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const hold = holdShotRequest('GET')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(hold.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child').click()
+  assert.equal(ui.get('#sheet').open,false)
+  hold.release()
+  await ui.advance()
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('shots')),[])
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'')
+})
+
+test('notes typed while a save is being written are never silently dropped',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const hold = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(hold.release)
+  const typed = typeNotes(ui.get,'Peach and jasmine')
+  assert.equal(ui.get('#sheetBody input[type=number]').readOnly,!typed)
+  hold.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,typed ? 'Peach and jasmine' : 'Peach')
+  assert.equal(ui.get('#sheetBody textarea').readOnly,false)
 })
