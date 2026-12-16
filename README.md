@@ -1,10 +1,22 @@
 # Trace Pro for Decaid
 
-**[Download v0.9.2 · ZIP](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.9.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.3/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
+Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
-One ZIP includes **English, Simplified Chinese and Traditional Chinese**, light and dark themes, and three layouts.
+One ZIP includes all three layouts, light and dark themes, and **English, Simplified Chinese and Traditional Chinese**.
+
+## Minimal
+
+Choose **Settings → Display → Home layout → Minimal**.
+
+![Minimal in the offline demo: the timer reads 25.8 s, the saved yield is 36.1 g against a 36 g goal, and pressure and cup flow are plotted below the dials.](media/en-minimal-dark.png)
+
+This **Daybreak · Lever** shot in the offline demo took **25.8 s**. The orange dot on the timer marks the estimated first drop at **4.2 s**. The right dial shows **36.1 g** against a **36 g** target. The green pressure curve falls near the end while the orange cup flow curve stays flat.
+
+To see when pressure peaked, tap **Peak 16.5s** below the charts. The full trace opens at that moment. Choose **Exit replay** to return to the dials.
+
+## Classic and Pro in action
 
 [![The handleless cup fills, then rewinds to first drop. Drag a pressure node and align two shots. Click for the full video with sound.](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
@@ -15,6 +27,14 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 **Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
 *Recorded in Trace Pro’s offline demo.*
+
+## Changes in 0.9.3
+
+- In **History → Auto-cleanup**, review the preview and choose **Enable auto-cleanup → Allow auto-cleanup**. You can save a rule even when no shots have expired or the machine is asleep or heating. Deletion still waits for the machine to be idle and Trace Pro to be in the foreground.
+- After reconnecting, tap **Reload** to review a fresh preview. Trace Pro keeps the selected period for the same machine and asks you to choose again if you switch machines.
+
+<details>
+<summary>Earlier releases · 0.9.2 to 0.7.1</summary>
 
 ## Changes in 0.9.2
 
@@ -75,6 +95,8 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 - Independent recipe edits merge automatically. Use **Resolve** for overlapping edits, then review the draft before applying. To save a separate profile, choose **Profiles → Save a copy**.
 - History and trends cache up to 500 shot summaries by ID and modification time. Full JSON loads on export. The profile library refreshes recent usage on each visit and rechecks older pages after five minutes. Live charts reuse the grid between scale changes.
 
+</details>
+
 ## Install and try it
 
 Choose one source for Trace Pro. Both GitHub options support **Check for updates**. If you already have Trace Pro, see [Update or switch sources](#update-or-switch-sources). Screenshots show Decaid 0.9.5 on Linux.
@@ -111,7 +133,7 @@ GitHub Branch installs the skin files from `main`, which can include updates ahe
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.3/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -164,7 +186,9 @@ Apply any filters first, then open **History → Manage**. Choose shots individu
 
 You can also export a page, a pair or a reporting period as CSV or JSON. Open a single shot for a PNG pressure chart. In a WebView that blocks downloads, select the text or save the image from the preview.
 
-**History → Auto-cleanup** can keep the last 7, 30, 90, 180 or 365 days. Cleanup starts as soon as the machine is idle and checks every 24 hours. Keep Trace Pro in the foreground. A missed check runs when the idle dashboard is next visible. Open the same menu to see the last result or turn cleanup off.
+**History → Auto-cleanup** can keep the last 7, 30, 90, 180 or 365 days. Review the preview, tap **Enable auto-cleanup**, then **Allow auto-cleanup** in Trace Pro. No system file permission is needed. You can save a rule even if no shots have expired or the machine is asleep or heating. After a connection change, tap **Reload** to review a fresh preview. Select a new period if you switched machines.
+
+Cleanup runs only while Trace Pro is in the foreground and the machine is idle. It checks every 24 hours after the first run. A missed check runs when the idle dashboard is next visible. Open the same menu to see the active rule and last result or turn cleanup off.
 
 Cleanup permanently deletes expired espresso records, samples, ratings and notes for the selected machine from Decaid, including shots outside the current filters. Stock deductions stay in effect. It keeps the latest shot, the dashboard replay, best shots and the reference on this device. It skips records without a valid timestamp or matching machine serial number. Cleanup settings stay in this browser and protection uses local marks. Unconfirmed deletions are retried at the next check.
 
@@ -197,13 +221,11 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-wid
 
 - **Classic**. Tap the cup to enlarge it and tap again to shrink it. On tablets the chart stays beside the cup. On phones the enlarged cup uses the whole chart area. Net yield sets the level, the dashed line marks the goal and a check appears when you reach it. The stream follows cup flow and stays still with reduced motion enabled. Idle readings show scale weight. Each new shot starts with an empty cup.
 - **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
-- **Minimal**. At rest the dials show the maximum profile time and target yield. During a shot the timer expands its range in one-minute increments. A dot marks estimated first drop and the colored strip shows flow time. The yield dial tracks net weight against the target. The pressure and cup flow charts include peak pressure and average cup flow. Swipe the toolbar on narrow screens or scroll down for shortcuts on very short landscape screens.
+- **[Minimal](#minimal)**. At rest the dials show the maximum profile time and target yield. During a shot the timer expands its range in one-minute increments. A dot marks estimated first drop and the colored strip shows flow time. The yield dial tracks net weight against the target. The pressure and cup flow charts include peak pressure and average cup flow. Swipe the toolbar on narrow screens or scroll down for shortcuts on very short landscape screens.
+
+![Light Classic layout with the handleless cup beside the pressure chart](media/en-classic-light.png)
 
 [Watch the cup fill at 3× speed, then replay first drop, peak pressure and decline (14 seconds with sound)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro-cup.mp4)
-
-| Classic · cup and chart | Minimal · time, yield, pressure and cup flow |
-| --- | --- |
-| ![Light Classic layout with the handleless cup beside the pressure chart](media/en-classic-light.png) | ![Dark Minimal layout with timer and yield dials above pressure and cup flow charts](media/en-minimal-dark.png) |
 
 - **Beans** tracks roast batches, roast date, grinder and setting. Select **Use batch** to prepare the next shot. Check remaining doses, reuse a grind setting and see the top-rated shot. The low-stock threshold defaults to 54 g. Use **Adjust stock** for corrections.
 - **Stock deduction** in Trace Pro is off by default. When DYE2 manages inventory, Trace Pro leaves deductions to DYE2. Otherwise confirm a deduction in the shot details or enable **Settings → Display → Deduct after a shot** on one device. Trace Pro uses the saved shot ID and the observed pouring stage, even without a scale. Keep the skin open through saving. Interrupted sessions or missing records can require a manual stock check. If a write is uncertain, check the batch balance. Decaid offers no atomic cross-device stock update.

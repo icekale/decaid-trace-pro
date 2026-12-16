@@ -77,17 +77,49 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
     return expired.filter(row=>row.time<latest)
   }
 
-  function setup(back) {
+  function warning() {
+    return gateway.demo ? t('仅删除本次演示中的记录。') : t('开启后首次空闲即开始清理。记录、曲线、评分和笔记将从 Decaid 永久删除，已扣库存不会退回。')
+  }
+
+  function storageError(feedback) {
+    error(feedback,Error(t('无法保存清理设置，请检查本机存储。')))
+  }
+
+  function stale(panel,refresh) {
+    panel.replaceChildren()
+    error(panel,Error(t('机器连接已变化，请重新预览后再授权。')))
+    button(panel,t('重新读取'),refresh)
+  }
+
+  function requestConsent(policy,sameMachine,refresh) {
+    const panel = sheet('cleanupConsent',t('允许 Trace Pro 自动清理历史记录？'))
+    if (!panel) return
+    const {serial,days,preview} = policy
+    append('p',t('机器 {serial} · 保留 {days} 天 · 首次预计清理 {n} 杯。此后每 24 小时检查一次。',{serial,days,n:preview.length}),panel)
+    append('p',warning(),panel,'warning')
+    const feedback = append('div','',panel)
+    const actions = append('div','',panel,'filters')
+    button(actions,t('取消'),refresh)
+    const allow = button(actions,t('允许自动清理'),()=>{
+      if (!allow.isConnected) return
+      if (!sameMachine()) return stale(panel,refresh)
+      try { save(policy) }
+      catch { return storageError(feedback) }
+      close()
+      notice(t('自动清理已开启。'))
+      check()
+    },'emphasis')
+  }
+
+  function setup(back,previous) {
     const panel = sheet('cleanup',t('自动清理'))
     if (!panel) return
     const saved = rule()
     const machine = serial()
-    const generation = gateway.generation
     button(panel,t('返回历史'),back)
     const feedback = append('div','',panel)
-    const fail = message=>error(feedback,Error(message))
     if (saved) {
-      append('h3',t('保留 {days} 天',{days:saved.days})+' · '+saved.serial,panel)
+      append('h3',t('自动清理已开启 · 保留 {days} 天 · 机器 {serial}',saved),panel)
       if (saved.checked) {
         const last = new Date(saved.checked).toLocaleString(dateLocale(),{hour12:false})
         const result = [t('上次检查 {time}',{time:last}),t('已删除 {n} 杯',{n:saved.deleted ?? 0})]
@@ -99,10 +131,14 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
           save(null)
           back()
           notice(t('自动清理已关闭。'))
-        } catch { fail(t('无法保存清理设置，请检查本机存储。')) }
+        } catch { storageError(feedback) }
       })
     } else append('h3',t('自动清理已关闭。'),panel)
-    if (!machine) return append('p',t('连接能提供序列号的咖啡机后即可设置。'),panel)
+    if (!machine) {
+      append('p',t('连接能提供序列号的咖啡机后即可设置。'),panel)
+      button(panel,t('重新读取'),()=>setup(back,previous))
+      return
+    }
     if (saved && saved.serial!==machine) append('p',t('在这台机器上开启会替换原机器的清理设置。'),panel,'warning')
     append('p',t('本设备每 24 小时检查一次。打开 Trace Pro 且机器空闲时，清理机器 {serial} 的所有过期意式记录，包括筛选结果以外的记录。',{serial:machine}),panel)
     append('p',t('保留最新一杯、本机最佳杯和参考杯。缺少机器序列号或日期的记录会跳过。'),panel)
@@ -120,32 +156,39 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
       const days = Number(select.value)
       if (!periods.includes(days)) return
       const policy = {days,serial:machine,checked:0}
+      const generation = gateway.generation
+      const sameMachine = ()=>!document.hidden && gateway.fresh && generation===gateway.generation && serial()===machine
+      const refresh = ()=>setup(back,policy)
       const status = append('p',t('读取中…'),preview)
       status.setAttribute('role','status')
-      const current = ()=>status.isConnected && generation===gateway.generation && serial()===machine
+      const current = ()=>status.isConnected && sameMachine()
       try {
         const rows = await candidates(policy,current)
-        if (!current()) {
-          status.textContent = t('机器状态已改变，请重新确认')
-          return
-        }
+        if (!status.isConnected) return
+        if (!sameMachine()) return stale(preview,refresh)
         status.textContent = t('超过 {days} 天，预计清理 {n} 杯。',{days,n:rows.length})
         const list = append('ul','',preview,'delete-list')
         for (const row of rows) {
           const date = new Date(row.time).toLocaleString(dateLocale(),{hour12:false})
           append('li',date+' · '+shortName(row.title),list)
         }
-        if (!gateway.demo) append('p',t('开启后首次空闲即开始清理。记录、曲线、评分和笔记将从 Decaid 永久删除，已扣库存不会退回。'),preview,'warning')
+        if (!gateway.demo) append('p',warning(),preview,'warning')
         const confirm = button(preview,saved ? t('确认更改') : t('确认开启'),()=>{
-          if (!current() || !idle()) return fail(t('机器状态已改变，请重新确认'))
-          try { save({...policy,preview:rows.map(row=>[row.id,row.time])}) }
-          catch { return fail(t('无法保存清理设置，请检查本机存储。')) }
-          close()
-          notice(t('自动清理已开启。'))
-          check()
+          if (!status.isConnected) return
+          if (!sameMachine()) return stale(preview,refresh)
+          requestConsent({...policy,preview:rows.map(row=>[row.id,row.time])},sameMachine,refresh)
         },'emphasis')
         confirm.disabled = saved?.days===days && saved.serial===machine
-      } catch (err) { if (status.isConnected) status.textContent = err.message }
+      } catch (err) {
+        if (!status.isConnected) return
+        if (!sameMachine()) return stale(preview,refresh)
+        status.textContent = err.message
+        button(preview,t('重新读取'),refresh)
+      }
+    }
+    if (previous?.serial===machine) {
+      select.value = String(previous.days)
+      void select.onchange()
     }
   }
 
