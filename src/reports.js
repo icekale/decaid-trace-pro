@@ -15,6 +15,31 @@ export function ratioText(shot) {
   return shot.ratio ? '1∶'+pretty(shot.ratio) : '—'
 }
 
+export function pressurePreview(ui,row,shot) {
+  if (!shot?.trace) return
+  const canvas = ui.append('canvas','',row,'pressure-preview')
+  canvas.width = 176
+  canvas.height = 72
+  canvas.setAttribute('aria-hidden','true')
+  canvas.title = t('压力')+' · '+t('峰压')+' '+pretty(shot.stats.peak)+' bar'
+  row.insertBefore(canvas,row.querySelector('.journal-aside'))
+  const pen = canvas.getContext('2d')
+  if (!pen) return canvas.remove()
+  row.classList.add('with-preview')
+  pen.strokeStyle = getComputedStyle(canvas).getPropertyValue('--pressure')
+  pen.lineWidth = 4
+  pen.lineJoin = 'round'
+  pen.beginPath()
+  const {trace} = shot
+  for (let i=0;i<trace.length;i+=3) {
+    const x = 3+trace[i]*170
+    const y = 68-64*trace[i+1]/Math.max(10,shot.stats.peak)
+    if (!i || trace[i+2]) pen.moveTo(x,y)
+    else pen.lineTo(x,y)
+  }
+  pen.stroke()
+}
+
 function graph(canvas, shots, channel, align, cursor) {
   const width = canvas.width
   const height = canvas.height
@@ -27,8 +52,9 @@ function graph(canvas, shots, channel, align, cursor) {
   const bottom = height-62
   const shift = shot=>align ? shot.stats.first : 0
   const start = Math.min(...shots.map(shot=>-shift(shot)))
-  const end = Math.max(1,...shots.map(shot=>shot.stats.duration-shift(shot)))
-  const x = time=>left+(right-left)*(time-start)/(end-start)
+  const end = Math.max(0,...shots.map(shot=>shot.stats.duration-shift(shot)))
+  if (!pen) return {start,end,left,right}
+  const x = time=>end===start ? (left+right)/2 : left+(right-left)*(time-start)/(end-start)
   let min = channel === 'temperature' ? Infinity : 0
   let max = -Infinity
   for (const shot of shots) for (const point of shot.points) {
@@ -50,7 +76,7 @@ function graph(canvas, shots, channel, align, cursor) {
     pen.textAlign = 'right'
     pen.fillText(one(value),left-12,y(value)+9,left-17)
     pen.textAlign = 'center'
-    pen.fillText(one(time)+'s',x(time),bottom+42,96)
+    if (end!==start || i===0) pen.fillText(one(time)+'s',x(time),bottom+42,96)
     pen.strokeStyle = color('line')
     pen.beginPath()
     pen.moveTo(left,y(value))
@@ -65,7 +91,7 @@ function graph(canvas, shots, channel, align, cursor) {
     pen.stroke()
   }
   shots.forEach((shot,index)=>{
-    const tint = color(index ? 'inlet' : 'pressure')
+    const tint = color(shots.length===1 ? channel : index ? 'inlet' : 'pressure')
     pen.strokeStyle = pen.fillStyle = tint
     pen.lineWidth = 5
     pen.setLineDash(index ? [13,9] : [])
@@ -92,6 +118,75 @@ function graph(canvas, shots, channel, align, cursor) {
   return {start,end,left,right}
 }
 
+function channels() {
+  return {pressure:t('压力')+' bar',inlet:t('进水')+' mL/s',outlet:t('杯流')+' g/s',temperature:t('水温')+' °C',weight:t('液重')+' g'}
+}
+
+function timeline(ui,panel,shots,label,readings) {
+  const plot = ui.append('canvas','',panel,'pair-chart')
+  plot.width = 1040
+  plot.height = 400
+  const range = ui.append('input','',panel,'pair-range')
+  range.type = 'range'
+  range.step = '.01'
+  range.setAttribute('aria-label',label)
+  let bounds, channel, align, position
+  function render(time) {
+    position = time
+    bounds = graph(plot,shots,channel,align,time)
+    range.min = bounds.start
+    range.max = bounds.end
+    range.value = time
+    range.setAttribute('aria-valuetext',pretty(time)+' s')
+    readings(time,align)
+  }
+  function seek(event) {
+    const area = plot.getBoundingClientRect()
+    if (!area.width) return
+    const x = (event.clientX-area.left)*plot.width/area.width
+    const fraction = clamp((x-bounds.left)/(bounds.right-bounds.left),0,1)
+    render(bounds.start+(bounds.end-bounds.start)*fraction)
+  }
+  range.oninput = ()=>render(+range.value)
+  plot.onpointerdown = event=>{plot.setPointerCapture(event.pointerId);seek(event)}
+  plot.onpointermove = event=>{if (plot.hasPointerCapture(event.pointerId)) seek(event)}
+  return (key,alignFirst=align,time=position)=>{
+    channel = key
+    align = alignFirst
+    render(time)
+  }
+}
+
+export function shotChart(ui,panel,shot) {
+  const labels = channels()
+  const available = Object.keys(labels).filter(key=>shot.points.some(point=>Number.isFinite(point[key])))
+  if (!available.length) return ui.append('p',t('缺少曲线采样。'),panel)
+  const section = ui.append('section','',panel,'shot-chart')
+  const top = ui.append('div','',section,'shot-heading')
+  ui.append('strong',t('实测曲线'),top)
+  const stamp = ui.append('span','',top)
+  const controls = ui.append('div','',section,'shot-channels')
+  const fields = new Map()
+  const show = timeline(ui,section,[shot],t('拖动曲线查看本杯读数'),time=>{
+    const point = seriesAt(shot,time,false)
+    ui.put(stamp,pretty(point?.time ?? time)+' s')
+    for (const [key,field] of fields) ui.put(field,pretty(point?.[key]))
+  })
+  function select(key,time) {
+    for (const [name,field] of fields) field.parentElement.setAttribute('aria-pressed',name===key)
+    show(key,false,time)
+  }
+  for (const [key,label] of Object.entries(labels)) {
+    const button = ui.button(controls,'',()=>select(key))
+    button.dataset.channel = key
+    button.disabled = !available.includes(key)
+    button.style.setProperty('--trace','var(--'+key+')')
+    ui.append('small',label,button)
+    fields.set(key,ui.append('strong','',button))
+  }
+  select(available[0],shot.stats.duration)
+}
+
 export function compareShots(ui,a,b,comparison,back) {
   const {append,button,sheet} = ui
   const panel = sheet('pair',t('两杯对比'))
@@ -104,53 +199,31 @@ export function compareShots(ui,a,b,comparison,back) {
     append('strong',name,line)
     button(line,t('设为参考'),()=>{ui.setGhost(shot);ui.close()}).disabled = !shot.points.length
   }
-  const channels = {pressure:t('压力')+' bar',inlet:t('进水')+' mL/s',outlet:t('杯流')+' g/s',temperature:t('水温')+' °C',weight:t('液重')+' g'}
+  const labels = channels()
   if (shots.every(shot=>shot.points.length)) {
     const controls = append('div','',panel,'filters')
     const field = append('select','',controls,'entry')
-    for (const [key,name] of Object.entries(channels)) append('option',name,field).value = key
+    for (const [key,name] of Object.entries(labels)) append('option',name,field).value = key
     field.setAttribute('aria-label',t('对比曲线'))
-    let align = false
-    const byStart = button(controls,t('起点对齐'),()=>{align=false;render(0)})
-    const byDrop = button(controls,t('首滴对齐'),()=>{align=true;render(0)})
+    const byStart = button(controls,t('起点对齐'),()=>show(field.value,false,0))
+    const byDrop = button(controls,t('首滴对齐'),()=>show(field.value,true,0))
     byDrop.disabled = shots.some(shot=>shot.stats.first == null)
-    const plot = append('canvas','',panel,'pair-chart')
-    plot.width = 1040
-    plot.height = 400
-    const range = append('input','',panel,'pair-range')
-    range.type = 'range'
-    range.step = '.01'
-    range.setAttribute('aria-label',t('对比时刻'))
-    const samples = append('div','',panel,'pair-samples')
-    let bounds
-    function render(time) {
+    const show = timeline(ui,panel,shots,t('对比时刻'),(time,align)=>{
       byStart.setAttribute('aria-pressed',!align)
       byDrop.setAttribute('aria-pressed',align)
-      bounds = graph(plot,shots,field.value,align,time)
-      range.min = bounds.start
-      range.max = bounds.end
-      range.value = time
       samples.replaceChildren()
       for (const [index,shot] of shots.entries()) {
         const point = seriesAt(shot,time,align)
         const line = append('div','',samples)
         append('strong',(index ? 'B  ' : 'A  ')+one(point?.time)+' s',line)
-        for (const key of Object.keys(channels)) append('span',pretty(point?.[key]),line).title = channels[key]
+        for (const key of Object.keys(labels)) append('span',pretty(point?.[key]),line).title = labels[key]
       }
-    }
-    const heading = append('div','',samples.parentElement,'pair-head')
-    for (const name of [t('时间 s'),...Object.values(channels)]) append('small',name,heading)
-    panel.insertBefore(heading,samples)
-    field.onchange = range.oninput = ()=>render(+range.value)
-    plot.onpointerdown = event=>{plot.setPointerCapture(event.pointerId);seek(event)}
-    plot.onpointermove = event=>{if (plot.hasPointerCapture(event.pointerId)) seek(event)}
-    function seek(event) {
-      const area = plot.getBoundingClientRect()
-      const x = (event.clientX-area.left)*plot.width/area.width
-      const fraction = clamp((x-bounds.left)/(bounds.right-bounds.left),0,1)
-      render(bounds.start+(bounds.end-bounds.start)*fraction)
-    }
-    render(0)
+    })
+    const heading = append('div','',panel,'pair-head')
+    for (const name of [t('时间 s'),...Object.values(labels)]) append('small',name,heading)
+    const samples = append('div','',panel,'pair-samples')
+    field.onchange = ()=>show(field.value)
+    show(field.value,false,0)
   } else append('p',t('缺少曲线采样。'),panel)
   comparison(panel,a.stats,b.stats,shots)
   exportActions(ui,panel,shots)
