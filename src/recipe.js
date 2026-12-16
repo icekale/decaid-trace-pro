@@ -153,8 +153,13 @@ export class DraftEdits {
     for (const step of plan.profile.steps) this.capture(step)
   }
 
-  capture(step) {
-    this.stages.set(step, {source:copy(step), shift:null})
+  capture(step, copiedFrom = null) {
+    const source = copy(step)
+    const shift = this.stages.get(copiedFrom)?.shift
+    if (shift && shift.after === step.temperature) {
+      source.temperature = shift.before
+      this.stages.set(step, {source, shift:{...shift}})
+    } else this.stages.set(step, {source, shift:null})
   }
 
   rebase(previous, merged, remote) {
@@ -224,8 +229,12 @@ export class DraftEdits {
     }
     const shifted = steps.filter(step => this.stages.get(step).shift?.after === step.temperature)
     if (shifted.length) {
-      const first = this.stages.get(shifted[0]).shift
-      add('temperature', t('水温'), withUnit(first.after, '°C'), withUnit(first.before, '°C'), () => {
+      const shifts = shifted.map(step => this.stages.get(step).shift)
+      const same = shifts.every(item => +item.after === +shifts[0].after && +item.before === +shifts[0].before)
+      const numbers = shifted.map(step => steps.indexOf(step) + 1).join(t('、'))
+      const label = same && shifted.length === steps.length ? t('水温') : t('水温 · 第 {stages} 段', {stages:numbers})
+      const values = key => same ? withUnit(shifts[0][key], '°C') : shifts.map(item => pretty(+item[key])).join(' / ') + ' °C'
+      add('temperature', label, values('after'), values('before'), () => {
         for (const step of shifted) step.temperature = this.stages.get(step).shift.before
         for (const step of steps) this.stages.get(step).shift = null
       })

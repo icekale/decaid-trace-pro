@@ -729,7 +729,7 @@ fields.onclick = event => {
     edits.matchSource(step, 'limit')
   } else if (op) {
     selected = rearrange(working, selected, op)
-    if (op === 'copy') edits.capture(currentStep())
+    if (op === 'copy') edits.capture(currentStep(), step)
     resetEditor()
   }
   draw()

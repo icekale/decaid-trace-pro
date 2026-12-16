@@ -125,6 +125,40 @@ test('switching back manually keeps a removed custom cap off until its own rever
   assert.deepEqual(step.limiter,{value:6,range:.5})
 })
 
+test('copied stages inherit only the current shared temperature shift and retain their own overrides',()=>{
+  const plan = planOf(original)
+  const edits = new DraftEdits(plan)
+  const stages = plan.profile.steps
+  edits.changeTemperature(plan,96)
+  const duplicate = stages[rearrange(plan,0,'copy')]
+  edits.capture(duplicate,stages[0])
+  const undo = key => edits.changes(plan).find(row=>row.key===key).revert()
+  undo('temperature')
+  assert.equal(duplicate.temperature,'94')
+  assert.deepEqual(edits.changes(plan),[])
+  edits.changeTemperature(plan,96)
+  duplicate.temperature = 95
+  undo('temperature')
+  assert.equal(duplicate.temperature,95)
+  undo('stageTemp')
+  assert.equal(duplicate.temperature,'94')
+  assert.deepEqual(edits.changes(plan),[])
+})
+
+test('a shared temperature revert identifies only the affected stages after overriding the first',()=>{
+  const plan = planOf(original)
+  const stages = plan.profile.steps
+  stages[1].temperature = 92
+  const edits = new DraftEdits(plan)
+  edits.changeTemperature(plan,96)
+  stages[0].temperature = 93
+  const shift = edits.changes(plan).find(row=>row.key==='temperature')
+  assert.match(shift.label,/2.*3.*4.*5/)
+  assert.doesNotMatch(shift.label,/1/)
+  shift.revert()
+  assert.deepEqual(stages.map(step=>+step.temperature),[93,92,94,94,94])
+})
+
 test('changing temperature retains offsets, zero placeholders, exit, limiter and all unedited attributes', () => {
   const plan = planOf(original)
   const steps = plan.profile.steps

@@ -16,6 +16,10 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## 0.7.5 preview
+
+[Download the preview ZIP](downloads/Decaid-Trace-Pro.zip). Tap **Revert** in the editor to restore one parameter, such as preinfusion time or target yield. To discard the whole draft, including profile selection and changes to the stage list or order, choose **Revert all** and confirm.
+
 ## Changes in 0.7.4
 
 - In landscape, the panel keeps its width when the numeric keyboard opens during stage or recipe editing. If space is tight, the page scrolls to keep the active field and its unit above the keyboard.

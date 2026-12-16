@@ -349,6 +349,8 @@ const english = {
   "设置": "Settings",
   "还原全部调整？": "Revert all edits?",
   "还原参数": "Revert a parameter",
+  "水温 · 第 {stages} 段": "Temperature · Stages {stages}",
+  "、": ", ",
   "全部还原": "Revert all",
   "将{label}从 {from} 还原为 {to}": "Revert {label} from {from} to {to}",
   "已将{label}还原为 {value}": "Reverted {label} to {value}",
