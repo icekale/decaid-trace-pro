@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Gateway } from '../src/gateway.js'
 import { Demo } from '../src/demo.js'
 import { checkPlan, fingerprint, planOf, patchOf, mergePlan } from '../src/recipe.js'
-import { deduct, setStockDevice, compactStock } from '../src/inventory.js'
+import { deduct, setStockDevice, compactStock, stockOwner } from '../src/inventory.js'
 import { detailsFor, profileUsage } from '../src/analysis.js'
 
 test('scheduled idle accepts verified settings and start but still enforces GHC and scale',async()=>{
@@ -130,6 +130,22 @@ test('a stale empty marker from another client cannot debit a completed shot',as
   assert.equal(await deduct(early,shot),true)
   release()
   assert.equal(await delayed,false)
+  assert.equal(data.get('bean-batches/batch').weightRemaining,150)
+})
+
+test('a missing stock key answered with 404 reads as empty',async()=>{
+  const {data,client,shot}=inventory()
+  const host=client('A')
+  const request=host.request
+  host.request=async(path,method='GET',body)=>{
+    if (method==='GET' && path.startsWith('store/trace-pro/') && !data.has(path)) throw Object.assign(Error('Decaid 请求失败（404）'),{status:404})
+    return request(path,method,body)
+  }
+  assert.equal(await stockOwner(host),'none')
+  assert.equal(await deduct(host,shot,true),true)
+  assert.equal(data.get('bean-batches/batch').weightRemaining,150)
+  assert.equal(await stockOwner(host),'local')
+  assert.equal(await deduct(host,shot,true),false)
   assert.equal(data.get('bean-batches/batch').weightRemaining,150)
 })
 
