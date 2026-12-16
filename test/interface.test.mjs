@@ -1585,6 +1585,63 @@ test('a reload while awake leaves a display that is no longer dimmed alone and f
   assert.deepEqual(writes,[])
 })
 
+function displayHost(t,api,respond) {
+  const levels=[]
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if (url.pathname!=='/api/v1/display/brightness') return request(url,options)
+    const {brightness}=JSON.parse(options.body)
+    levels.push(brightness)
+    api.display={platformSupported:{brightness:true},...respond(brightness)}
+    return Response.json(api.display)
+  })
+  return levels
+}
+
+test('a restore that Decaid reports as not applied keeps the saved level for the next wake without retrying',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const {api,get,machine,advance}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},brightness:67,requestedBrightness:67}
+  let applied=false
+  const levels=displayHost(t,api,brightness=>{
+    const level=brightness && !applied ? 0 : brightness
+    return {brightness:level,requestedBrightness:level,lowBatteryBrightnessActive:false}
+  })
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(levels,[0])
+  get('#showPanel').click()
+  await advance()
+  await advance(20000)
+  assert.deepEqual(levels,[0,67])
+  assert.equal(window.sessionStorage.getItem(key),'67')
+  await advance(11000)
+  assert.equal(get('#standby').open,true)
+  applied=true
+  machine('idle')
+  await advance()
+  await advance(20000)
+  assert.deepEqual(levels,[0,67,67])
+  assert.equal(window.sessionStorage.getItem(key),null)
+})
+
+test('a restore capped by the low-battery limit counts as applied',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const {api,get,machine,advance}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},brightness:20,requestedBrightness:67,lowBatteryBrightnessActive:true}
+  const levels=displayHost(t,api,brightness=>({brightness:Math.min(brightness,20),requestedBrightness:brightness,lowBatteryBrightnessActive:brightness>20}))
+  machine('sleeping')
+  await advance()
+  get('#showPanel').click()
+  await advance()
+  await advance(20000)
+  assert.deepEqual(levels,[0,67])
+  assert.equal(window.sessionStorage.getItem(key),null)
+  assert.equal(api.display.brightness,20)
+})
+
 test('blocked session storage still allows a tap to restore brightness',async t=>{
   const {api,get,machine,advance}=await page(t)
   window.__DECENT_HOST__={platform:'android'}

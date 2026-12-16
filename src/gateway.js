@@ -455,7 +455,9 @@ export class Gateway {
           }
         }
         if (this.restoreBrightness) {
-          await this.request('display/brightness', 'PUT', {brightness:this.restoreBrightness}, 1500)
+          const level = this.restoreBrightness
+          const display = await this.request('display/brightness', 'PUT', {brightness:level}, 1500)
+          if ((display?.requestedBrightness ?? display?.brightness) !== level) return
           this.restoreBrightness = null
           try { window.sessionStorage.removeItem(brightnessKey) } catch {}
         }
