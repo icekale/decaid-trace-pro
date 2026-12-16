@@ -1666,6 +1666,16 @@ test('a disconnected scale during pouring warns and blocks the chime',async t=>{
   assert.equal(ui.rings(),0)
 })
 
+test('a lost scale reported before the first machine frame of a resumed shot still warns',async t=>{
+  const ui=await page(t)
+  ui.emit('machine/shotState',{event:'state',state:'pouring',shotId:'one',scaleConnected:true,scaleLost:true})
+  for (let i=0;i<5;i++) ui.machine('espresso',8+i*.3,'pouring')
+  await tick()
+  assert.match(ui.get('#hint').textContent,/秤数据中断/)
+  assert.equal(ui.get('.support').classList.contains('warn'),true)
+  assert.deepEqual(ui.writes,[])
+})
+
 test('selecting Traditional Chinese redraws the editor, labels and warnings while retaining the draft',async t=>{
   const {get,writes,machine}=await page(t,{language:'en'})
   get('#tune').click()

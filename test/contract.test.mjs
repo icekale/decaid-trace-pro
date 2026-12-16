@@ -447,3 +447,21 @@ test('the next shot waits behind a finished cup until the machine closes its rec
   assert.equal(recorder.shotId,'next')
   assert.equal(recorder.points.length,1)
 })
+
+test('a shot event that arrives before its machine frame keeps its sticky flags',()=>{
+  const plan=planOf(original)
+  for (const resumed of [false,true]) {
+    const recorder = new Recorder()
+    if (resumed) {
+      for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+      recorder.shotEvent({shotId:'older',state:'pouring'})
+      recorder.gap=true
+    }
+    recorder.shotEvent({shotId:'next',state:'pouring',scaleLost:true,decision:{kind:'stop',reason:'targetVolume'}})
+    recorder.receive(machine(64800,2),plan,null)
+    assert.equal(recorder.shotId,'next',String(resumed))
+    assert.equal(recorder.scaleLost,true,String(resumed))
+    assert.equal(recorder.reason,'targetVolume',String(resumed))
+    assert.equal(recorder.points.length,1,String(resumed))
+  }
+})

@@ -69,6 +69,7 @@ export class Recorder {
     this.tailClosed = false
     this.verified = false
     this.upcoming = null
+    this.upcomingEvent = null
   }
 
   restore(record,plan) {
@@ -88,10 +89,11 @@ export class Recorder {
     if (frame.shotId && frame.shotId !== this.shotId && this.active && this.shotId && (this.gap || this.resumed)) {
       this.superseded = true
       this.upcoming = frame.shotId
+      this.upcomingEvent = frame
       return
     }
     if (frame.shotId && frame.shotId !== this.shotId && ['pouring', 'preheating'].includes(frame.state)) {
-      if (!this.active || this.finished) { this.upcoming = frame.shotId; return }
+      if (!this.active || this.finished) { this.upcoming = frame.shotId; this.upcomingEvent = frame; return }
       this.shotId = frame.shotId
     }
     if (this.shotId && frame.shotId && frame.shotId !== this.shotId) return
@@ -118,9 +120,11 @@ export class Recorder {
     }
     const prep = substate === 'preparingForShot'
     if (!this.active || this.superseded || this.gap && prep && this.points.length) {
+      const event = this.upcomingEvent
       this.reset(plan, this.upcoming)
       this.active = true
       this.partial = !prep && frame.profileFrame > 0
+      if (event?.shotId === this.shotId) this.shotEvent(event)
     }
     if (!this.plan && plan) this.plan = copy(plan)
     if (this.points.length && (substate === 'pouringDone' || substate === 'idle')) this.endedAt ??= timestamp
