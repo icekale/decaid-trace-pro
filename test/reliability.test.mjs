@@ -224,6 +224,75 @@ test('a scale outage cannot hide a cup swap after first drop', () => {
   }
 })
 
+test('a scale reset behind a few missing readings still invalidates yield', () => {
+  for (const [peak,resume] of [[5,0],[5,.3],[10,.5],[15,.9]]) for (const missing of [0,1,3,7,9]) {
+    const flow = Array.from({length:peak*10+1},(_,i)=>i/10)
+    const result = stats([...Array(50).fill(0),...flow,...Array(missing).fill(null),...[0,.1,.2,.3].map(value=>value+resume)])
+    const label = peak+' g, '+missing+' missing, resumed at '+resume
+    assert.equal(result.issue,'changed',label)
+    assert.equal(result.netWeight,null,label)
+    assert.equal(result.average,null,label)
+    if (missing) assert.equal(result.net[51+peak*10],null,label)
+  }
+  for (const missing of [1,3]) {
+    const flow = Array.from({length:23},(_,i)=>i/10)
+    const result = stats([...Array(50).fill(0),...flow,...Array(missing).fill(null),...[0,.1,.2,.3].map(value=>value+.25)])
+    assert.equal(result.issue,'changed','shallow reset after '+missing+' missing')
+    assert.equal(result.netWeight,null)
+    assert.equal(result.average,null)
+  }
+  for (const resume of [4.6,5.4]) {
+    const flow = Array.from({length:51},(_,i)=>i/10)
+    const result = stats([...Array(50).fill(0),...flow,null,null,null,...[0,.1,.2,.3].map(value=>value+resume)])
+    assert.equal(result.issue,'',String(resume))
+    assert.equal(result.netWeight.toFixed(1),(resume+.3).toFixed(1))
+  }
+})
+
+test('a scale reset behind repeated stale readings invalidates yield live and in history', () => {
+  const held = (weights,last) => samples(weights).map((item,i,all)=>({...item,scale:item.scale ?? all[last].scale}))
+  const shots = measurements => {
+    const recorder = new Recorder()
+    for (const {machine,scale} of measurements) recorder.receive(machine,null,scale)
+    return [['history',summary(recordedPoints({measurements}))],['live',summary(recorder.points)]]
+  }
+  for (const [peak,resume] of [[5,.3],[10,.6],[15,.9]]) for (const stale of [1,3,8,12]) {
+    const flow = Array.from({length:peak*10+1},(_,i)=>i/10)
+    const weights = [...Array(50).fill(0),...flow,...Array(stale).fill(null),...[0,.1,.2,.3].map(value=>value+resume)]
+    for (const [path,result] of shots(held(weights,50+peak*10))) {
+      const label = path+' '+peak+' g, '+stale+' stale, resumed at '+resume
+      assert.equal(result.issue,'changed',label)
+      assert.equal(result.netWeight,null,label)
+      assert.equal(result.average,null,label)
+    }
+  }
+  const jumped = [...Array(50).fill(0),...Array.from({length:101},(_,i)=>i/10),...Array(12).fill(null),25,25.1,25.2,25.3]
+  for (const [path,result] of shots(held(jumped,150))) assert.equal(result.issue,'changed',path+' jump')
+  const bumped = samples([...Array(50).fill(0),...Array.from({length:101},(_,i)=>i/10 + (i === 80 ? 3 : 0))])
+  for (const [path,result] of shots(bumped.map((item,i)=>i === 70 ? {...item,scale:bumped[69].scale} : item))) {
+    assert.equal(result.issue,'',path+' bump')
+    assert.equal(result.netWeight.toFixed(1),'10.0')
+  }
+  for (const resume of [4.6,5.4]) for (const stale of [3,12]) {
+    const flow = Array.from({length:51},(_,i)=>i/10)
+    const weights = [...Array(50).fill(0),...flow,...Array(stale).fill(null),...[0,.1,.2,.3].map(value=>value+resume)]
+    for (const [path,result] of shots(held(weights,100))) {
+      assert.equal(result.issue,'',path+' '+resume+' '+stale)
+      assert.equal(result.netWeight.toFixed(1),(resume+.3).toFixed(1))
+    }
+  }
+  for (const cup of [0,120]) for (const every of [2,3]) {
+    const weights = readings(i=>cup + (i > 60 && i % 7 === 3 ? -1 : 0))
+    const measurements = samples(weights).map((item,i,all)=>({...item,scale:all[i - i % every].scale}))
+    for (const [path,result] of shots(measurements)) {
+      const label = path+' '+cup+' g cup, reading every '+every
+      assert.equal(result.issue,'',label)
+      assert.ok(Math.abs(result.netWeight - 39.6) < 1,label)
+      assert.ok(result.average > 3.9,label)
+    }
+  }
+})
+
 test('history and the live recorder distinguish automatic gross readings from saved net yield', () => {
   const measurements = samples(readings(()=>120))
   const points = recordedPoints({measurements})
@@ -287,6 +356,55 @@ test('a device dropout preserves the current shot until another machine is ident
   assert.equal(recorder.points.length,0)
   assert.equal(host.canStop,false)
   assert.equal(host.lastSerial,null)
+  host.disconnect()
+})
+
+test('a shot that keeps pouring after host tracking ends asks for a manual stop without a command', async t => {
+  const { machineWarning } = await import('../src/machine.js')
+  const host = connected('idle')
+  const writes = []
+  host.loadInfo = () => {}
+  host.request = async (path,method = 'GET') => { if (method !== 'GET') writes.push(path) }
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  for (const kind of ['machine','devices','shot']) host.subscribe(kind,kind)
+  const emit = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  const device = state => emit('devices',{devices:[{id:'machine-a',state,type:'machine'}]})
+  const shot = (state,extra) => emit('shot',{event:'state',state,shotId:'cup',...extra})
+  let index = 0
+  const frame = (state,substate) => emit('machine',{timestamp:stamp(index++),state:{state,substate}})
+  device('connected')
+  shot('preheating')
+  frame('espresso','preparingForShot')
+  shot('pouring')
+  frame('espresso','pouring')
+  assert.equal(machineWarning(host),'')
+  device('disconnected')
+  assert.match(machineWarning(host),/咖啡机已断开/)
+  shot('pouring',{event:'terminal',decision:{kind:'terminal',reason:'disconnected'}})
+  device('connected')
+  frame('espresso','pouring')
+  assert.match(machineWarning(host),/未跟踪本杯/)
+  shot('idle',{shotId:null})
+  for (const substate of ['pouring','preinfusion']) {
+    frame('espresso',substate)
+    assert.match(machineWarning(host),/未跟踪本杯/)
+  }
+  host.disconnect()
+  host.connect()
+  frame('espresso','pouring')
+  assert.equal(machineWarning(host),'')
+  shot('idle',{shotId:null})
+  assert.match(machineWarning(host),/未跟踪本杯/)
+  frame('espresso','pouringDone')
+  assert.equal(machineWarning(host),'')
+  frame('idle','idle')
+  frame('espresso','preparingForShot')
+  assert.equal(machineWarning(host),'')
+  shot('preheating',{shotId:'next'})
+  shot('pouring',{shotId:'next'})
+  frame('espresso','pouring')
+  assert.equal(machineWarning(host),'')
+  assert.deepEqual(writes,[])
   host.disconnect()
 })
 

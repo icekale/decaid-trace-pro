@@ -68,7 +68,8 @@ export class Gateway {
     this.scaleTime = null
     this.scaleConnected = false
     this.state = ''
-    this.sequence = 'idle'
+    this.sequence = ''
+    this.trackingEnded = false
     this.info = null
     this.settings = null
     this.workflow = null
@@ -94,6 +95,10 @@ export class Gateway {
   get canStop() {
     return this.online && (this.dispensing || this.unconfirmedStart || this.pending === 'start' || this.pending === 'stop' ||
       Object.prototype.hasOwnProperty.call(operations, this.pending))
+  }
+
+  get untracked() {
+    return this.brewing && ['preinfusion', 'pouring'].includes(this.snapshot?.state.substate) && (this.sequence === 'idle' || this.trackingEnded)
   }
 
   get idle() {
@@ -200,7 +205,8 @@ export class Gateway {
     }
     this.links.clear()
     this.workflowReady = false
-    this.sequence = 'idle'
+    this.sequence = ''
+    this.trackingEnded = false
     this.forgetMachine()
     this.clearScale()
   }
@@ -337,6 +343,7 @@ export class Gateway {
         this.notify(kind, frame)
       } else if (kind === 'shot') {
         this.sequence = frame.state
+        this.trackingEnded = frame.decision?.kind === 'terminal'
         this.notify(kind, frame)
         if (frame.state === 'finished' && frame.shotId && (!frame.event || frame.event === 'state')) this.loadRecord(epoch, frame.shotId)
       }

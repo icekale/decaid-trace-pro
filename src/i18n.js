@@ -154,6 +154,7 @@ const english = {
   "萃取结束响一声": "Chime when a shot finishes",
   "出液并确认结束后响一声。若没有声音，请点试听。": "Chimes once after flow and completion. Tap Preview sound if silent.",
   "咖啡机已断开，请立即检查机身并手动停止，勿依赖按重停机。": "Machine disconnected. Check and stop it manually now. Weight stop may be unavailable.",
+  "Decaid 未跟踪本杯，不会自动停机。请手动停止。": "Decaid is not tracking this shot and will not stop it. Stop it manually.",
   "蒸汽正在收尾，等待机器确认停机。": "Steam is winding down. Waiting for idle confirmation.",
   "左移": "Move left",
   "右移": "Move right",
