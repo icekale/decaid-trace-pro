@@ -514,6 +514,8 @@ const english = {
   "同色点线对应历史记录的压力、进水、杯流和液重。": "Dotted lines match the reference shot’s pressure, inlet flow, cup flow and yield.",
   "移除参考曲线": "Remove reference",
   "时间 s": "Time s",
+  "时间": "Time",
+  "平均": "Avg",
   "液重 g": "Yield g",
   "压力 bar": "Pressure bar",
   "杯流 g/s": "Cup flow g/s",
