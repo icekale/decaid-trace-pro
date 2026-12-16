@@ -355,6 +355,7 @@ export class Gateway {
         this.state = frame.state.state
         if (first) this.loadInfo()
         const sleeping = this.state === 'sleeping'
+        if (first && !sleeping && savedBrightness()) this.setDisplayDimmed(false)
         if (this.dispensing || idleState(this.state) || sleeping) this.unconfirmedStart = false
         const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation
         const starting = this.pending === 'start' || Object.prototype.hasOwnProperty.call(operations, this.pending)
@@ -402,10 +403,21 @@ export class Gateway {
         this.restoreBrightness = level
         try { window.sessionStorage.setItem(brightnessKey, String(level)) } catch {}
         await this.request('display/brightness', 'PUT', {brightness:0}, 1500)
-      } else if (this.restoreBrightness) {
-        await this.request('display/brightness', 'PUT', {brightness:this.restoreBrightness}, 1500)
-        this.restoreBrightness = null
-        try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+      } else {
+        const saved = this.restoreBrightness ? null : savedBrightness()
+        if (saved) {
+          const display = await this.request('display', 'GET', undefined, 1500)
+          if (this.displayTask !== task) return
+          if (display?.platformSupported?.brightness && (display.requestedBrightness ?? display.brightness) === 0) this.restoreBrightness = saved
+          else {
+            try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+          }
+        }
+        if (this.restoreBrightness) {
+          await this.request('display/brightness', 'PUT', {brightness:this.restoreBrightness}, 1500)
+          this.restoreBrightness = null
+          try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+        }
       }
     }).catch(() => {
       if (dimmed || this.displayTask !== task || !this.online) return

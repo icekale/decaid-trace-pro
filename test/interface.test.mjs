@@ -8,7 +8,7 @@ import { Gateway } from '../src/gateway.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A', GHC=true}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, session={}, endpoints={}, serialNumber='A', GHC=true}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
@@ -53,13 +53,14 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
     }
   }
   for (const [key,value] of Object.entries(storage)) localStorage.setItem(key,value)
+  for (const [key,value] of Object.entries(session)) window.sessionStorage.setItem(key,value)
   localStorage.setItem('trace-pro:preferences:unified',JSON.stringify({language,autoStock:true,chime:true,review}))
   const workflow = new Demo(()=>{}).workflow
   if (!batch) workflow.context.beanBatchId=null
   if (!scale) workflow.context.targetYield=0
   const stock = {id:'batch',beanId:'bean',weightRemaining:168}
   const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC},
-    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
+    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[],...endpoints}
   globalThis.fetch = async(url,options)=>{
     const path = url.pathname.slice(8)
     if (history && path.startsWith('shots')) {
@@ -1368,6 +1369,34 @@ test('reloading a dimmed skin restores the original request once without overrid
   assert.equal(display.brightness,67)
   await reloadAndReveal()
   assert.deepEqual(writes,['display/brightness','display/brightness'])
+})
+
+test('a reload while the machine is awake restores a display left dimmed once',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const display={platformSupported:{brightness:true},requestedBrightness:0,brightness:0}
+  const {api,emit,machine,advance,writes}=await page(t,{session:{[key]:'66'},endpoints:{display,'display/brightness':{}}})
+  await advance()
+  assert.equal(api['display/brightness'].brightness,66)
+  assert.equal(window.sessionStorage.getItem(key),null)
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['display/brightness'])
+})
+
+test('a reload while awake leaves a display that is no longer dimmed alone and forgets the saved level',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const display={platformSupported:{brightness:true},requestedBrightness:40,brightness:40}
+  const {emit,machine,advance,writes}=await page(t,{session:{[key]:'66'},endpoints:{display,'display/brightness':{}}})
+  await advance()
+  assert.equal(window.sessionStorage.getItem(key),null)
+  display.requestedBrightness=display.brightness=0
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,[])
 })
 
 test('blocked session storage still allows a tap to restore brightness',async t=>{
