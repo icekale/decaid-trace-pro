@@ -2139,3 +2139,29 @@ test('revert the shared water temperature after copying a shifted stage and adju
   assert.equal(get('#sheetTitle').textContent,'还原全部调整？')
   assert.deepEqual(writes,[])
 })
+
+test('a draft without any stage duration keeps Revert reachable instead of collapsing', async t=>{
+  const {get,api,emit,writes} = await page(t,{language:'en'})
+  const remote = structuredClone(api.workflow)
+  remote.profile.steps = [remote.profile.steps[0]]
+  remote.profile.steps[0].seconds = 5
+  emit('app/events',{event:'workflow.updated',data:{workflow:remote,revision:1}})
+  await tick()
+  const idleAction = get('#action').disabled
+  get('#tune').click()
+  editNumber(get,'duration',0)
+  assert.equal(get('#save').disabled,true)
+  get('#cancel').click()
+  window.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}))
+  assert.equal(get('#editor').hidden,false,'Revert is out of reach: '+get('#hint').textContent)
+  assert.equal(get('#cancel').disabled,true)
+  assert.equal(get('#restore').disabled,false)
+  get('#restore').click()
+  get('[data-revert="duration"]').click()
+  assert.equal(get('#value-duration').value,'5')
+  get('#cancel').click()
+  assert.equal(get('#editor').hidden,true)
+  assert.equal(get('#tune').disabled,false)
+  assert.equal(get('#action').disabled,idleAction)
+  assert.deepEqual(writes,[])
+})

@@ -649,7 +649,7 @@ function openEditor(index, next = 'target') {
 }
 
 function collapse() {
-  if (gateway.operation === 'apply' || !validFields()) return
+  if (gateway.operation === 'apply' || !validFields() || checkPlan(working)) return
   editing = false
   if (!changed()) clearDraft()
   resetEditor()
@@ -752,7 +752,7 @@ function renderForm() {
   const valid = validFields()
   const applying = gateway.operation === 'apply'
   get('#save').disabled = appliedUnknown || !valid || !changed() || !gateway.canWrite || gateway.busy || conflict() || Boolean(checkPlan(working))
-  get('#cancel').disabled = !valid || applying
+  get('#cancel').disabled = !valid || applying || Boolean(checkPlan(working))
   get('#restore').disabled = applying || gateway.canStop || gateway.brewing
   put(get('#restore'), conflict() ? t('解决冲突') : t('还原'))
   get('#restore').title = conflict() ? t('解决冲突') : t('还原参数或全部调整')
