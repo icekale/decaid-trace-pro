@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.7.3 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[观看完整演示（2 分 20 秒，1080p 有声）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.7.3 双语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -8,9 +8,11 @@
 
 [![无柄杯中的液面随出液升高，回看首滴、拖动保压节点，再对齐两杯曲线。点击获取有声演示](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-点击动图下载完整视频（MP4，约 37 MB），配有中文合成旁白、中英字幕和原创配乐。跟着「晨光 · 杠杆」做一杯，再按首滴对齐另一杯，看看相同的出液时间里，两杯液重差了多少。
+同一批豆子，用两种压力萃取，液重能差多少？跟着「晨光 · 杠杆」做一杯，再和昨天那杯低压配方按首滴对齐，拖动滑块看两杯的液重差。
 
-**章节**　0:06 选曲线与豆子 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 总结与库存 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
+点击动图下载视频（MP4，约 39 MB）。默认播放中文合成旁白。想听出液声、结束提示音和原创配乐，可在支持切换音轨的播放器里选 **配乐与音效**。两条音轨共用中英字幕。
+
+**精彩片段**　0:06 选曲线 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 萃取总结 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
 
 *画面录自 Trace Pro 离线演示。*
 

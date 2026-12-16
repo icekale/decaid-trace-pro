@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.7.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the full demo (2 min 20 sec, 1080p with sound)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.3/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -8,9 +8,11 @@ One Decaid skin includes **English and Simplified Chinese**, light and dark them
 
 [![The handleless cup fills, then rewinds to first drop. Drag a pressure node and align two shots. Click for the full video with sound.](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-Click the animation to download the full video (MP4, 37 MB) with synthesized Mandarin narration, English and Chinese captions, and original music. Follow a Daybreak · Lever shot, then align it with another shot at first drop to compare their yields at the same flow time.
+Same beans, two pressure settings. How different are the yields? Follow a Daybreak · Lever shot, align it with yesterday’s low-pressure shot at first drop, then drag the slider to compare them.
 
-**Chapters**　0:06 Profiles and beans · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Recap and inventory · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
+Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin narration plays by default. In players that support audio selection, choose **Music and effects** for just the pour, shot chime and original score. Both tracks share English and Chinese captions.
+
+**Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
 *Recorded in Trace Pro’s offline demo.*
 
