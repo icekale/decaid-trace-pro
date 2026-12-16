@@ -86,8 +86,12 @@ export function studio(options) {
       node.disabled = true
       const revision = panel.revision?.()
       const current = ()=>panel.revision?.()===revision
-      panel.lock?.(true)
-      try { await save(()=>current() && (panel.writing = true)); if (current()) panel.discard?.() }
+      try {
+        const saving = save(()=>current() && (panel.writing = true))
+        panel.lock?.(true)
+        await saving
+        if (current()) panel.discard?.()
+      }
       catch (err) { error(panel,err) }
       finally { panel.writing = false; panel.lock?.(false); node.disabled = false; draw() }
     },'emphasis')

@@ -2481,3 +2481,32 @@ test('reloading after an archived profiles failure stays in the archived view',a
   assert.deepEqual(reads,['?visibility=visible','?visibility=hidden','?visibility=hidden'])
   assert.ok(sheetButton('Back to profiles'))
 })
+
+test('a rating, stock or new batch weight out of range is rejected before anything is written',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  const written = ui.writes.length
+  const save = async()=>{
+    ui.get('#sheetBody .emphasis').click()
+    await ui.advance()
+    return ui.get('#sheetBody .warning')?.textContent
+  }
+  ui.get('#recap').click()
+  await tick()
+  edit(ui.get('#sheetBody input[type=number]'),'11')
+  assert.match(await save(),/0 至 10/)
+  assert.equal(ui.get('#sheet').open,true)
+  assert.equal(ui.get('#sheetBody input[type=number]').readOnly,false)
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'-50')
+  assert.match(await save(),/有效克数/)
+  await openBean(ui)
+  sheetButton('＋ 添加批次').click()
+  edit(ui.get('#sheetBody input[type=number]'),'2000000')
+  assert.match(await save(),/有效克数/)
+  assert.deepEqual(ui.writes.slice(written),[])
+  assert.equal(ui.api['shots/one'].annotations.enjoyment,undefined)
+  assert.equal(ui.stock.weightRemaining,150.5)
+})
