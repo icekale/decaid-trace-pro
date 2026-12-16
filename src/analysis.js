@@ -2,6 +2,20 @@ import { planOf, pretty } from './recipe.js'
 import { recordedShot, summary } from './session.js'
 import { shotDose } from './inventory.js'
 
+function pressureTrace(points,duration) {
+  if (!(duration>0)) return null
+  const trace = []
+  const stride = Math.ceil(points.length/80)
+  let gap = false
+  for (const [index,point] of points.entries()) {
+    if (point.gap || point.pressure==null) gap = true
+    if (point.pressure==null || (index%stride!==0 && index!==points.length-1)) continue
+    trace.push(point.time/duration,point.pressure,gap ? 1 : 0)
+    gap = false
+  }
+  return trace.length>=6 ? new Float32Array(trace) : null
+}
+
 export function analyze(record, live = null, compact = false) {
   const plan = planOf(record.workflow)
   const shot = live || recordedShot(record)
@@ -12,7 +26,8 @@ export function analyze(record, live = null, compact = false) {
   if (compact) {
     const {net,...values} = stats
     const {measurements,...metadata} = record
-    return {record:metadata,plan,stats:values,dose,ratio,delta,title:plan.profile.title}
+    const trace = pressureTrace(shot.points,stats.duration)
+    return {record:metadata,plan,stats:values,dose,ratio,delta,title:plan.profile.title,trace}
   }
   const points = shot.points.map((point,i)=>({...point,weight:stats.net[i]}))
   return {record,plan,stats,points,dose,ratio,delta,title:plan.profile.title}
@@ -36,20 +51,26 @@ export function seriesAt(shot, time, align) {
   return next.time-target < target-prev.time ? next : prev
 }
 
-export async function metadata(host, active, filters = {}, since = 0) {
-  const rows = new Map()
+export async function* historyPages(host,active,filters={}) {
   let offset = 0
   while (active()) {
     const query = new URLSearchParams({...filters,offset,limit:100})
     const page = await host.request('shots?'+query,'GET',undefined,12000)
-    if (!active() || !page.items.length) break
+    if (!active()) return
+    yield page
+    offset += page.items.length
+    if (!page.items.length || offset>=page.total) break
+  }
+}
+
+export async function metadata(host, active, filters = {}, since = 0) {
+  const rows = new Map()
+  for await (const page of historyPages(host,active,filters)) {
     for (const record of page.items) {
       if (since && Date.parse(record.timestamp) < since) return [...rows.values()]
       const {measurements,...meta} = record
       rows.set(record.id,meta)
     }
-    offset += page.items.length
-    if (offset >= page.total) break
   }
   return [...rows.values()]
 }

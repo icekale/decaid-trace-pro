@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.8.1 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.8.1/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.9.0 · ZIP](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
@@ -15,6 +15,11 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 **Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
 *Recorded in Trace Pro’s offline demo.*
+
+## Changes in 0.9.0
+
+- **History** shows a measured pressure thumbnail when samples are available. Open a shot or **Shot recap**, select pressure, inlet flow, cup flow, water temperature or net yield, then drag across the graph or move the slider to inspect all readings at that time. Gaps stay blank. Older records without samples still support ratings and notes.
+- **History → Auto-cleanup** is off by default. Choose a retention period, review the dates, profiles and count, then tap **Enable auto-cleanup**.
 
 ## Changes in 0.8.1
 
@@ -96,7 +101,7 @@ GitHub Branch installs the skin files from `main`, which can include updates ahe
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.8.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -148,6 +153,10 @@ Open **History → Filters** to narrow the list by beans, batch, grinder, a prof
 Apply any filters first, then open **History → Manage**. Choose shots individually or use **Select page**. The selection follows you across pages. **Export selected** saves a CSV summary or JSON with the original records and samples. Tap **Delete** to review the count, dates, profiles, best shots and reference before confirming. Deletion is permanent and stock deductions stay in effect. Unconfirmed shots stay selected for review and retry.
 
 You can also export a page, a pair or a reporting period as CSV or JSON. Open a single shot for a PNG pressure chart. In a WebView that blocks downloads, select the text or save the image from the preview.
+
+**History → Auto-cleanup** can keep the last 7, 30, 90, 180 or 365 days. Cleanup starts as soon as the machine is idle and checks every 24 hours. Keep Trace Pro in the foreground. A missed check runs when the idle dashboard is next visible. Open the same menu to see the last result or turn cleanup off.
+
+Cleanup permanently deletes expired espresso records, samples, ratings and notes for the selected machine from Decaid, including shots outside the current filters. Stock deductions stay in effect. It keeps the latest shot, the dashboard replay, best shots and the reference on this device. It skips records without a valid timestamp or matching machine serial number. Cleanup settings stay in this browser and protection uses local marks. Unconfirmed deletions are retried at the next check.
 
 **Settings → Display → Replay after brewing** is on by default. The measured curve stays on the dashboard until the next extraction begins and returns after rinsing, steaming or dispensing hot water. Tap **Next shot** to preview the recipe and **Last shot** to switch back. On reopening, Trace Pro restores the latest Decaid record if it is an espresso shot with usable samples and a matching machine serial number.
 

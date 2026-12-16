@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.8.1 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.8.1/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.9.0 三语安装包](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
@@ -15,6 +15,11 @@
 **精彩片段**　0:06 选曲线 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 萃取总结 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
 
 *画面录自 Trace Pro 离线演示。*
+
+## 0.9.0 更新
+
+- **历史** 中有压力采样的记录会显示缩略图。点开记录或 **萃取总结**，在 **实测曲线** 上方点选压力、进水、杯流、水温或净液重，拖动曲线或滑块查看同一时刻的读数。采样中断处留空，缺少采样的旧记录仍可评分和写笔记。
+- **历史 → 自动清理** 默认关闭。选保留期限，核对日期、配方和预计清理杯数，再点 **确认开启**。
 
 ## 0.8.1 更新
 
@@ -96,7 +101,7 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 
 </details>
 
-**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.8.1/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
+**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/downloads/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
@@ -150,6 +155,10 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 点 **历史 → 管理**，逐杯勾选或点 **全选本页**，翻页时保留选择。需要缩小范围时先应用筛选。点 **导出所选** 可保存 CSV 或含原始采样的 JSON。点 **删除** 后核对杯数、时间、曲线名、最佳和参考标记，再点 **确认删除**。Decaid 会永久删除这些记录，已扣的库存不会退回。部分删除失败时，未确认的记录会保留勾选，核对后可重试。
 
 也可以导出当前页、两杯对比或统计周期的 CSV 和 JSON。打开单杯详情还可生成带压力曲线的 PNG。若 WebView 限制下载，可以从预览里复制文字或保存图片。
+
+**历史 → 自动清理** 可保留最近 7、30、90、180 或 365 天。开启后首次空闲就开始清理，此后每 24 小时检查一次。Trace Pro 需在前台，关闭、休眠或萃取期间错过的检查会在下次回到空闲主页时补做。这里也可以查看上次检查结果或关闭自动清理。
+
+清理会永久删除 Decaid 中这台咖啡机的过期意式记录、采样、评分和笔记，包括当前筛选以外的记录，已扣库存不会退回。最新一杯、本页回看的杯、本机最佳杯和参考杯会保留。缺少有效日期或机器序列号的记录会跳过。清理设置仅保存在当前浏览器，标记也以本机为准。未确认的删除会在下次检查时重试。
 
 **设置 → 界面与读数 → 萃取后自动回看** 默认开启。首页保留本杯实测曲线到下一次萃取开始，冲洗、蒸汽和热水结束后自动回到本杯。点 **查看下杯** 可预览新配方，点 **上杯曲线** 切回。重新打开皮肤时，如果 Decaid 最新记录是同一台机器的意式萃取，且包含可用采样和机器序列号，皮肤会恢复这条曲线。
 

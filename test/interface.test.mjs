@@ -8,7 +8,7 @@ import { Gateway } from '../src/gateway.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A'}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
@@ -30,12 +30,17 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
     }
   })
   window.HTMLElement.prototype.scrollIntoView=()=>{}
+  window.HTMLCanvasElement.prototype.getContext=function(){
+    const plot=this
+    return {beginPath(){},moveTo(){},lineTo(){plot.lines=(plot.lines||0)+1},stroke(){},fill(){},fillRect(){},fillText(){},arc(){},setLineDash(){}}
+  }
+  for (const [key,value] of Object.entries(storage)) localStorage.setItem(key,value)
   localStorage.setItem('trace-pro:preferences:unified',JSON.stringify({language,autoStock:true,chime:true,review}))
   const workflow = new Demo(()=>{}).workflow
   if (!batch) workflow.context.beanBatchId=null
   if (!scale) workflow.context.targetYield=0
   const stock = {id:'batch',beanId:'bean',weightRemaining:168}
-  const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber:'A',GHC:true},
+  const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC:true},
     'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
   globalThis.fetch = async(url,options)=>{
     const path = url.pathname.slice(8)
@@ -155,6 +160,79 @@ function sampleHistory() {
   }
   return {host,history}
 }
+
+test('history previews measured pressure, opens the selected shot and scrubs all five readings',async t=>{
+  const {history}=sampleHistory()
+  const {get,writes,advance}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  assert.ok(get('.journal-row .pressure-preview')?.lines>10)
+  const rows=document.querySelectorAll('.journal-row')
+  rows[1].click()
+  await advance()
+  const plot=get('.shot-chart canvas')
+  assert.ok(plot.lines>200)
+  const range=get('.shot-chart input[type=range]')
+  assert.equal(range.max,'28')
+  assert.equal(get('.shot-chart [data-channel=pressure]').getAttribute('aria-pressed'),'true')
+  range.value='28'
+  range.dispatchEvent(new window.Event('input',{bubbles:true}))
+  const weight=get('.shot-chart [data-channel=weight]')
+  assert.match(weight.textContent,/32/)
+  const lines=plot.lines
+  weight.click()
+  assert.equal(weight.getAttribute('aria-pressed'),'true')
+  assert.ok(plot.lines>lines)
+  assert.equal(range.value,'28')
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'26')
+  sheetButton('选为 A 对比').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  assert.equal(document.querySelectorAll('.pair-samples > div').length,2)
+  sheetButton('首滴对齐').click()
+  assert.ok(+get('.pair-range').min<0)
+  assert.deepEqual(writes,[])
+})
+
+test('missing history samples keep the record editable and omit the chart',async t=>{
+  const {history,host}=sampleHistory()
+  host.shots[0].measurements=[]
+  const {get,advance}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  assert.equal(get('.journal-row').querySelector('canvas'),null)
+  get('.journal-row').click()
+  await advance()
+  assert.match(get('#sheetBody').textContent,/缺少曲线采样/)
+  assert.equal(get('.shot-chart'),null)
+  assert.ok(sheetButton('保存评分与笔记'))
+})
+
+test('shot recap uses live points for a newly saved shot with no stored samples yet',async t=>{
+  const {brew,get,advance}=await page(t)
+  brew('fresh')
+  await advance()
+  get('#recap').click()
+  await advance()
+  assert.equal(get('.shot-chart .pair-range').max,'2.9')
+  assert.ok(get('.shot-chart canvas').lines>20)
+})
+
+test('the current history entry can use local samples until the server has its measurements',async t=>{
+  const {history,host}=sampleHistory()
+  const row=host.shots[0]
+  row.measurements=[]
+  const {get,brew,advance}=await page(t,{history})
+  brew(row.id)
+  await advance()
+  get('#shots').click()
+  await advance()
+  assert.ok(get('.journal-row:first-child .pressure-preview')?.lines>10)
+  get('.journal-row').click()
+  await advance()
+  assert.equal(get('.shot-chart .pair-range').max,'2.9')
+})
 
 test('reopening shows the saved curve from this machine without replaying completion actions',async t=>{
   const {history}=sampleHistory()
@@ -318,6 +396,292 @@ test('revealing the panel during a history confirmation preserves the selection 
   await advance()
   assert.equal(get('.journal-row').getAttribute('aria-pressed'),'true')
   assert.deepEqual(writes,[])
+})
+
+const day=86400000
+const cleanupKey='trace-pro:history-cleanup'
+
+function agedHistory() {
+  const {host,history}=sampleHistory()
+  const add=(id,age,serial='A')=>{
+    const record=structuredClone(host.shots[0])
+    record.id=id
+    record.timestamp=new Date(Date.now()-day*age).toISOString()
+    record.workflow.machine={serialNumber:serial}
+    host.shots.push(record)
+    return record
+  }
+  host.shots.length=1
+  add('young',6)
+  add('expired',8)
+  add('older',31)
+  add('other',40,'B')
+  add('legacy',50,null)
+  add('service',60).workflow.profile.beverage_type='cleaning'
+  add('invalid',70).timestamp='unknown'
+  add('invalid-day',70).timestamp='2023-02-29T09:00:00.000Z'
+  return {host,history,add}
+}
+
+async function previewCleanup({get,advance},days) {
+  get('#shots').click()
+  await advance()
+  sheetButton('自动清理').click()
+  const input=get('select[name=retentionDays]')
+  input.value=String(days)
+  input.dispatchEvent(new window.Event('change'))
+  await advance()
+}
+
+test('cleanup starts off, previews all eligible shots, persists after confirmation and stops on disable',async t=>{
+  const {history,add}=agedHistory()
+  const ui=await page(t,{history})
+  const {writes,get,advance,machine}=ui
+  await previewCleanup(ui,7)
+  assert.equal(document.querySelectorAll('.delete-list li').length,2)
+  assert.match(get('#sheetBody').textContent,/永久删除/)
+  get('#close').click()
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.equal(localStorage.getItem(cleanupKey),null)
+  await previewCleanup(ui,30)
+  assert.equal(document.querySelectorAll('.delete-list li').length,1)
+  sheetButton('确认开启').click()
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).days,30)
+  machine('idle')
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['shots/older'])
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).deleted,1)
+  get('#shots').click()
+  await advance()
+  sheetButton('自动清理').click()
+  assert.match(get('#sheetBody').textContent,/已删除 1 杯/)
+  sheetButton('关闭自动清理').click()
+  assert.equal(localStorage.getItem(cleanupKey),null)
+  add('keep',42)
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['shots/older'])
+})
+
+test('the first cleanup checks the preview again and leaves later imports for the next day',async t=>{
+  const {history,add,host}=agedHistory()
+  const ui=await page(t,{history})
+  await previewCleanup(ui,7)
+  host.shots.find(row=>row.id==='expired').workflow.machine.serialNumber='B'
+  add('later-import',40)
+  ui.get('.cleanup-preview .emphasis').click()
+  await ui.advance()
+  assert.deepEqual(ui.writes,['shots/older'])
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).deleted,1)
+})
+
+test('an incomplete history scan never triggers an automatic delete or records success',async t=>{
+  const {history}=agedHistory()
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
+  const {writes,advance}=await page(t,{storage,history:async(path,method)=>{
+    const response=await history(path,method)
+    if (!path.startsWith('shots?')) return response
+    const page=await response.json()
+    return Response.json({...page,total:page.total+1})
+  }})
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).checked,0)
+})
+
+test('a due cleanup runs across pages and keeps the latest espresso, best and reference',async t=>{
+  const now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const {history,host,add}=agedHistory()
+  host.shots.length=1
+  host.shots[0].timestamp=new Date(now-8*day).toISOString()
+  add('best',9)
+  add('ref',10)
+  for (let i=0;i<100;i++) add('foreign-'+i,12,'B')
+  add('last-page',13)
+  const storage={
+    [cleanupKey]:JSON.stringify({serial:'A',days:7,checked:now-day}),
+    'trace-pro:reference':'ref','trace-pro:best':JSON.stringify([['bean','best']])
+  }
+  const {writes,advance,get}=await page(t,{history,storage,review:false})
+  await advance()
+  assert.deepEqual(writes,['shots/last-page'])
+  assert.equal(get('#history').hidden,true)
+  assert.equal(localStorage.getItem('trace-pro:reference'),'ref')
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).checked,now)
+})
+
+test('cleanup runs once per day, defers to idle and stops when a shot starts during deletion',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const {history,add}=agedHistory()
+  add('boundary',6)
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:now})}
+  const pending=Promise.withResolvers()
+  const {writes,machine,advance,get}=await page(t,{storage,history:async(path,method)=>{
+    if (method==='DELETE') await pending.promise
+    return history(path,method)
+  }})
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,[])
+  now+=day
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,[])
+  machine('idle')
+  await advance()
+  assert.equal(writes.length,1)
+  machine('espresso',0,'preinfusion')
+  machine('espresso',0,'pouring')
+  pending.resolve()
+  await advance()
+  assert.equal(writes.length,1)
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'0.1')
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes.sort(),['shots/expired','shots/older'])
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).checked,now)
+})
+
+test('cleanup skips malformed policies and policies for a different machine',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const {history}=agedHistory()
+  const {machine,advance,writes}=await page(t,{history,storage:{[cleanupKey]:'broken json'}})
+  for (const rule of [{serial:'B',days:7,checked:0},{serial:'A',days:-1,checked:0},{serial:'A',days:7}]) {
+    now+=day
+    localStorage.setItem(cleanupKey,JSON.stringify(rule))
+    machine('idle')
+    await advance()
+  }
+  assert.deepEqual(writes,[])
+})
+
+test('a placeholder machine serial cannot enable automatic deletion',async t=>{
+  const {history,host}=agedHistory()
+  for (const row of host.shots) row.workflow.machine={serialNumber:'0'}
+  const storage={[cleanupKey]:JSON.stringify({serial:'0',days:7,checked:0})}
+  const {get,advance,writes}=await page(t,{history,storage,serialNumber:'0'})
+  get('#shots').click()
+  await advance()
+  sheetButton('自动清理').click()
+  assert.equal(get('select[name=retentionDays]'),null)
+  assert.match(get('#sheetBody').textContent,/序列号/)
+  assert.deepEqual(writes,[])
+})
+
+test('switching off during the first delete preserves the remaining shots and the disabled setting',async t=>{
+  const {history}=agedHistory()
+  const pending=Promise.withResolvers()
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
+  const {get,writes,advance,machine}=await page(t,{storage,history:async(path,method)=>{
+    if (method==='DELETE') await pending.promise
+    return history(path,method)
+  }})
+  await advance()
+  assert.equal(writes.length,1)
+  get('#shots').click()
+  await advance()
+  sheetButton('自动清理').click()
+  sheetButton('关闭自动清理').click()
+  pending.resolve()
+  await advance()
+  get('#close').click()
+  machine('idle')
+  await advance()
+  assert.equal(writes.length,1)
+  assert.equal(localStorage.getItem(cleanupKey),null)
+})
+
+test('changing the period discards an older preview and enabling fails closed if storage is full',async t=>{
+  const {history}=agedHistory()
+  const pending=Promise.withResolvers()
+  let delayed=true
+  const ui=await page(t,{history:async(path,method)=>{
+    if (path.includes('limit=100') && delayed) await pending.promise
+    return history(path,method)
+  }})
+  const {get,advance,writes}=ui
+  await previewCleanup(ui,7)
+  assert.equal(get('.cleanup-preview button'),null)
+  delayed=false
+  const select=get('select[name=retentionDays]')
+  select.value='30'
+  select.dispatchEvent(new window.Event('change'))
+  await advance()
+  pending.resolve()
+  await advance()
+  assert.equal(document.querySelectorAll('.cleanup-preview li').length,1)
+  t.mock.method(window.Storage.prototype,'setItem',()=>{throw Error('quota')})
+  sheetButton('确认开启').click()
+  await advance()
+  assert.match(get('#sheetBody [role=alert]').textContent,/无法保存/)
+  assert.match(get('.cleanup-preview .warning').textContent,/永久删除/)
+  assert.equal(localStorage.getItem(cleanupKey),null)
+  assert.deepEqual(writes,[])
+})
+
+test('a hidden page cannot resume an old cleanup after reconnecting to another machine',async t=>{
+  const {history}=agedHistory()
+  const pending=Promise.withResolvers()
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
+  const {api,machine,visibility,writes,advance}=await page(t,{storage,history:async(path,method)=>{
+    if (path.startsWith('shots?')) await pending.promise
+    return history(path,method)
+  }})
+  await visibility('hidden')
+  api['machine/info'].serialNumber='B'
+  await visibility('visible')
+  machine('idle')
+  pending.resolve()
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).checked,0)
+})
+
+test('disabling cleanup during a pending page read cancels its writes',async t=>{
+  const {history}=agedHistory()
+  const pending=Promise.withResolvers()
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
+  let requested=false
+  const {writes,advance}=await page(t,{storage,history:async(path,method)=>{
+    if (path.startsWith('shots?')) {requested=true;await pending.promise}
+    return history(path,method)
+  }})
+  assert.equal(requested,true)
+  localStorage.removeItem(cleanupKey)
+  pending.resolve()
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.equal(localStorage.getItem(cleanupKey),null)
+})
+
+test('unconfirmed automatic deletions are reported and retried on the next daily run',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const {history}=agedHistory()
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
+  let fail=true
+  const {machine,advance,writes}=await page(t,{storage,history:async(path,method)=>{
+    if (method==='DELETE' && path==='shots/expired' && fail) return Response.json({},{status:500})
+    return history(path,method)
+  }})
+  await advance()
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).failed,1)
+  fail=false
+  machine('idle')
+  await advance()
+  assert.equal(writes.length,2)
+  now+=day
+  machine('idle')
+  await advance()
+  assert.equal(writes.at(-1),'shots/expired')
+  assert.equal(writes.length,3)
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).failed,0)
 })
 
 test('history manages filtered shots across pages and requires confirmation before deleting exact IDs',async t=>{
