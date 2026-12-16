@@ -1,10 +1,10 @@
 # Trace Pro for Decaid
 
-**[Download v0.7.4 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.5 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.5/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
-The [0.7.5 preview](downloads/Decaid-Trace-Pro.zip) includes **English, Simplified Chinese and Traditional Chinese**, light and dark themes, and three layouts. The v0.7.4 release includes English and Simplified Chinese.
+One ZIP includes **English, Simplified Chinese and Traditional Chinese**, light and dark themes, and three layouts.
 
 [![The handleless cup fills, then rewinds to first drop. Drag a pressure node and align two shots. Click for the full video with sound.](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
@@ -16,9 +16,12 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
-## 0.7.5 preview
+## Changes in 0.7.5
 
-[Download the preview ZIP](downloads/Decaid-Trace-Pro.zip). Tap **Revert** in the editor to restore one parameter, such as preinfusion time or target yield. To discard the whole draft, including profile selection and changes to the stage list or order, choose **Revert all** and confirm.
+- **Revert one parameter.** To undo a preinfusion time change and keep the new target yield, tap **Revert** in the editor, then **Revert** beside **Max time** under **Preinfusion**. To discard the whole draft, including profile selection and changes to the stage list or order, choose **Revert all** and confirm.
+- **Traditional Chinese.** Choose **Settings → Display → Language → 繁體中文**. Search the library using either Chinese script, the original profile name or the author.
+- Fixed redundant stage temperature entries such as **94 °C → 94 °C** after reverting water temperature in older profiles.
+- Fixed an intermittent chart drawing error when opening the skin in older browsers.
 
 ## Changes in 0.7.4
 
@@ -47,7 +50,7 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 ## Install and try it
 
-On the device running Decaid, [download the skin ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.4/Decaid-Trace-Pro.zip) and keep it compressed. The screenshots show Decaid 0.9.5 on Linux.
+On the device running Decaid, [download the skin ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.5/Decaid-Trace-Pro.zip) and keep it compressed. The screenshots show Decaid 0.9.5 on Linux.
 
 ### 1. Return to the Decaid dashboard
 
