@@ -168,8 +168,9 @@ test('demo uses an isolated workflow, history and inventory', async()=>{
 test('pin management can move a profile both ways without a drag gesture', async () => {
   const { library } = await import('../src/library.js')
   const controls = []
+  const parentElement = {classList:{toggle(){}}}
   const curves = library({
-    gateway:{demo:true}, slots:{replaceChildren() {}}, append:()=>({}),
+    gateway:{demo:true}, slots:{replaceChildren() {},parentElement}, append:()=>({}),
     sheet:()=>{ controls.length = 0; return {} },
     button(parent,label,onclick) {
       const node = {label,onclick,dataset:{}}
