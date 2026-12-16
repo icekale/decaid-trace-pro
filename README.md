@@ -16,6 +16,10 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## 0.7.5 preview
+
+[Download the preview ZIP](downloads/Decaid-Trace-Pro.zip). Tap **Revert** in the editor to restore one parameter, such as preinfusion time or target yield. To discard the whole draft, including profile selection and changes to the stage list or order, choose **Revert all** and confirm.
+
 ## Changes in 0.7.4
 
 - In landscape, the panel keeps its width when the numeric keyboard opens during stage or recipe editing. If space is tight, the page scrolls to keep the active field and its unit above the keyboard.
@@ -96,6 +100,8 @@ For a connected machine, pair it and the primary scale in Decaid. While idle, ch
 On smaller screens, tap **Expand** to give the chart more room. Hold a purple handle to see the stage, target, duration and target change. Where handles overlap, the closest center wins. You can also select the exact stage from its card.
 
 **Set the whole recipe** by tapping the dose, yield and temperature at the top. Check the stage limits, then choose **Apply → Apply recipe** to update the Decaid workflow. **Brew → Start** is a separate confirmation. To keep a variation, use **Profiles → Save a copy**.
+
+**Revert one parameter.** Tap **Revert** at the bottom of the editor. If you changed preinfusion from 5 to 8 seconds and target yield from 36 to 40 g, tap **Revert** beside **Preinfusion → Max time · 8 s → 5 s**. The target yield stays at 40 g. When you load another profile, its values become the starting point for individual edits. To discard the whole draft, tap **Revert all** and confirm.
 
 **Keep five profiles within reach.** Tap an empty pin to assign a profile. Hold a pin to replace or clear it, or drag it to reorder. On a small screen, select an assigned pin in **Settings → Chart → Pinned profiles** and tap **Move left** or **Move right**. The 94 stock profiles in Decaid 0.9.5 have Chinese display names and retain their original names in English. The library opens on Espresso. Swipe the category bar for pour-over, tea and service profiles. Those use their dedicated Decaid tools or machine controls.
 

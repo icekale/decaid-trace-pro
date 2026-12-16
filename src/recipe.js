@@ -115,6 +115,154 @@ export function changeTemp(plan, value) {
   }
 }
 
+function restoreProperty(target, source, key) {
+  if (!Object.prototype.hasOwnProperty.call(source, key)) {
+    delete target[key]
+    return
+  }
+  const value = source[key]
+  target[key] = value && typeof value === 'object' ? copy(value) : value
+}
+
+function restoreControl(step, source) {
+  for (const key of ['pump', 'flow', 'pressure', 'limiter']) restoreProperty(step, source, key)
+  const ordered = {...source, ...step}
+  for (const key of Object.keys(step)) delete step[key]
+  Object.defineProperties(step, Object.getOwnPropertyDescriptors(ordered))
+}
+
+const withUnit = (value, unit) => value == null ? t('未设置') : pretty(+value) + ' ' + unit
+const limitUnit = step => step.pump === 'flow' ? 'bar' : 'mL/s'
+const limitText = step => +step.limiter?.value > 0 ? withUnit(step.limiter.value, limitUnit(step)) : t('关闭')
+
+function controlText(step) {
+  const target = t(control[step.pump]) + ' ' + withUnit(step[step.pump], units[step.pump])
+  return +step.limiter?.value > 0 ? target + t(' · 限 ') + limitText(step) : target
+}
+
+function exitText(step) {
+  const label = t(exits[exitKey(step)])
+  return step.exit ? label + ' ' + withUnit(step.exit.value, units[step.exit.type]) : label
+}
+
+export class DraftEdits {
+  constructor(plan) {
+    this.dose = plan.dose
+    this.weight = plan.weight
+    this.stages = new WeakMap()
+    for (const step of plan.profile.steps) this.capture(step)
+  }
+
+  capture(step, copiedFrom = null) {
+    const source = copy(step)
+    const shift = this.stages.get(copiedFrom)?.shift
+    if (shift && shift.after === step.temperature) {
+      source.temperature = shift.before
+      this.stages.set(step, {source, shift:{...shift}})
+    } else this.stages.set(step, {source, shift:null})
+  }
+
+  rebase(previous, merged, remote) {
+    for (const key of ['dose','weight']) {
+      if (previous[key] !== remote[key]) this[key] = remote[key]
+    }
+    for (const step of merged.profile.steps) {
+      if (!this.stages.has(step)) this.capture(step)
+    }
+  }
+
+  matchSource(step, key) {
+    const {source, shift} = this.stages.get(step)
+    if (key === 'threshold') {
+      if (exitKey(step) === exitKey(source) && (!step.exit || +step.exit.value === +source.exit.value)) {
+        restoreProperty(step, source, 'exit')
+      }
+      return
+    }
+    if (key === 'limit') {
+      if (step.pump === source.pump && +(step.limiter?.value ?? 0) === +(source.limiter?.value ?? 0)) {
+        restoreProperty(step, source, 'limiter')
+      }
+      return
+    }
+    if (key === 'goal' && step.pump !== source.pump) return
+    if (key === 'stageTemp' && shift) return
+    const property = {duration:'seconds', volume:'volume', stageWeight:'weight', stageTemp:'temperature', goal:step.pump}[key]
+    if (+(step[property] ?? 0) === +(source[property] ?? 0)) restoreProperty(step, source, property)
+  }
+
+  switchMode(step, mode) {
+    if (!changePump(step, mode)) return false
+    const {source} = this.stages.get(step)
+    if (mode === source.pump) {
+      const target = step[mode]
+      restoreControl(step, source)
+      if (target !== +source[mode]) step[mode] = target
+      if (+source.limiter?.value > 0) step.limiter = null
+    }
+    return true
+  }
+
+  changeTemperature(plan, value) {
+    const steps = plan.profile.steps
+    const temperatures = steps.map(step => step.temperature)
+    changeTemp(plan, value)
+    for (const [index, step] of steps.entries()) {
+      const previous = temperatures[index]
+      if (previous === step.temperature) continue
+      const state = this.stages.get(step)
+      const before = state.shift?.after === previous ? state.shift.before : previous
+      if (+before === +step.temperature) {
+        step.temperature = before
+        state.shift = null
+      } else state.shift = {before, after:step.temperature}
+    }
+  }
+
+  changes(plan) {
+    const rows = []
+    const add = (key, label, from, to, revert, index = null) => rows.push({key, label, from, to, revert, index})
+    const steps = plan.profile.steps
+    for (const [key, label] of [['dose', t('粉量')], ['weight', t('目标液重')]]) {
+      if (plan[key] === this[key]) continue
+      add(key, label, withUnit(plan[key], 'g'), withUnit(this[key], 'g'), () => { plan[key] = this[key] })
+    }
+    const shifted = steps.filter(step => this.stages.get(step).shift?.after === step.temperature)
+    if (shifted.length) {
+      const shifts = shifted.map(step => this.stages.get(step).shift)
+      const same = shifts.every(item => +item.after === +shifts[0].after && +item.before === +shifts[0].before)
+      const numbers = shifted.map(step => steps.indexOf(step) + 1).join(t('、'))
+      const label = same && shifted.length === steps.length ? t('水温') : t('水温 · 第 {stages} 段', {stages:numbers})
+      const values = key => same ? withUnit(shifts[0][key], '°C') : shifts.map(item => pretty(+item[key])).join(' / ') + ' °C'
+      add('temperature', label, values('after'), values('before'), () => {
+        for (const step of shifted) step.temperature = this.stages.get(step).shift.before
+        for (const step of steps) this.stages.get(step).shift = null
+      })
+    }
+    for (const [index, step] of steps.entries()) {
+      const {source, shift} = this.stages.get(step)
+      const field = (key, label, property, format, base = source) => {
+        if (equal(step[property], base[property])) return
+        add(key, label, format(step), format(base), () => restoreProperty(step, base, property), index)
+      }
+      if (step.pump !== source.pump) {
+        add('mode', t('控制方式与目标'), controlText(step), controlText(source), () => restoreControl(step, source), index)
+      } else {
+        field('goal', t('目标'), step.pump, item => withUnit(item[item.pump], units[item.pump]))
+        field('limit', step.pump === 'flow' ? t('压力上限') : t('进水上限'), 'limiter', limitText)
+      }
+      field('duration', t('最长时长'), 'seconds', item => withUnit(item.seconds, 's'))
+      field('transition', t('过渡方式'), 'transition', item => item.transition === 'smooth' ? t('平滑') : t('快速'))
+      field('threshold', t('退出条件'), 'exit', exitText)
+      const temperature = shift && shifted.length ? shift.after : source.temperature
+      field('stageTemp', t('段温'), 'temperature', item => withUnit(item.temperature, '°C'), {temperature})
+      field('stageWeight', t('段液重'), 'weight', item => withUnit(item.weight ?? 0, 'g'))
+      field('volume', t('段水量'), 'volume', item => withUnit(item.volume, 'mL'))
+    }
+    return rows
+  }
+}
+
 export function changePump(step, mode) {
   if (!modes.includes(mode) || +step.limiter?.value > 0 || step.pump === mode) return false
   const target = +step[step.pump]

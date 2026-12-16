@@ -244,6 +244,19 @@ button[disabled].profile,button[disabled].chip{opacity:1}
 .sheet-foot button,#retry{background:var(--surface);color:var(--soft);font-weight:520;font-size:14px;padding:13px 22px;border-radius:11px;min-width:96px;text-align:center}
 #confirm{background:var(--buttonBlue);color:white}
 #sheet[data-type=apply] #confirm{background:var(--draft);color:var(--ringInk)}
+#sheetBody .draft-changes h3 { color:var(--muted); font-size:13px; margin:14px 0 4px }
+#sheetBody .draft-changes h3:first-child { margin-top:0 }
+#sheet[data-type=reset] .sheet-foot button { min-height:var(--touch) }
+#sheet[data-type=reset] #confirm { background:var(--surface); color:var(--ink) }
+.draft-change {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  width:100%; min-height:var(--touch); padding:10px 0; border-bottom:1px solid var(--line);
+  text-align:left; white-space:normal; overflow-wrap:anywhere;
+}
+.draft-change strong { display:block; font-weight:510; margin-bottom:4px }
+.draft-change span span { color:var(--muted); font-size:13px }
+.draft-change b { flex:none; background:var(--draftBg); color:var(--draft); padding:9px 14px; border-radius:var(--radius) }
+.draft-change:hover b { background:var(--draft); color:var(--ringInk) }
 #search{flex:1;min-width:0;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:10px;font-size:14px;padding:11px 14px;outline-offset:-2px}
 #list button,.step-overview{display:flex;align-items:center;text-align:left;gap:13px;width:100%;border-bottom:1px solid var(--line);padding:14px 0;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
 #list button strong,.step-overview strong{font-size:14px;font-weight:550;flex:1}
