@@ -14,6 +14,7 @@ const timeouts = {
   wake: '唤醒状态未确认，请检查机器'
 }
 const recordDelays = [480, 1250, 3000, 6000]
+const settleTime = 10000
 const brightnessKey = 'trace-pro:pre-sleep-brightness'
 const startMessages = {
   offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
@@ -76,6 +77,8 @@ export class Gateway {
     this.pending = ''
     this.attempt = 0
     this.unconfirmedStart = false
+    this.dispatch = null
+    this.preflight = null
     this.online = false
     this.machineId = null
     this.machineDisconnected = false
@@ -118,7 +121,12 @@ export class Gateway {
 
   get canStop() {
     return this.online && (this.dispensing || this.unconfirmedStart || this.pending === 'start' || this.pending === 'stop' ||
-      Object.prototype.hasOwnProperty.call(operations, this.pending))
+      Object.prototype.hasOwnProperty.call(operations, this.pending) || this.preflight === this.attempt ||
+      Boolean(this.dispatch) && !(this.fresh && this.state === 'sleeping'))
+  }
+
+  get unsettled() {
+    return Boolean(this.dispatch) && !this.dispensing && this.pending !== 'start' && !Object.prototype.hasOwnProperty.call(operations, this.pending)
   }
 
   get idle() {
@@ -136,7 +144,7 @@ export class Gateway {
   }
 
   get busy() {
-    return Boolean(this.operation || this.pending || this.unconfirmedStart)
+    return Boolean(this.operation || this.pending || this.unconfirmedStart || this.dispatch)
   }
 
   get canWrite() {
@@ -205,6 +213,10 @@ export class Gateway {
         this.pending = ''
         const message = timeouts[was] || '启动状态未确认，请检查机器，勿重复启动'
         this.notify('warning', t(message), () => t(message))
+      }
+      if (this.dispatch?.lost != null && this.fresh && !this.dispensing && performance.now() - Math.max(this.since, this.dispatch.lost) > settleTime) {
+        this.dispatch = null
+        this.notify('status')
       }
     }, 350)
     this.resync = setInterval(() => {
@@ -370,7 +382,7 @@ export class Gateway {
         const sleeping = this.state === 'sleeping'
         if (first && !sleeping && savedBrightness()) this.setDisplayDimmed(false)
         if (this.dispensing || idleState(this.state) || sleeping) this.unconfirmedStart = false
-        const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation
+        const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation && !this.dispatch
         const starting = this.pending === 'start' || Object.prototype.hasOwnProperty.call(operations, this.pending)
         if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && !sleeping) || (starting && sleeping)) this.pending = ''
         this.notify(kind, frame)
@@ -530,10 +542,12 @@ export class Gateway {
     const identity = stamp(this.info)
     const attempt = this.attempt
     this.operation = 'control'
+    if (section && !update) this.preflight = attempt
     try {
       const paths = ['machine/state','machine/info']
       if (section) paths.push('settings','workflow')
       const [snapshot, info, settings, workflow] = await Promise.all(paths.map(path => this.request(path)))
+      if (attempt !== this.attempt && section && !update && this.preflight !== attempt) throw localizedError('已取消启动')
       if (attempt !== this.attempt || generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || stamp(info) !== identity) throw localizedError('设备已改变，请重新确认')
       if (kind === 'tare') {
         if (!this.latestScale()) throw localizedError('请连接主秤')
@@ -566,11 +580,39 @@ export class Gateway {
         if (info.GHC !== false) throw localizedError('请核对机头控制状态')
         if (!(expected.duration > 0 && expected.targetTemperature > 0)) throw localizedError('请先设置温度与时长')
       }
+      this.preflight = null
       this.pending = kind
       this.deadline = performance.now() + 6000
       this.notify('status')
-      await this.request('machine/state/' + (kind === 'wake' ? 'idle' : kind), 'PUT', undefined, 4000)
-    } finally { this.operation = '' }
+      if (section) await this.dispense(kind)
+      else await this.request('machine/state/' + (kind === 'wake' ? 'idle' : kind), 'PUT', undefined, 4000)
+    } finally {
+      this.operation = ''
+      this.preflight = null
+    }
+  }
+
+  async dispense(state) {
+    const job = { lost: null }
+    this.dispatch = job
+    let answered = false
+    try {
+      await this.request('machine/state/' + state, 'PUT', undefined, 30000)
+      answered = true
+      if (this.dispatch === job && this.pending === 'stop') {
+        this.pending = ''
+        this.notify('warning', t(timeouts.stop), () => t(timeouts.stop))
+      }
+    } catch (error) {
+      answered = error.status > 0
+      throw error
+    } finally {
+      if (this.dispatch === job) {
+        if (answered) this.dispatch = null
+        else job.lost = performance.now()
+      }
+      this.notify('status')
+    }
   }
 
   async loadSpecial(profile, key) {
@@ -624,24 +666,35 @@ export class Gateway {
     if (block) throw localizedError(startMessages[block])
     const attempt = this.attempt
     this.operation = 'start'
+    this.preflight = attempt
     try {
       await this.checkIdle(key)
       const refreshedBlock = this.startBlock
       if (refreshedBlock) throw localizedError(startMessages[refreshedBlock])
-      if (attempt !== this.attempt) throw localizedError('机器状态已改变，请重新确认')
+      if (attempt !== this.attempt) throw localizedError(this.preflight === attempt ? '机器状态已改变，请重新确认' : '已取消启动')
+      this.preflight = null
       this.pending = 'start'
       this.deadline = performance.now() + 5000
       this.notify('status')
-      await this.request('machine/state/espresso', 'PUT', undefined, 4000)
+      await this.dispense('espresso')
     } catch (error) {
       if (this.pending === 'start' && error.status >= 400 && error.status < 500) this.pending = ''
       throw error
-    } finally { this.operation = '' }
+    } finally {
+      this.operation = ''
+      this.preflight = null
+    }
   }
 
   async stop() {
     if (!this.canStop || this.stopInFlight || this.pending === 'stop' || this.fresh && this.state === 'sleeping') throw localizedError('请在机身检查并停止萃取')
+    const preflight = this.preflight === this.attempt
     this.attempt++
+    if (preflight) {
+      this.preflight = null
+      this.notify('status')
+      return
+    }
     const machineId = this.machineId
     const serial = this.info?.serialNumber || this.lastSerial
     const epoch = this.epoch

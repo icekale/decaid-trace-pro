@@ -434,6 +434,8 @@ const english = {
   "等待 Decaid 超时": "Decaid timed out",
   "未确认停机，请立即在机身检查": "Stop unconfirmed. Check the machine immediately.",
   "启动状态未确认，请检查机器，勿重复启动": "Start unconfirmed. Check the machine before trying again.",
+  "启动请求可能仍会执行，请检查机器。": "The start may still be pending. Check the machine.",
+  "已取消启动": "Start cancelled",
   "设置已在别处更改，请重新读取后再保存。": "Settings changed elsewhere. Reload before saving.",
   "回读值与选择不一致": "Saved settings differ from your selection",
   "。部分更改可能已生效，请重新读取核对。": ". Some changes may have taken effect. Reload to verify.",

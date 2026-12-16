@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Gateway } from '../src/gateway.js'
-import { patchOf, planOf } from '../src/recipe.js'
+import { Demo } from '../src/demo.js'
+import { localizedError } from '../src/i18n.js'
+import { fingerprint, patchOf, planOf } from '../src/recipe.js'
 import { Recorder, recordedPoints, recordedShot, summary } from '../src/session.js'
 import * as graph from '../src/graph.js'
 
@@ -321,6 +323,59 @@ test('fresh sleeping snapshots settle an unconfirmed start so Stop never sends a
     assert.deepEqual(writes,[],mode)
     host.disconnect()
   }
+})
+
+test('an unanswered start keeps Stop and blocks another start until idle snapshots cover the settling time', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  let clock = 1000
+  t.mock.method(performance,'now',() => clock)
+  const host = new Gateway('http://localhost', () => {})
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = host.loadWorkflow = () => {}
+  const workflow = new Demo(()=>{}).workflow
+  workflow.context.targetYield = 0
+  const key = fingerprint(workflow)
+  host.connect()
+  host.setWorkflow(workflow)
+  Object.assign(host,{info:{serialNumber:'A',GHC:false},settings:{gatewayMode:'tracking'}})
+  const writes = []
+  let latest, answer
+  host.request = async (path,method) => {
+    if (method === 'PUT') { writes.push(path); return answer() }
+    return {workflow,'machine/info':host.info,settings:host.settings,'machine/state':latest}[path]
+  }
+  let index = 0
+  const frame = state => {
+    clock += 250
+    latest = {state:{state,substate:'idle'},timestamp:stamp(++index)}
+    host.links.get('machine').socket.onmessage({data:JSON.stringify(latest)})
+    t.mock.timers.tick(250)
+  }
+  frame('idle')
+  frame('idle')
+  answer = () => Promise.reject(localizedError('等待 Decaid 超时'))
+  await assert.rejects(host.start(key))
+  await assert.rejects(host.start(key),/操作进行中/)
+  answer = () => null
+  await host.stop()
+  for (let i=0;i<36;i++) frame('idle')
+  assert.equal(events.includes('stopped'),false)
+  assert.equal(host.unsettled,true)
+  assert.equal(host.canStop,true)
+  assert.equal(host.busy,true)
+  await assert.rejects(host.start(key),/操作进行中/)
+  frame('flush')
+  for (let i=0;i<36;i++) frame('idle')
+  assert.equal(host.busy,true)
+  for (let i=0;i<8;i++) frame('idle')
+  assert.equal(host.busy,false)
+  assert.equal(host.canStop,false)
+  assert.equal(events.includes('stopped'),false)
+  await host.start(key)
+  assert.deepEqual(writes,['machine/state/espresso','machine/state/idle','machine/state/espresso'])
+  host.disconnect()
 })
 
 test('a scale reading outside the recorder window or older than the last one cannot satisfy start or tare', async t => {
