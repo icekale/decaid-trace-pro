@@ -675,7 +675,7 @@ function fieldSpec(key) {
     volume: [t('段水量'), 'mL', 0, 1023, 1, +step.volume]
   }
   const [name, unit, min, max, increment, value] = options[key]
-  const precision = key === 'volume' ? 1 : ['temperature','stageTemp'].includes(key) ? .5 : .01
+  const precision = key === 'volume' ? 1 : .01
   return { name, unit, min, max, increment, value, precision }
 }
 

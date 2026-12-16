@@ -105,7 +105,8 @@ export function baseline(plan) {
 export function temperatureRange(plan) {
   const degrees = plan.profile.steps.map(step => +step.temperature).filter(value => value >= 50)
   const anchor = baseline(plan)
-  return degrees.length ? [Math.max(50, 50 + anchor - Math.min(...degrees)), Math.min(100, 100 + anchor - Math.max(...degrees))] : [50, 100]
+  const bound = value => Math.round(value * 100) / 100
+  return degrees.length ? [Math.max(50, bound(50 + anchor - Math.min(...degrees))), Math.min(100, bound(100 + anchor - Math.max(...degrees)))] : [50, 100]
 }
 
 export function changeTemp(plan, value) {
