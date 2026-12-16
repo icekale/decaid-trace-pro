@@ -50,7 +50,7 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 ## Install and try it
 
-On the device running Decaid, [download the skin ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.5/Decaid-Trace-Pro.zip) and keep it compressed. The screenshots show Decaid 0.9.5 on Linux.
+Choose one source for Trace Pro. Both GitHub options support **Check for updates**. If you already have Trace Pro, see [Update or switch sources](#update-or-switch-sources). Screenshots show Decaid 0.9.5 on Linux.
 
 ### 1. Return to the Decaid dashboard
 
@@ -60,30 +60,45 @@ Scroll down to the grid and tap the palette icon labeled **Skins** to open **Web
 
 <img src="media/install-dashboard.png" width="625" alt="Decaid dashboard with the Skins palette icon at the left of the second row in this layout">
 
-### 2. Install the ZIP
+### 2. Choose one installation method
 
-Tap the gear at the top right of **Web Interface**, expand **Install skin** and choose **ZIP file**. In the file picker, open Downloads and select `Decaid-Trace-Pro.zip`.
+Tap the gear at the top right of **Web Interface** and expand **Install skin**. For a first install, choose **GitHub Branch** and leave Decaid’s **Branch** field set to `main`.
 
-<img src="media/install-menu.png" width="625" alt="The gear menu in Web Interface with ZIP file highlighted at the bottom of the Install skin submenu">
+<img src="media/install-menu.png" width="625" alt="The Install skin menu with GitHub Branch highlighted between GitHub Release and ZIP file">
+
+| Method | Repository | Second field |
+| --- | --- | --- |
+| **GitHub Branch** | `icekale/decaid-trace-pro` | Leave **Branch** set to `main` |
+| **GitHub Release** | `icekale/decaid-trace-pro` | Leave **Asset name (optional)** blank |
+
+Copy the repository name exactly as shown and tap **Install**. If Decaid reports that the repository or download could not be found, remove any URL prefix, `.git` suffix or trailing slash.
+
+<img src="media/install-branch.png" width="365" alt="GitHub Branch dialog with icekale/decaid-trace-pro in Repository and main in Branch">
+
+GitHub Actions syncs the latest stable skin files to `main` after publication. GitHub Release downloads the ZIP for the same version. The repository opens on `trunk`, the development branch.
+
+<details>
+<summary>See the GitHub Release dialog</summary>
+
+<img src="media/install-github.png" width="375" alt="GitHub Release dialog with icekale/decaid-trace-pro in Repository and the optional asset name blank">
+
+</details>
+
+**Local ZIP**　[Download the latest Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/latest/download/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
 ### 3. Open Trace Pro
 
-When **Active Skin** shows **Trace Pro · 全景调压**, tap **Go to skin**. On Linux the button reads **Open in Browser**.
+After a GitHub install, wait for **Skin installed from GitHub**, then select **Trace Pro · 全景调压** under **Active Skin**. A local ZIP install selects it automatically. Tap **Go to skin** or **Open in Browser** on Linux.
 
-<img src="media/install-active.png" width="625" alt="Active Skin shows Trace Pro · 全景调压 v0.7.3 above the Open in Browser button on Linux">
+<img src="media/install-active.png" width="625" alt="Active Skin shows Trace Pro · 全景调压 v0.7.5 above the Open in Browser button on Linux">
 
-<details>
-<summary>Install from GitHub Release for built-in update checks</summary>
+### Update or switch sources
 
-For a first install, you can skip the manual download and choose **GitHub Release** in the same install menu. Enter `icekale/decaid-trace-pro` in **Repository**, leave **Asset name (optional)** blank and tap **Install**.
-
-<img src="media/install-github.png" width="375" alt="GitHub Release dialog with icekale/decaid-trace-pro in Repository and the optional asset name blank">
-
-When you see **Skin installed from GitHub**, select **Trace Pro · 全景调压** under **Active Skin** and open it as in step 3. For future releases, choose **Check for updates** from the gear menu. Keep using the same installation source when upgrading.
-
-</details>
+- **GitHub Branch or GitHub Release**　Tap the gear → **Check for updates**. Decaid checks the source you installed from.
+- **Local ZIP**　Download the new ZIP and install it again using **ZIP file**.
+- **Switching sources**　If you see `already installed from`, Decaid has a copy from another source. To switch, first choose **Settings → Display → Favorites and bookmarks → Back up to Decaid** in Trace Pro. Once you can access the new source, open **Active Skin** in Decaid, tap the trash icon beside Trace Pro, confirm **Remove**, then repeat step 2. If needed, use **Restore from Decaid** under **Favorites and bookmarks**.
 
 ### First use
 

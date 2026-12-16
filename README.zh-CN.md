@@ -50,7 +50,7 @@
 
 ## 安装与首次使用
 
-在运行 Decaid 的设备上[下载安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.5/Decaid-Trace-Pro.zip)，保留 ZIP 原样。下图截自 Decaid 0.9.5 Linux 版。
+选择一种方式安装即可。两种 GitHub 安装方式都支持 **Check for updates**。已安装 Trace Pro 的用户可直接看[更新或切换安装来源](#更新或切换安装来源)。下图截自 Decaid 0.9.5 Linux 版。
 
 ### 1. 回到 Decaid 主界面
 
@@ -60,30 +60,45 @@
 
 <img src="media/install-dashboard.png" width="625" alt="Decaid 主界面的菜单，这张图中 Skins 在第二行最左侧，图标是调色板">
 
-### 2. 从 ZIP 安装
+### 2. 选择一种安装方式
 
-点 **Web Interface** 右上角的齿轮，展开 **Install skin**，点 **ZIP file**。在系统文件选择器的「下载」目录中选择 `Decaid-Trace-Pro.zip`。
+点 **Web Interface** 右上角的齿轮，展开 **Install skin**。首次安装推荐选 **GitHub Branch**，保留 Decaid 在 **Branch** 栏预填的 `main`。
 
-<img src="media/install-menu.png" width="625" alt="Web Interface 右上角的齿轮菜单，Install skin 子菜单底部的 ZIP file 已高亮">
+<img src="media/install-menu.png" width="625" alt="Web Interface 的安装菜单，GitHub Branch 已高亮，另有 GitHub Release 和 ZIP file">
+
+| 安装方式 | Repository | 第二栏 |
+| --- | --- | --- |
+| **GitHub Branch** | `icekale/decaid-trace-pro` | **Branch** 保留 `main` |
+| **GitHub Release** | `icekale/decaid-trace-pro` | **Asset name (optional)** 留空 |
+
+直接复制表中的仓库名，点 **Install**。如果提示找不到仓库或下载文件，请检查并去掉网址前缀、末尾的 `.git` 或多余的斜杠。
+
+<img src="media/install-branch.png" width="365" alt="GitHub Branch 安装窗口，Repository 填写 icekale/decaid-trace-pro，Branch 为 main">
+
+`main` 存放最新正式版的皮肤文件，发布后由 GitHub Actions 同步。GitHub Release 直接下载同一版本的 ZIP。仓库首页默认显示的 `trunk` 用于开发。
+
+<details>
+<summary>查看 GitHub Release 填写示例</summary>
+
+<img src="media/install-github.png" width="375" alt="GitHub Release 安装窗口中，Repository 已填写 icekale/decaid-trace-pro，附件名留空">
+
+</details>
+
+**本地 ZIP 安装**　在运行 Decaid 的设备上[下载最新版 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/latest/download/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
 ### 3. 打开 Trace Pro
 
-等 **Active Skin** 显示 **Trace Pro · 全景调压**，点 **Go to skin**。Linux 上这个按钮叫 **Open in Browser**。
+通过 GitHub 安装时，看到 **Skin installed from GitHub** 后，展开 **Active Skin**，选中 **Trace Pro · 全景调压**。本地 ZIP 安装后会自动选中。点 **Go to skin** 打开，Linux 上这个按钮叫 **Open in Browser**。
 
-<img src="media/install-active.png" width="625" alt="安装后的 Active Skin 显示 Trace Pro · 全景调压 v0.7.3，下方是 Linux 的 Open in Browser 按钮">
+<img src="media/install-active.png" width="625" alt="Active Skin 已选中 Trace Pro · 全景调压 v0.7.5，下方是 Linux 的 Open in Browser 按钮">
 
-<details>
-<summary>也可以从 GitHub Release 安装，方便以后检查更新</summary>
+### 更新或切换安装来源
 
-首次安装时可跳过手动下载，在同一个安装菜单选 **GitHub Release**。在 **Repository** 输入 `icekale/decaid-trace-pro`，**Asset name (optional)** 留空，点 **Install**。
-
-<img src="media/install-github.png" width="375" alt="GitHub Release 安装窗口中，Repository 已填写 icekale/decaid-trace-pro，附件名留空">
-
-看到 **Skin installed from GitHub** 后，在 **Active Skin** 下拉列表选择 **Trace Pro · 全景调压**，按第 3 步打开。以后可在齿轮菜单点 **Check for updates**。升级时请沿用原来的安装来源。
-
-</details>
+- **GitHub Branch 或 GitHub Release**　点齿轮 → **Check for updates**，Decaid 会按原来的来源检查更新。
+- **本地 ZIP**　下载新版 ZIP，再用 **ZIP file** 安装。
+- **切换来源**　如果看到 `already installed from`，说明 Decaid 已通过其他方式安装了 Trace Pro。要切换来源，先在 Trace Pro 的 **设置 → 界面与读数 → 收藏与标记** 点 **备份到 Decaid**。确认新来源可用后，回到 Decaid，展开 **Active Skin**，点 Trace Pro 旁的垃圾桶，确认 **Remove**，再按第 2 步安装。需要时可回到 **收藏与标记** 点 **从 Decaid 恢复**。
 
 ### 首次使用
 
