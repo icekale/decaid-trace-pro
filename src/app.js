@@ -942,6 +942,7 @@ function showHelp(view) {
   else if (view.live && (recorder.scaleLost || scaleExpected && !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
   else if (view.live && gateway.settings?.gatewayMode === 'full') { note = t('完整网关模式：请手动停止，不要依赖按重停机。'); warn = true }
   else if (view.live && !gateway.settings) { note = t('未读到网关模式：必要时请手动停止，不要依赖按重停机。'); warn = true }
+  else if (view.live && view.points.length && !['preheating','pouring','stopping'].includes(gateway.sequence)) { note = t('未确认 Decaid 跟踪本杯：必要时请手动停止，不要依赖按重停机。'); warn = true }
   else if (gateway.profileUnsynced) { note = t('配方尚未写入咖啡机，Decaid 正在重试。机器可能仍在使用旧配方。'); warn = true }
   else if (appliedUnknown) {
     note = warning && tip ? (typeof tip === 'function' ? tip() : tip) : t('写入结果未确认。请检查机器和配方，再重新读取。')

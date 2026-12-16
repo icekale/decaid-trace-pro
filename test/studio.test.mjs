@@ -183,6 +183,18 @@ test('demo uses an isolated workflow, history and inventory', async()=>{
   } finally { demo.disconnect() }
 })
 
+test('the demo reports host tracking during its shot and returns to idle afterwards', () => {
+  const demo=new Demo(()=>{})
+  demo.connect()
+  try {
+    demo.change('espresso')
+    assert.equal(demo.sequence,'pouring')
+    demo.change('idle')
+    assert.equal(demo.sequence,'idle')
+    assert.equal(demo.idle,true)
+  } finally { demo.disconnect() }
+})
+
 test('pin management can move a profile both ways without a drag gesture', async () => {
   const { library } = await import('../src/library.js')
   const controls = []

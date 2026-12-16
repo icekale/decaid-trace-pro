@@ -329,6 +329,7 @@ const english = {
   "秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。": "Scale signal lost. Watch the yield and stop manually if needed.",
   "完整网关模式：请手动停止，不要依赖按重停机。": "Full mode. Stop manually. Weight-based stopping is unreliable.",
   "未读到网关模式：必要时请手动停止，不要依赖按重停机。": "Gateway mode unknown. Be ready to stop manually. Weight-based stopping is unreliable.",
+  "未确认 Decaid 跟踪本杯：必要时请手动停止，不要依赖按重停机。": "Decaid tracking not confirmed. Be ready to stop manually. Weight-based stopping is unreliable.",
   "配方尚未写入咖啡机，Decaid 正在重试。机器可能仍在使用旧配方。": "The profile has not reached the machine. Decaid is retrying. The machine may still use the previous profile.",
   "未确认写入结果。请检查机器与配方，核对后在「说明」中重新读取。": "Write unconfirmed. Check the machine and recipe, then reload under Help.",
   "请关注机器实际状态，点停止可提前结束。": "Watch the machine. Tap Stop to finish early.",

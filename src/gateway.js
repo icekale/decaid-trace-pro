@@ -393,8 +393,10 @@ export class Gateway {
           this.since = performance.now()
           this.attempt++
         }
+        const wasBrewing = this.brewing
         this.state = frame.state.state
         if (first) this.loadInfo()
+        else if (this.brewing && !wasBrewing && this.pending !== 'start' && this.operation !== 'settings') this.loadSettings().catch(() => {})
         const sleeping = this.state === 'sleeping'
         if (first && !sleeping && savedBrightness()) this.setDisplayDimmed(false)
         if (this.dispensing || idleState(this.state) || sleeping) this.unconfirmedStart = false

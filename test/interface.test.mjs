@@ -1373,6 +1373,42 @@ test('Full mode read in the settings panel warns to stop manually during an exte
   assert.equal(get('.support').classList.contains('warn'),true)
 })
 
+test('a shot started on the machine rereads the gateway mode without writes and warns after a switch to Full',async t=>{
+  const {get,api,machine,writes,advance}=await page(t)
+  let reads=0
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname==='/api/v1/settings' && options.method==='GET') reads++
+    return request(url,options)
+  })
+  api.settings={gatewayMode:'full'}
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.equal(reads,1)
+  assert.match(get('#hint').textContent,/完整网关模式/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+  assert.deepEqual(writes,[])
+})
+
+test('a live shot without shot-state tracking frames warns to stop manually until Decaid reports tracking',async t=>{
+  const {get,emit,machine,writes,advance}=await page(t)
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/未确认 Decaid 跟踪本杯/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+  emit('machine/shotState',{event:'state',state:'pouring',shotId:'x',scaleConnected:true,scaleLost:false})
+  machine('espresso',3.3,'pouring')
+  await advance()
+  assert.doesNotMatch(get('#hint').textContent,/手动停止/)
+  emit('machine/shotState',{event:'terminal',state:'idle',shotId:'x',scaleConnected:true,scaleLost:false,decision:{kind:'terminal',reason:'disconnected'}})
+  machine('espresso',3.6,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/未确认 Decaid 跟踪本杯/)
+  assert.deepEqual(writes,[])
+})
+
 test('Tracking read in the settings panel re-enables Brew after Full was set elsewhere',async t=>{
   const {get,api,emit,machine,advance}=await page(t,{GHC:false})
   api.settings={gatewayMode:'full'}
@@ -2165,8 +2201,9 @@ for (const language of ['zh','en']) test('online scale waits for net yield durin
 })
 
 test('a cup change with the scale online marks yield as uncertain',async t=>{
-  const {get,machine}=await page(t)
+  const {get,emit,machine}=await page(t)
   get('#layout').click()
+  emit('machine/shotState',{event:'state',state:'preheating',shotId:'cup',scaleConnected:true,scaleLost:false})
   machine('espresso',0,'preparingForShot')
   for (let i=0;i<20;i++) machine('espresso',i*.3,'pouring')
   machine('espresso',120,'pouring')
