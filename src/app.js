@@ -8,7 +8,7 @@ import { Completion, Bell } from './chime.js'
 import { Demo } from './demo.js'
 import { Recorder, statsAt, summary, weightNotice } from './session.js'
 import { drawGraph, nearestNode } from './graph.js'
-import { baseline, changePump, changeTemp, checkPlan, clamp, control, copy, exitKey, exits, fingerprint,
+import { baseline, checkPlan, clamp, control, copy, DraftEdits, exitKey, exits, fingerprint,
   maxSteps, mergePlan, one, patchOf, planOf, pretty, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
 
 const get = selector => document.querySelector(selector)
@@ -126,6 +126,7 @@ let tankLevelBeforeDemo
 const layerKeys = many('[data-layer]').map(button => button.dataset.layer)
 const layers = new Set(layerKeys.filter(key => preferences[key]))
 let working = null
+let edits = null
 let parentProfile = null
 let original = null
 let selected = 0
@@ -521,6 +522,7 @@ function rebaseDraft(keepLocal) {
   const merged = mergePlan(original,working,gateway.workflow,keepLocal)
   if (!merged || checkPlan(merged)) return
   if (JSON.stringify(merged.profile)===JSON.stringify(gateway.plan.profile)) parentProfile = gateway.workflow.profileHash
+  edits.rebase(planOf(original), merged, gateway.plan)
   working = merged
   original = copy(gateway.workflow)
   selected = Math.min(selected,working.profile.steps.length-1)
@@ -531,6 +533,7 @@ function clearDraft() {
   editing = false
   original = null
   working = null
+  edits = null
   parentProfile = null
   comparing = true
   selected = 0
@@ -545,6 +548,7 @@ function openEditor(index, next = 'target') {
     parentProfile = gateway.workflow?.profileHash
     original = copy(gateway.workflow)
   }
+  if (!edits) edits = new DraftEdits(working)
   editing = true
   selected = clamp(index ?? 0, 0, working.profile.steps.length - 1)
   panel = next
@@ -592,9 +596,9 @@ function setField(key, input) {
   const value = clamp(Math.round(input * 100) / 100, min, max)
   const step = currentStep()
   switch (key) {
-    case 'dose': working.dose = value; break
-    case 'weight': working.weight = value; break
-    case 'temperature': changeTemp(working, value); break
+    case 'dose': working.dose = value; return
+    case 'weight': working.weight = value; return
+    case 'temperature': edits.changeTemperature(working, value); return
     case 'goal': step[step.pump] = value; break
     case 'duration': step.seconds = value >= 12.75 ? Math.round(value) : tenth(value); break
     case 'threshold': step.exit.value = value; break
@@ -603,6 +607,7 @@ function setField(key, input) {
     case 'stageWeight': step.weight = value; break
     case 'volume': step.volume = value; break
   }
+  edits.matchSource(step, key)
 }
 
 function stepper(key) {
@@ -659,9 +664,9 @@ function renderForm() {
   const applying = gateway.operation === 'apply'
   get('#save').disabled = appliedUnknown || !valid || !changed() || !gateway.canWrite || gateway.busy || conflict() || Boolean(checkPlan(working))
   get('#cancel').disabled = !valid || applying
-  get('#restore').disabled = applying
+  get('#restore').disabled = applying || gateway.canStop || gateway.brewing
   put(get('#restore'), conflict() ? t('解决冲突') : t('还原'))
-  get('#restore').title = conflict() ? t('解决冲突') : t('放弃草稿，读取当前配方')
+  get('#restore').title = conflict() ? t('解决冲突') : t('还原参数或全部调整')
   options.disabled = !valid || applying
   if ('inert' in fields) fields.inert = applying
   else if (applying) {
@@ -696,6 +701,7 @@ fields.onchange = event => {
   if (event.target.matches('input')) inputNumber(event.target, true)
   else if (event.target.id === 'exit') {
     setExit(currentStep(), event.target.value)
+    edits.matchSource(currentStep(), 'threshold')
     draw()
   }
 }
@@ -714,14 +720,16 @@ fields.onclick = event => {
     input.value = pretty(fieldSpec(trim).value)
   } else if (!validFields()) return
   else if (mode && mode !== step.pump) {
-    if (!changePump(step, mode)) notice(() => t('请先在「条件」中移除自定上限，再切换控压或控流。'), true)
+    if (!edits.switchMode(step, mode)) notice(() => t('请先在「条件」中移除自定上限，再切换控压或控流。'), true)
     else notice(t('已切换单位，请检查新的目标值与退出条件。'))
   } else if (transition) step.transition = transition
   else if (button.id === 'limiter') {
     const active = +step.limiter?.value > 0
     step.limiter = active ? null : { value: step.pump === 'flow' ? 4 : 8, range: 1 }
+    edits.matchSource(step, 'limit')
   } else if (op) {
     selected = rearrange(working, selected, op)
+    if (op === 'copy') edits.capture(currentStep())
     resetEditor()
   }
   draw()
@@ -1004,6 +1012,50 @@ function confirmApply() {
   overview(pendingPlan)
 }
 
+function confirmRevertAll() {
+  if (!openSheet('reset', t('还原全部调整？'), t('全部还原'), () => {
+    clearDraft()
+    notice(t('已恢复当前工作流。'))
+  })) return
+  append('p', t('将丢弃未应用的草稿，不会向机器发送指令。'))
+}
+
+function showDraftEdits() {
+  const changes = edits.changes(working)
+  if (!changes.length) return confirmRevertAll()
+  if (!openSheet('reset', t('还原参数'), t('全部还原'), confirmRevertAll)) return
+  const list = append('div', '', body, 'draft-changes')
+  let group
+  let heading
+  for (const change of changes) {
+    const {index, label, from, to} = change
+    if (group !== index) {
+      group = index
+      heading = t('整杯草稿')
+      if (index != null) {
+        const stage = stageName(working.profile.steps[index].name)
+        heading = [t('第 {n} 段', {n:index+1}), stage].filter(Boolean).join(' · ')
+      }
+      append('h3', heading, list)
+    }
+    const row = append('button', '', list, 'draft-change')
+    row.dataset.revert = change.key
+    row.setAttribute('aria-label', heading + ' · ' + t('将{label}从 {from} 还原为 {to}', {label,from,to}))
+    const detail = append('span', '', row)
+    append('strong', label, detail)
+    append('span', from + ' → ' + to, detail)
+    append('b', t('还原'), row)
+    row.onclick = () => {
+      if (!row.isConnected || gateway.canStop || gateway.operation === 'apply') return
+      closeSheet()
+      change.revert()
+      if (index == null || index === selected) get('#value-' + change.key)?.removeAttribute('aria-invalid')
+      notice(t('已将{label}还原为 {value}', {label,value:to}))
+      draw()
+    }
+  }
+}
+
 function confirmStart() {
   if (action.disabled || gateway.brewing || !gateway.idle || !gateway.plan || changed() || editing || appliedUnknown) return
   const key = fingerprint(gateway.workflow)
@@ -1187,7 +1239,8 @@ phases.onclick = event => {
 get('#options').onclick = () => openEditor(selected, { target:'more', more:'fine', fine:'target' }[panel])
 get('#cancel').onclick = collapse
 get('#restore').onclick = () => {
-  if (conflict() && !gateway.brewing) {
+  if (gateway.canStop || gateway.brewing || gateway.operation === 'apply') return
+  if (conflict()) {
     if (!openSheet('reset',t('解决冲突'),t('使用新配方'),()=>{clearDraft();draw()})) return
     append('p',t('使用新配方会丢弃草稿。保留草稿会将本地调整带到新工作流，应用前请重新核对。'))
     overview(working)
@@ -1197,10 +1250,7 @@ get('#restore').onclick = () => {
     keep.onclick = ()=>{closeSheet();rebaseDraft(true);draw()}
     return
   }
-  if (!gateway.brewing && changed()) {
-    if (openSheet('reset', t('还原全部调整？'), t('还原'), () => { clearDraft(); notice(t('已恢复当前工作流。')) })) append('p', t('将丢弃未应用的草稿，不会向机器发送指令。'))
-    return
-  }
+  if (changed()) return showDraftEdits()
   clearDraft()
   notice()
   draw()

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planOf, patchOf, checkPlan, baseline, changeTemp, changePump, rearrange, segments, setExit, fingerprint } from '../src/recipe.js'
+import { planOf, patchOf, checkPlan, baseline, changeTemp, changePump, rearrange, segments, setExit, fingerprint, DraftEdits } from '../src/recipe.js'
 import { Recorder, scaleReading, readSample, statsAt, summary } from '../src/session.js'
 
 const defaults = { sensor: 'coffee', transition: 'fast', temperature: '94', volume: 0, weight: 0 }
@@ -36,6 +36,93 @@ test('empty edit sends nothing; dose and yield are independent of water volume a
   assert.equal(planOf({profile,context:{targetYield:0}}).weight,0)
   assert.equal(fingerprint(original),fingerprint({...original,unrelated:false}))
   assert.notEqual(fingerprint(original),fingerprint({...original,context:{...original.context,targetYield:40}}))
+})
+
+test('reverting individual draft values restores original wire types, absent keys and optional limits',()=>{
+  const workflow = {profile:structuredClone(profile)}
+  delete workflow.profile.steps[0].weight
+  const plan = planOf(workflow)
+  const edits = new DraftEdits(plan)
+  const step = plan.profile.steps[0]
+  Object.assign(step,{seconds:8,flow:5,temperature:92,volume:20,weight:6,transition:'smooth',limiter:{value:6,range:1}})
+  step.exit.value = 8
+  plan.weight = 0
+  plan.dose = 19
+  const changes = edits.changes(plan)
+  assert.equal(changes.length,10)
+  for (const change of changes) change.revert()
+  assert.deepEqual(plan,planOf(workflow))
+  assert.deepEqual(patchOf(workflow,plan),{})
+  assert.deepEqual(edits.changes(plan),[])
+})
+
+test('reverting a control mode restores compatible units and preserves independent exit and timing changes',()=>{
+  const plan = planOf(original)
+  const edits = new DraftEdits(plan)
+  const step = plan.profile.steps[0]
+  changePump(step,'pressure')
+  step.pressure = 6
+  step.limiter = {value:4,range:1}
+  setExit(step,'flow-under')
+  step.seconds = 7
+  edits.changes(plan).find(row=>row.key==='mode').revert()
+  assert.equal(step.pump,'flow')
+  assert.equal(step.flow,'8.0')
+  assert.equal(step.pressure,undefined)
+  assert.equal(step.limiter,undefined)
+  assert.equal(step.seconds,7)
+  assert.equal(step.exit.type,'flow')
+  for (const row of edits.changes(plan)) row.revert()
+  assert.deepEqual(patchOf(original,plan),{})
+})
+
+test('whole recipe temperature and independent stage edits can be reverted in either order',()=>{
+  for (const order of [['temperature','stageTemp'],['stageTemp','temperature']]) {
+    const plan = planOf(original)
+    const edits = new DraftEdits(plan)
+    edits.changeTemperature(plan,95)
+    edits.changeTemperature(plan,96)
+    plan.profile.steps[1].temperature = 92
+    const revert = key=>edits.changes(plan).find(row=>row.key===key).revert()
+    revert(order[0])
+    const temperatures = plan.profile.steps.map(step=>+step.temperature)
+    assert.deepEqual(temperatures, order[0]==='temperature' ? [94,92,94,94,94] : [96,96,96,96,96])
+    revert(order[1])
+    assert.deepEqual(patchOf(original,plan),{})
+  }
+})
+
+test('a newly loaded profile supplies its own restore point through disjoint workflow updates',()=>{
+  const loaded = planOf(original)
+  loaded.profile.title = 'Different profile'
+  loaded.profile.steps[0].seconds = '8'
+  const edits = new DraftEdits(loaded)
+  loaded.profile.steps[0].seconds = 11
+  const remote = planOf(original)
+  remote.weight = 40
+  const merged = {...loaded,weight:remote.weight}
+  edits.rebase(planOf(original),merged,remote)
+  const rows = edits.changes(merged)
+  assert.deepEqual(rows.map(row=>row.key), ['duration'])
+  rows[0].revert()
+  assert.equal(merged.profile.steps[0].seconds,'8')
+  assert.equal(merged.weight,40)
+  assert.equal(merged.profile.title,'Different profile')
+})
+
+test('switching back manually keeps a removed custom cap off until its own revert',()=>{
+  const plan = planOf(original)
+  const step = plan.profile.steps[0]
+  step.limiter = {value:6,range:.5}
+  const edits = new DraftEdits(plan)
+  step.limiter = null
+  assert.ok(edits.switchMode(step,'pressure'))
+  assert.ok(edits.switchMode(step,'flow'))
+  assert.equal(step.limiter,null)
+  const [cap] = edits.changes(plan)
+  assert.equal(cap.key,'limit')
+  cap.revert()
+  assert.deepEqual(step.limiter,{value:6,range:.5})
 })
 
 test('changing temperature retains offsets, zero placeholders, exit, limiter and all unedited attributes', () => {
