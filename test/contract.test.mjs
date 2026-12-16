@@ -465,3 +465,31 @@ test('a shot event that arrives before its machine frame keeps its sticky flags'
     assert.equal(recorder.points.length,1,String(resumed))
   }
 })
+
+test('an event left by a shot that ended before the next one never carries into it',()=>{
+  const plan=planOf(original)
+  const idle = time => machine(time,0,{state:{state:'idle',substate:'idle'}})
+  for (const order of ['machine','shot']) {
+    const recorder = new Recorder()
+    for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+    recorder.shotEvent({shotId:'one',state:'pouring'})
+    recorder.gap=true
+    recorder.shotEvent({shotId:'two',state:'stopping',event:'decision',scaleLost:true,decision:{kind:'stop',reason:'targetVolume'}})
+    if (order==='machine') recorder.receive(idle(64700),plan,null)
+    recorder.shotEvent({shotId:'two',state:'finished',event:'state',scaleLost:true})
+    recorder.shotEvent({shotId:null,state:'idle',event:'state'})
+    if (order==='shot') recorder.receive(idle(64700),plan,null)
+    assert.equal(recorder.shotId,'one',order)
+    assert.equal(recorder.points.length,50,order)
+    recorder.receive(machine(90000,0,{state:{state:'espresso',substate:'preparingForShot'}}),plan,null)
+    recorder.shotEvent({shotId:'three',state:'preheating',scaleLost:false})
+    recorder.shotEvent({shotId:'three',state:'pouring',scaleLost:false})
+    recorder.receive(machine(90100,2),plan,null)
+    assert.equal(recorder.shotId,'three',order)
+    assert.equal(recorder.scaleLost,false,order)
+    assert.equal(recorder.reason,'',order)
+    assert.equal(recorder.finished,false,order)
+    assert.equal(recorder.upcoming,null,order)
+    assert.equal(recorder.points.length,1,order)
+  }
+})

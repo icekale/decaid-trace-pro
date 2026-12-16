@@ -86,6 +86,7 @@ export class Recorder {
   }
 
   shotEvent(frame) {
+    if (frame.state === 'idle') this.upcoming = this.upcomingEvent = null
     if (frame.shotId && frame.shotId !== this.shotId && this.active && this.shotId && (this.gap || this.resumed)) {
       this.superseded = true
       this.upcoming = frame.shotId
