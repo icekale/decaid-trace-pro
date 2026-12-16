@@ -95,33 +95,24 @@ function espresso(ctx, surface, ripple) {
 }
 
 function pour(ctx, surface, flow, time, top) {
-  const metal = gradient(ctx,-12,0,12,0,[
-    [0,'#675f56'], [.14,'#afa9a1'], [.3,'#f5f4ed'], [.5,'#a8a19a'], [.74,'#5a554e'], [1,'#c6bcae']
-  ])
-  ctx.fillStyle = metal
-  ctx.beginPath()
-  ctx.moveTo(-12,top)
-  ctx.lineTo(12,top)
-  ctx.lineTo(9,top+9)
-  ctx.quadraticCurveTo(0,top+13,-9,top+9)
-  ctx.fill()
-  const start = top + 9
-  oval(ctx,0,start,8,1.8,'#50301b')
-  const width = clamp(2 + flow * 1.5, 2, 8)
   if (flow < .75 && time != null) {
     const phase = time * 1.65 % 1
-    const y = start + (surface - start) * phase * phase
-    oval(ctx,0,start+1,2,1+phase*3,'#b46521')
-    oval(ctx,0,y,2+flow,4+flow,'#b46521','#f9be67',.6)
-    return
+    oval(ctx,0,top+(surface-top)*phase*phase,2+flow,4+flow,'#b46521','#f9be67',.6)
+  } else {
+    const width = clamp(2 + flow * 1.5, 2, 8)
+    const sway = time == null ? 0 : Math.sin(time*11) * 1.2
+    ctx.beginPath()
+    ctx.moveTo(0,top)
+    ctx.bezierCurveTo(sway*2,top/2,-sway,surface-30,0,surface)
+    ctx.strokeStyle = gradient(ctx,-width/2,0,width/2,0,[[0,'#8f4514'],[.35,'#ffbe5b'],[.72,'#ba611b'],[1,'#6a2e0c']])
+    ctx.lineWidth = width
+    ctx.stroke()
   }
-  const sway = time == null ? 0 : Math.sin(time*11) * 1.2
-  ctx.beginPath()
-  ctx.moveTo(0,start)
-  ctx.bezierCurveTo(sway*2,start/2,-sway,surface-30,0,surface)
-  ctx.strokeStyle = gradient(ctx,-width/2,0,width/2,0,[[0,'#8f4514'],[.35,'#ffbe5b'],[.72,'#ba611b'],[1,'#6a2e0c']])
-  ctx.lineWidth = width
-  ctx.stroke()
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = gradient(ctx,0,top,0,top+18,[[0,'#000'],[1,'#0000']])
+  ctx.fillRect(-14,top-2,28,20)
+  ctx.restore()
 }
 
 function paint(canvas, surface, goal, flow, time) {
