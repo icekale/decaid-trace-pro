@@ -185,6 +185,7 @@ export function library(ui) {
     const name = ui.field(panel,t('曲线名称'),shortName(plan.profile.title) + t(' · 自定义'))
     const notes = ui.field(panel,t('方案说明'),plan.profile.notes,'textarea')
     append('p',t('保存当前分段到曲线库。粉量、整杯目标和豆子随工作流保存。相同分段将沿用已有曲线。'),panel)
+    let restore = null
     ui.submit(panel,t('保存到曲线库'),async()=>{
       if (!name.value.trim()) throw Error(t('请填写曲线名称。'))
       const profile = {...copy(plan.profile),title:name.value.trim(),notes:notes.value}
@@ -200,6 +201,11 @@ export function library(ui) {
       const result = await gateway.request('profiles','POST',parentId ? {profile,parentId} : {profile})
       if (!panel.isConnected) return
       if (!result?.profile) throw Error(t('保存结果未确认，请重新读取曲线库。'))
+      if (result.visibility === 'hidden' || result.visibility === 'deleted') {
+        ui.error(panel,Error(result.visibility === 'hidden' ? t('相同分段的曲线已归档，未加入曲线库。') : t('相同分段的曲线已删除，未加入曲线库。')))
+        if (result.visibility === 'hidden' && !result.isDefault && !restore) restore = button(panel,t('查看归档曲线'),()=>versions(result))
+        return
+      }
       close()
       notice(t('已收录：')+shortName(result.profile.title))
     })

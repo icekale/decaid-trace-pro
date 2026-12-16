@@ -2697,3 +2697,36 @@ test('a Bengle pressure stage can keep and edit a flow limiter above 12 mL/s',as
   assert.deepEqual(writes,['workflow'])
   assert.deepEqual(api.workflow.profile.steps[1].limiter,{value:18,range:1})
 })
+
+test('saving stages already kept in an archived or deleted profile says so instead of saved',async t=>{
+  const {get,api}=await page(t,{language:'en'})
+  api.profiles=[{id:'demo0',profile:api.workflow.profile,visibility:'visible'}]
+  const existing={id:'kept',profile:{...api.workflow.profile,title:'Old name'},visibility:'hidden',isDefault:false}
+  api['profiles/kept']=existing
+  api['profiles/kept/lineage']=[existing]
+  const send=globalThis.fetch
+  globalThis.fetch=async(url,options)=>{
+    if (url.pathname.endsWith('/profiles') && options.method==='POST') return Response.json(existing,{status:201})
+    return send(url,options)
+  }
+  const save=async()=>{
+    get('#library').click()
+    await tick()
+    sheetButton('Save a copy').click()
+    sheetButton('Save profile').click()
+    await tick()
+    await tick()
+  }
+  await save()
+  assert.equal(get('#sheet').open,true)
+  assert.match(get('#sheetBody .warning').textContent,/archived/)
+  assert.doesNotMatch(get('#hint').textContent,/Saved/)
+  sheetButton('View archived profile').click()
+  await tick()
+  assert.ok(sheetButton('Restore profile'))
+  existing.visibility='deleted'
+  await save()
+  assert.match(get('#sheetBody .warning').textContent,/deleted/)
+  assert.equal([...document.querySelectorAll('#sheetBody button')].some(node=>node.textContent==='View archived profile'),false)
+  assert.doesNotMatch(get('#hint').textContent,/Saved/)
+})
