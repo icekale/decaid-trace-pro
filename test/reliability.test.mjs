@@ -234,6 +234,13 @@ test('a scale reset behind a few missing readings still invalidates yield', () =
     assert.equal(result.average,null,label)
     if (missing) assert.equal(result.net[51+peak*10],null,label)
   }
+  for (const missing of [1,3]) {
+    const flow = Array.from({length:23},(_,i)=>i/10)
+    const result = stats([...Array(50).fill(0),...flow,...Array(missing).fill(null),...[0,.1,.2,.3].map(value=>value+.25)])
+    assert.equal(result.issue,'changed','shallow reset after '+missing+' missing')
+    assert.equal(result.netWeight,null)
+    assert.equal(result.average,null)
+  }
   for (const resume of [4.6,5.4]) {
     const flow = Array.from({length:51},(_,i)=>i/10)
     const result = stats([...Array(50).fill(0),...flow,null,null,null,...[0,.1,.2,.3].map(value=>value+resume)])
