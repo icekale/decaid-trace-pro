@@ -9,7 +9,7 @@ import { Demo } from './demo.js'
 import { Recorder, statsAt, summary, weightNotice } from './session.js'
 import { drawGraph, nearestNode } from './graph.js'
 import { baseline, checkPlan, clamp, control, copy, DraftEdits, exitKey, exits, fingerprint,
-  maxSteps, mergePlan, one, patchOf, planOf, pretty, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
+  maxSteps, mergePlan, one, patchOf, planOf, pretty, reachedGoal, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
 
 const get = selector => document.querySelector(selector)
 const many = selector => [...document.querySelectorAll(selector)]
@@ -463,8 +463,9 @@ function showReadings(view) {
   if (canWeigh && yieldGoal > 0) {
     const diff = yieldGoal - tenth(weight)
     const amount = Math.abs(diff) < .05 ? '<0.1' : one(Math.abs(diff))
-    status = (weight < yieldGoal ? t('还差 ') : t('超出 ')) + amount + ' g'
-    if (weight >= yieldGoal && tenth(diff) === 0) status = t('达到目标液重')
+    const reached = reachedGoal(weight, yieldGoal)
+    status = (reached ? t('超出 ') : t('还差 ')) + amount + ' g'
+    if (reached && tenth(diff) === 0) status = t('达到目标液重')
   }
   if (preview && scale) status = plan?.dose > 0 ? t('粉量') + ' ' + pretty(plan.dose) + ' g' : ''
   if (ended && canWeigh && plan?.dose > 0) status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)

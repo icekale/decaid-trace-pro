@@ -9,6 +9,7 @@ export const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 export const tenth = value => Math.round(value * 10) / 10
 export const one = value => Number.isFinite(value) ? tenth(value).toFixed(1) : '—'
 export const pretty = value => Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '—'
+export const reachedGoal = (mass, goal) => goal > 0 && mass / goal * 100 + 1e-9 >= 100
 export const units = { flow: 'mL/s', pressure: 'bar' }
 export const control = { flow: '控流', pressure: '控压' }
 export const exits = { time: '仅时间', 'pressure-over': '压力 >', 'pressure-under': '压力 <', 'flow-over': '进水 >', 'flow-under': '进水 <' }

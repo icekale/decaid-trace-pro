@@ -2264,3 +2264,18 @@ test('a fractional stage temperature stays valid while editing another recipe va
   assert.equal(api.workflow.context.targetYield,40)
   assert.ok(api.workflow.profile.steps.every(step=>step.temperature===93.7))
 })
+
+test('the remaining status, cup percent and goal agree when an untared cup reaches the goal through float noise',async t=>{
+  const {get,machine}=await page(t,{language:'en'})
+  get('#layout').click()
+  machine('espresso',100.2,'preparingForShot')
+  for (let i=0;i<=110;i++) machine('espresso',Math.min(136.2,100.2+Math.max(0,i-10)*.36),'pouring',3.6)
+  await tick()
+  assert.equal(get('#cupMass').textContent,'36.0')
+  assert.equal(get('#cupPercent').textContent,'100%')
+  assert.equal(get('#remaining').textContent,'Target yield reached')
+  machine('espresso',136.19,'pouring',.1)
+  await tick()
+  assert.equal(get('#cupPercent').textContent,'99%')
+  assert.equal(get('#remaining').textContent,'Left <0.1 g')
+})

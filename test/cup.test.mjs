@@ -86,6 +86,7 @@ function strictContext(calls, log = []) {
 function cup(width,height) {
   const button = document.createElement('button')
   const canvas = document.createElement('canvas')
+  canvas.style.cssText = '--weight:#b5a4ff;--paper:#0c0e11'
   button.append(canvas)
   document.body.append(button)
   canvas.getBoundingClientRect = () => ({width,height})
@@ -219,5 +220,20 @@ test('stopped, replay and inspector states draw no pour',()=>withCanvasGlobals((
       assert.equal(drops.length,0,label)
       assert.equal(fades.length,0,label)
     }
+  }
+}))
+
+test('a goal reached through float noise fills the cup, shows 100% and the check, unlike a real 35.99 g',()=>withCanvasGlobals(()=>{
+  for (const [netYield,percent,reached] of [[136.2 - 100.2,'100%',true],[36,'100%',true],[35.99,'99%',false],[36.04,'100%',true]]) {
+    const {log,canvas,get} = cup(340,296)
+    const view = {live:false,inspector:false,netYield,plan:{weight:36,dose:18},point:null,statsSummary:{first:4.2}}
+    renderCup(view,get,()=>{},false,true,true)
+    const goal = cupLevel(netYield,36)
+    assert.equal(goal.percent,percent,String(netYield))
+    const left = entry=>entry.path[0].points[0].x < canvas.width / 2 - 95 * entry.state.matrix[0]
+    const marker = log.find(entry=>entry.name === 'fill' && entry.path?.[0]?.name === 'ellipse' && left(entry))
+    assert.ok(marker,String(netYield))
+    assert.equal(marker.path[0].rx > 5,reached,String(netYield))
+    assert.equal(goal.surface <= 32,reached,String(netYield))
   }
 }))
