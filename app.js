@@ -133,7 +133,7 @@ const edition = 'unified'
 const preferences = readPreferences(edition)
 let tankLevelBeforeDemo
 const layerKeys = many('[data-layer]').map(button => button.dataset.layer)
-const layers = new Set(layerKeys.filter(key => preferences[key]))
+const layers = new Set(['pressure','target'])
 let working = null
 let edits = null
 let parentProfile = null
@@ -1299,8 +1299,6 @@ function updatePreferences(patch) {
     if (sheet.open && sheet.dataset.type === 'settings') openSettings()
   }
   applyAppearance()
-  layers.clear()
-  for (const key of layerKeys) if (preferences[key]) layers.add(key)
   draw()
   return savePreferences(edition, gateway.demo ? {...preferences, fullLevel:tankLevelBeforeDemo} : preferences)
 }
@@ -1408,9 +1406,14 @@ window.addEventListener('pageshow', resume)
 window.addEventListener('online', resume)
 function applyAppearance() {
   theme(preferences.theme)
+  for (const key of layerKeys) {
+    if (preferences[key]) layers.add(key)
+    else layers.delete(key)
+  }
   for (const key of ['pressure','target','inlet','outlet','temperature','weight','draft']) {
     screenPanel.style.setProperty('--'+key,preferences.colors[key] || '')
   }
+  body.querySelector('.workspace')?.redraw?.()
   const count = preferences.order.length-preferences.hidden.length
   const numbers = get('.numbers')
   numbers.style.setProperty('--metrics',count)
@@ -1498,6 +1501,7 @@ const observer = new ResizeObserver(() => {
 })
 observer.observe(chart)
 observer.observe(get('#plot'))
+new ResizeObserver(()=>body.querySelector('.workspace')?.redraw?.()).observe(body)
 for (const node of [phases, workbar, shortcuts]) {
   observer.observe(node)
   node.addEventListener('scroll', () => showOverflow(node), { passive: true })
