@@ -139,7 +139,7 @@ export function scales(scene) {
   const markers = segments(proposal)
   const end = Math.max(latest(scene.ghost || [])?.time || 0, latest(points)?.time || 0, latest(markers)?.finish || 0, latest(timeline)?.finish || 0)
   const tick = end > 150 ? 30 : end > 65 ? 10 : end > 20 ? 5 : end > 10 ? 2 : 1
-  const extent = scene.drag?.extent || Math.max(5, Math.ceil((end || 35) / tick) * tick)
+  const extent = scene.drag?.extent || scene.extent || Math.max(5, Math.ceil((end || 35) / tick) * tick)
   let maxWeight = Math.max(40, plan?.weight || 0, proposal?.weight || 0)
   let tempLow = 90
   let tempHigh = 100
@@ -156,6 +156,10 @@ export function scales(scene) {
   for (const row of scene.ghost || []) {
     maxWeight = Math.max(maxWeight, row.weight ?? 0)
     high = Math.max(high, row.pressure ?? 0, row.inlet ?? 0, row.outlet ?? 0)
+    if (scene.ghostTemperature && row.temperature > 0) {
+      tempLow = Math.min(tempLow, row.temperature)
+      tempHigh = Math.max(tempHigh, row.temperature)
+    }
   }
   for (const step of [...timeline, ...markers]) high = Math.max(high, step.from, step.to)
   const levelMax = scene.drag?.levelMax || (high > 10.05 ? 2 * Math.ceil(high / 2) : 10)
@@ -191,7 +195,8 @@ export function drawGraph(canvas, scene) {
   const stroke = scene.stroke || 1
   const draft = color('draft')
   const focus = points[index]
-  const cursor = timeAt(focus?.time || 0)
+  const cursorTime = scene.cursorTime ?? focus?.time
+  const cursor = timeAt(cursorTime ?? 0)
   const tuning = selected >= 0 && Boolean(proposal)
   const final = latest(points)
   const capX = clamp(cursor, left + size * 2.15, right - size * 2.15)
@@ -277,16 +282,16 @@ export function drawGraph(canvas, scene) {
     context.fill()
     label(text, position, ordinate, ink, 'center', labelSize, 600)
   }
-  if (focus && !tuning) {
+  if (cursorTime != null && !tuning) {
     segment(cursor, edge + size * .3, cursor, bottom, color(inspector ? 'ink' : 'soft') + '91', (inspector ? 1.9 : 1.24) * unit, [3 * unit, 3 * unit])
-    if (inspector) bubble(one(focus.time) + ' s', capX, baseline - size * .27, color('ink'), color('paper'), annotation)
+    if (inspector) bubble(one(cursorTime) + ' s', capX, baseline - size * .27, color('ink'), color('paper'), annotation)
   }
   context.save()
   context.beginPath()
   context.rect(left - unit * 6, top - unit * 6, right - left + unit * 12, bottom - top + unit * 12)
   context.clip()
   function trace(key, field, project, thickness, dashes = [], mode = null) {
-    if (key !== 'pressure' && field !== 'target' && !layers.has(key)) return
+    if (!layers.has(field)) return
     const tint = color(key)
     const value = (row, index) => field === 'weight' ? scene.statsSummary.net[index] : row[field]
     const include = (row,index) => value(row,index) != null && (mode === null || row.flow === mode)
@@ -357,7 +362,7 @@ export function drawGraph(canvas, scene) {
       if (purple && marker.index === selected) segment(finish, toY, finish, bottom, draft + '98', 1.3 * unit, [3 * unit, 4.5 * unit])
     }
   }
-  if (!tuning && points.length > 1) {
+  if (!tuning && layers.has('pressure') && layers.has('target') && points.length > 1) {
     const flags = point => !point.flow && Math.abs(point.difference) > scene.threshold
     for (let position = 1; position < points.length; position++) {
       const before = points[position - 1]
@@ -377,12 +382,12 @@ export function drawGraph(canvas, scene) {
   if (scene.ghost) {
     context.save()
     context.globalAlpha = .64
-    context.lineWidth = unit * 1.65 * stroke
-    context.setLineDash([1.5 * unit, 4 * unit])
-    for (const key of ['pressure','inlet','outlet','weight']) {
-      if (key !== 'pressure' && !layers.has(key)) continue
+    for (const key of ['pressure','inlet','outlet','weight','temperature']) {
+      if (!layers.has(key) || (key === 'temperature' && !scene.ghostTemperature)) continue
+      context.lineWidth = unit * 1.65 * stroke
+      context.setLineDash([1.5 * unit, 4 * unit])
       context.strokeStyle = color(key)
-      const project = key === 'weight' ? massAt : levelAt
+      const project = key === 'weight' ? massAt : key === 'temperature' ? tempAt : levelAt
       context.beginPath()
       let connected = false
       for (const point of scene.ghost) {
@@ -393,6 +398,9 @@ export function drawGraph(canvas, scene) {
         connected = true
       }
       context.stroke()
+      context.setLineDash([])
+      const value = scene.ghostPoint?.[key]
+      if (value != null) dot(cursor,project(value),color('paper'),3.4*unit,color(key),1.6*unit)
     }
     context.restore()
   }
@@ -433,7 +441,7 @@ export function drawGraph(canvas, scene) {
     bubble(label, center, clamp(degrees + size * (above ? -2.35 : 2.35), top + size, bottom - size), draft, color('ringInk'), size * .96)
   }
   if (!points.length && !plan) label(t('等待 Decaid 数据'), (left + right) / 2, (top + bottom) / 2, muted, 'center', size * 1.14, 510)
-  return { extent, left, right, bottom, top, levelMax, timeAt, levelAt, markers }
+  return { extent, width, left, right, bottom, top, levelMax, timeAt, levelAt, markers }
 }
 
 function tenthMass(value) {

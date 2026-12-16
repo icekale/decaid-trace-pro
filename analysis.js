@@ -2,15 +2,15 @@ import { planOf, pretty } from './recipe.js'
 import { recordedShot, summary } from './session.js'
 import { shotDose } from './inventory.js'
 
-function pressureTrace(points,duration) {
+function previewTrace(points,duration,channel) {
   if (!(duration>0)) return null
   const trace = []
   const stride = Math.ceil(points.length/80)
   let gap = false
   for (const [index,point] of points.entries()) {
-    if (point.gap || point.pressure==null) gap = true
-    if (point.pressure==null || (index%stride!==0 && index!==points.length-1)) continue
-    trace.push(point.time/duration,point.pressure,gap ? 1 : 0)
+    if (point.gap || point[channel]==null) gap = true
+    if (point[channel]==null || (index%stride!==0 && index!==points.length-1)) continue
+    trace.push(point.time/duration,point[channel],gap ? 1 : 0)
     gap = false
   }
   return trace.length>=6 ? new Float32Array(trace) : null
@@ -26,17 +26,20 @@ export function analyze(record, live = null, compact = false) {
   if (compact) {
     const {net,...values} = stats
     const {measurements,...metadata} = record
-    const trace = pressureTrace(shot.points,stats.duration)
-    return {record:metadata,plan,stats:values,dose,ratio,delta,title:plan.profile.title,trace}
+    const traces = {}
+    for (const key of ['pressure','inlet','outlet']) {
+      const trace = previewTrace(shot.points,stats.duration,key)
+      if (trace) traces[key] = trace
+    }
+    return {record:metadata,plan,stats:values,dose,ratio,delta,title:plan.profile.title,traces}
   }
   const points = shot.points.map((point,i)=>({...point,weight:stats.net[i]}))
   return {record,plan,stats,points,dose,ratio,delta,title:plan.profile.title}
 }
 
-export function seriesAt(shot, time, align) {
-  const target = time + (align ? shot.stats.first : 0)
+export function sampleIndex(shot, target) {
   const {points} = shot
-  if (!points.length || target < 0 || target > shot.stats.duration) return null
+  if (!points.length || target < 0 || target > shot.stats.duration) return -1
   let left = 0
   let right = points.length - 1
   while (left < right) {
@@ -46,9 +49,14 @@ export function seriesAt(shot, time, align) {
   }
   const next = points[left]
   const prev = points[left-1]
-  if (!prev || next.time === target) return next
-  if (next.gap) return null
-  return next.time-target < target-prev.time ? next : prev
+  if (!prev || next.time === target) return left
+  if (next.gap) return -1
+  return next.time-target < target-prev.time ? left : left-1
+}
+
+export function seriesAt(shot, time, align) {
+  const target = time + (align ? shot.stats.first : 0)
+  return shot.points[sampleIndex(shot,target)] ?? null
 }
 
 export async function* historyPages(host,active,filters={}) {

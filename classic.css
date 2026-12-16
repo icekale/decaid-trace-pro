@@ -634,7 +634,8 @@ button[disabled].profile,button[disabled].chip{opacity:1}
 #events button[aria-pressed=true] b { color:var(--dot) }
 #events:not(:empty) + #durations:not(:empty) { margin-inline-start:.65em; padding-inline-start:.9em; border-inline-start:1px solid var(--line); color:var(--ink) }
 #sheet[data-type=profiles] { width:min(840px,95vw) }
-#sheet[data-type=record],#sheet[data-type=comparison] { width:min(730px,94vw) }
+#sheet[data-type=record] { width:min(900px,95vw) }
+#sheet[data-type=comparison] { width:min(730px,94vw) }
 .workspace { padding:4px 0 10px; font-size:14px }
 .workspace > button { margin:6px 6px 4px 0 }
 .workspace button { font-weight:490; white-space:normal; overflow-wrap:anywhere }
@@ -661,11 +662,11 @@ button[disabled].profile,button[disabled].chip{opacity:1}
 .journal-stat { font-size:15px; color:var(--ink); font-weight:530 }
 .journal-row .journal-date { margin-top:1px }
 .journal-row > span:first-child { flex:1; min-width:0 }
-.pressure-preview { width:clamp(65px,14vw,96px); height:auto; flex:none }
+.shot-preview { width:clamp(65px,14vw,96px); height:auto; flex:none }
 @media(max-width:520px) {
   .journal-row.with-preview { flex-wrap:wrap }
-  .journal-row .pressure-preview + .journal-aside { width:100%; max-width:none; display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left }
-  .pressure-preview + .journal-aside small { margin:0 }
+  .journal-row .shot-preview + .journal-aside { width:100%; max-width:none; display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left }
+  .shot-preview + .journal-aside small { margin:0 }
 }
 .journal-best,.current-bean { font-size:12px; margin-left:10px; white-space:nowrap; font-weight:500 }
 .journal-best { color:var(--outlet) }
@@ -1143,17 +1144,32 @@ textarea.entry { min-height:78px; resize:vertical }
 .pair-chart { touch-action:none; cursor:crosshair }
 .pair-range { accent-color:var(--pressure); margin:0; min-height:44px }
 .shot-chart { font-variant-numeric:tabular-nums; margin-top:14px }
+.shot-chart canvas { height:clamp(220px,36vw,338px) }
 .shot-heading { display:flex; align-items:center; justify-content:space-between; color:var(--soft) }
-.shot-heading strong { font-weight:550; color:var(--ink) }
-.shot-channels { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; margin:9px 0 5px }
-.shot-channels button { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:3px; border-radius:9px; padding:7px 2px }
-.shot-channels button[aria-pressed=true] { box-shadow:inset 0 0 0 1.5px var(--trace) }
+.shot-heading strong { display:flex; align-items:center; gap:7px; font-weight:550; color:var(--ink) }
+.shot-heading strong:before { content:''; width:23px; border-top:2px solid currentColor }
+.shot-legend { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; margin-top:6px }
+.shot-legend:empty { display:none }
+.shot-legend button { display:flex; align-items:center; gap:7px; font-size:13px; text-align:left; padding:6px 10px }
+.shot-legend button:before { content:''; width:23px; flex:none; border-top:2px dashed currentColor }
+.shot-legend .shot-reference:before { border-top:3px dotted currentColor }
+.shot-legend .shot-target { min-width:11em; white-space:nowrap }
+.shot-target[aria-pressed=true]:before { border-color:var(--goal) }
+.shot-legend button[aria-pressed=false] { color:var(--muted); text-decoration:line-through }
+.shot-channels { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; margin:8px 0 12px }
+.shot-channels button { --trace:var(--muted); display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:3px; border-radius:9px; padding:7px 2px }
+.shot-channels button[aria-pressed=true] { --trace:var(--channel); box-shadow:inset 0 0 0 1.5px var(--trace) }
+.shot-channels button[aria-pressed=false] small { text-decoration:line-through }
 .shot-channels small { color:var(--soft); margin:0; line-height:1.25 }
 .shot-channels strong { color:var(--trace); font-weight:580; font-size:clamp(15px,2.1vw,19px) }
+.reference-reading { color:var(--trace); border-top:2px dotted currentColor; padding:3px 4px 0; font-size:13px }
 @media(max-width:520px) {
   .shot-channels { gap:3px }
-  .shot-channels small { font-size:11px }
+  .shot-channels small { font-size:11px; min-height:2.5em; display:flex; align-items:center }
   .shot-channels button { padding-inline:1px }
+  .shot-legend { gap:4px }
+  .shot-legend button { font-size:12px }
+  .reference-reading { font-size:12px; padding-inline:1px }
 }
 .pair-head,.pair-samples > div { display:grid; grid-template-columns:1.5fr repeat(5,1fr); gap:5px; text-align:right; padding:8px 0; font-size:clamp(12px,2vw,15px) }
 .pair-head small { overflow-wrap:anywhere }

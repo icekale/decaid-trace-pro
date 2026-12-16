@@ -44,7 +44,7 @@ const english = {
   "首滴对齐": "Align first drop",
   "对比时刻": "Comparison time",
   "缺少曲线采样。": "No curve samples available.",
-  "实测曲线": "Measured curve",
+  "实测曲线": "Measured curves",
   "萃取总结": "Shot recap",
   "保存文件": "Save file",
   "导出": "Export",
