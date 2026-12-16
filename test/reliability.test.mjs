@@ -233,6 +233,59 @@ test('an older idle snapshot delivered after Stop cannot confirm it or end the s
   host.disconnect()
 })
 
+const hostStamp = (ms,micro='417') => new Date(Date.UTC(2026,2,2,8) + ms).toISOString().slice(0,23) + micro
+
+test('a snapshot in the same millisecond that changes state is applied and an exact repeat is ignored', async t => {
+  const host = connected('idle')
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = () => {}
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  host.subscribe('machine','machine/snapshot')
+  const send = (state,timestamp) => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state,substate:'pouring'},timestamp})})
+  send('espresso',hostStamp(0,'100'))
+  send('espresso',hostStamp(120,'204'))
+  send('idle',hostStamp(120,'731'))
+  assert.equal(host.state,'idle')
+  send('espresso',hostStamp(120,'204'))
+  assert.equal(host.state,'idle')
+  send('espresso',hostStamp(500,''))
+  send('idle',hostStamp(500,''))
+  assert.equal(host.state,'idle')
+  const seen = events.length
+  send('idle',hostStamp(500,''))
+  assert.equal(events.length,seen)
+  host.disconnect()
+})
+
+test('a host clock that steps back costs one snapshot, not a machine or scale gap', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const host = new Gateway('http://localhost', () => {})
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = host.loadWorkflow = () => {}
+  host.connect()
+  const send = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  for (let i=0;i<4;i++) {
+    send('scale',{weight:10 + i,timestamp:hostStamp(i*250 - 100)})
+    send('machine',{state:{state:'espresso',substate:'pouring'},timestamp:hostStamp(i*250)})
+  }
+  assert.equal(host.latestScale().weight,13)
+  const back = -3600000
+  send('scale',{weight:20,timestamp:hostStamp(back + 1000)})
+  send('machine',{state:{state:'espresso',substate:'pouring'},timestamp:hostStamp(back + 1050)})
+  assert.equal(host.scale.weight,13)
+  send('scale',{weight:21,timestamp:hostStamp(back + 1100)})
+  send('machine',{state:{state:'idle',substate:'idle'},timestamp:hostStamp(back + 1300)})
+  assert.equal(host.state,'idle')
+  assert.equal(host.latestScale().weight,21)
+  t.mock.timers.tick(700)
+  assert.equal(events.includes('gap'),false)
+  assert.equal(host.fresh,true)
+  host.disconnect()
+})
+
 test('fresh sleeping snapshots settle an unconfirmed start so Stop never sends a wake', async t => {
   t.mock.property(globalThis,'WebSocket',class { close() {} })
   t.mock.timers.enable({apis:['setInterval','setTimeout']})

@@ -38,6 +38,19 @@ function unconfirmedWrite(error) {
 
 const stamp = info => JSON.stringify([info?.model, info?.serialNumber, info?.GHC])
 
+function hostTime(value) {
+  const parts = /^(.+T\d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$/.exec(value)
+  return parts ? Date.parse(parts[1] + parts[3]) + Number('0.' + (parts[2] || '0')) * 1000 : NaN
+}
+
+function advances(item, at, data) {
+  if (!Number.isFinite(at)) return false
+  const next = item.mark == null || at > item.mark || at === item.mark && data !== item.data
+  item.mark = at
+  item.data = data
+  return next
+}
+
 function reflects(value, patch) {
   if (patch && typeof patch === 'object') {
     return Boolean(value) && typeof value === 'object' && Array.isArray(value) === Array.isArray(patch) &&
@@ -342,8 +355,8 @@ export class Gateway {
         this.machineId = next
       } else if (kind === 'machine') {
         if (this.machineDisconnected) return
-        const at = Date.parse(frame.timestamp)
-        if (!frame.state?.state || !Number.isFinite(at) || this.machineStamp != null && at <= this.machineStamp) return
+        const at = hostTime(frame.timestamp)
+        if (!frame.state?.state || !advances(item, at, message.data)) return
         this.machineStamp = at
         const first = !this.fresh
         this.snapshot = frame
@@ -365,8 +378,8 @@ export class Gateway {
       } else if (kind === 'scale') {
         if (frame.status === 'disconnected') { this.clearScale(); return }
         if (frame.status === 'connected') { this.scaleConnected = true; return }
-        const at = Date.parse(frame.timestamp)
-        if (metric(frame.weight) == null || !Number.isFinite(at) || this.scaleStamp != null && at < this.scaleStamp) return
+        const at = hostTime(frame.timestamp)
+        if (metric(frame.weight) == null || !advances(item, at, message.data)) return
         this.scaleConnected = true
         this.scaleTime = performance.now()
         this.scaleStamp = at
