@@ -57,6 +57,7 @@ export class Recorder {
     this.active = false
     this.shotId = shotId
     this.gap = false
+    this.resumed = false
     this.partial = false
     this.reason = ''
     this.scaleLost = false
@@ -83,11 +84,12 @@ export class Recorder {
 
   shotEvent(frame) {
     if (frame.shotId && frame.shotId !== this.shotId && ['pouring', 'preheating'].includes(frame.state)) {
-      if (this.active && this.shotId && this.gap) this.reset()
+      if (this.active && this.shotId && (this.gap || this.resumed)) this.reset()
       if (!this.active) { this.upcoming = frame.shotId; return }
       this.shotId = frame.shotId
     }
     if (this.shotId && frame.shotId && frame.shotId !== this.shotId) return
+    if (frame.shotId) this.resumed = false
     if (frame.scaleLost) this.scaleLost = true
     const decision = frame.decision
     if (['stop', 'abort', 'terminal'].includes(decision?.kind)) this.reason = decision.reason
@@ -121,6 +123,7 @@ export class Recorder {
     if (previous && timestamp <= previous.timestamp) return
     const time = (timestamp - (this.points[0]?.timestamp ?? timestamp)) / 1000
     const gap = this.gap || Boolean(previous && timestamp - previous.timestamp > 850)
+    if (this.gap) this.resumed = true
     this.gap = false
     const sample = readSample(frame, this.plan, scale)
     this.points.push({ ...sample, time, gap })

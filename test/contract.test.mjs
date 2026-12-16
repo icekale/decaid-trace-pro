@@ -391,3 +391,24 @@ test('an interrupted stream never records the preceding cup under a new shot id'
   assert.equal(recorder.points.length,1)
   assert.equal(recorder.points[0].time,0)
 })
+
+test('a resumed stream keeps its own shot but never absorbs the next one in either event order',()=>{
+  const plan=planOf(original)
+  for (const order of ['machine','shot','same']) {
+    const recorder = new Recorder()
+    for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+    recorder.shotEvent({shotId:'older',state:'pouring'})
+    recorder.gap=true
+    if (order!=='shot') recorder.receive(machine(64700,2),plan,null)
+    recorder.shotEvent({shotId:order==='same'?'older':'next',state:'pouring'})
+    recorder.receive(machine(64800,2),plan,null)
+    recorder.receive(machine(64900,2),plan,null)
+    if (order==='same') {
+      assert.equal(recorder.shotId,'older')
+      assert.equal(recorder.points.length,53)
+      continue
+    }
+    assert.equal(recorder.shotId,'next',order)
+    assert.ok(recorder.points.length && recorder.points.every(point=>point.time < 1),order)
+  }
+})
