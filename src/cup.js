@@ -1,6 +1,6 @@
 import { canvasContext } from './graph.js'
 import { t } from './i18n.js'
-import { clamp, one, pretty } from './recipe.js'
+import { clamp, one, pretty, reachedGoal } from './recipe.js'
 
 const floor = 124
 const target = 32
@@ -8,7 +8,7 @@ const rim = 8
 
 export function cupLevel(mass, goal) {
   const measured = Number.isFinite(mass) && mass >= 0
-  const fraction = measured && goal > 0 ? mass / goal : null
+  const fraction = measured && goal > 0 ? reachedGoal(mass, goal) ? Math.max(1, mass / goal) : mass / goal : null
   let percent = ''
   if (fraction != null) {
     const whole = Math.floor(fraction * 100 + 1e-9)

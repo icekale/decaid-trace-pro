@@ -8,7 +8,7 @@ import { Gateway } from '../src/gateway.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A'}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A', capabilities=[]}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
@@ -59,7 +59,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   if (!scale) workflow.context.targetYield=0
   const stock = {id:'batch',beanId:'bean',weightRemaining:168}
   const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC:true},
-    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
+    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[],'machine/capabilities':{capabilities}}
   globalThis.fetch = async(url,options)=>{
     const path = url.pathname.slice(8)
     if (history && path.startsWith('shots')) {
@@ -1441,6 +1441,7 @@ test('notes survive backgrounding and a remote edit prevents overwrite',async t=
   await tick()
   assert.equal(ui.writes.includes('shots/one'),false)
   assert.match(ui.get('#sheetBody .warning').textContent,/已更新/)
+  assert.equal(ui.get('#sheetBody textarea').readOnly,false)
 })
 
 test('the numeric keyboard keeps the pre-focus panel width and the active step in view', async t=>{
@@ -2306,4 +2307,594 @@ test('revert the shared water temperature after copying a shifted stage and adju
   get('#restore').click()
   assert.equal(get('#sheetTitle').textContent,'还原全部调整？')
   assert.deepEqual(writes,[])
+})
+
+test('a draft without any stage duration keeps Revert reachable instead of collapsing', async t=>{
+  const {get,api,emit,writes} = await page(t,{language:'en'})
+  const remote = structuredClone(api.workflow)
+  remote.profile.steps = [remote.profile.steps[0]]
+  remote.profile.steps[0].seconds = 5
+  emit('app/events',{event:'workflow.updated',data:{workflow:remote,revision:1}})
+  await tick()
+  const idleAction = get('#action').disabled
+  get('#tune').click()
+  editNumber(get,'duration',0)
+  assert.equal(get('#save').disabled,true)
+  get('#cancel').click()
+  window.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}))
+  assert.equal(get('#editor').hidden,false,'Revert is out of reach: '+get('#hint').textContent)
+  assert.equal(get('#cancel').disabled,true)
+  assert.equal(get('#restore').disabled,false)
+  get('#restore').click()
+  get('[data-revert="duration"]').click()
+  assert.equal(get('#value-duration').value,'5')
+  get('#cancel').click()
+  assert.equal(get('#editor').hidden,true)
+  assert.equal(get('#tune').disabled,false)
+  assert.equal(get('#action').disabled,idleAction)
+  assert.deepEqual(writes,[])
+})
+
+function holdRequest(path,method) {
+  const send = globalThis.fetch
+  const hold = {release:null}
+  globalThis.fetch = async(url,options)=>{
+    if (url.pathname.endsWith('/'+path) && options.method===method && !hold.release) await new Promise(resolve=>{hold.release = resolve})
+    return send(url,options)
+  }
+  return hold
+}
+
+function holdShotRequest(method) {
+  return holdRequest('shots/one',method)
+}
+
+function typeNotes(get,value) {
+  const notes = get('#sheetBody textarea')
+  if (notes.readOnly || notes.disabled) return false
+  notes.value = value
+  notes.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+
+test('discarding notes while their save is still checking the record sends no write',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const hold = holdShotRequest('GET')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(hold.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child').click()
+  assert.equal(ui.get('#sheet').open,false)
+  hold.release()
+  await ui.advance()
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('shots')),[])
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'')
+})
+
+test('notes typed while a save is being written are never silently dropped',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const hold = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(hold.release)
+  const typed = typeNotes(ui.get,'Peach and jasmine')
+  assert.equal(ui.get('#sheetBody input[type=number]').readOnly,!typed)
+  hold.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,typed ? 'Peach and jasmine' : 'Peach')
+  assert.equal(ui.get('#sheetBody textarea').readOnly,false)
+})
+
+async function openBean(ui) {
+  const bean = {id:'bean',name:'Ethiopia Guji',roaster:'Local'}
+  Object.assign(ui.api,{beans:[bean],'beans/bean':{...bean},'bean-batches':[ui.stock],'beans/bean/batches':[ui.stock],shots:{items:[],total:0}})
+  ui.get('#beans').click()
+  await ui.advance()
+  ui.get('#sheetBody .journal-row').click()
+  await ui.advance()
+}
+
+function edit(input,value) {
+  if (input.readOnly || input.disabled) return false
+  input.value = value
+  input.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+
+function choose(select,value) {
+  if (select.disabled) return false
+  select.value = value
+  select.dispatchEvent(new window.Event('change',{bubbles:true}))
+  return true
+}
+
+async function openGrinders(ui) {
+  ui.api.grinders = [{id:'niche',model:'Niche'}]
+  ui.get('#beans').click()
+  await ui.advance()
+  sheetButton('磨豆机与刻度').click()
+  await ui.advance()
+}
+
+async function discardWhileChecking(ui,path) {
+  const hold = holdRequest(path,'GET')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(hold.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child').click()
+  assert.equal(ui.get('#sheet').open,false)
+  hold.release()
+  await ui.advance()
+}
+
+test('discarding a stock or bean edit while its save is still checking the record sends no write',async t=>{
+  const ui=await page(t)
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'100')
+  await discardWhileChecking(ui,'bean-batches/batch')
+  await openBean(ui)
+  sheetButton('编辑资料').click()
+  edit(ui.get('#sheetBody input'),'Kenya AA')
+  await discardWhileChecking(ui,'beans/bean')
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('bean')),[])
+  assert.equal(ui.stock.weightRemaining,168)
+  assert.equal(ui.api['beans/bean'].name,'Ethiopia Guji')
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'100')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,100)
+})
+
+test('notes that are already being written cannot be discarded and still report the save',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const check = holdShotRequest('GET')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  ui.get('#close').click()
+  assert.ok(ui.get('#discardForm'))
+  check.release()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#discardForm button:last-child').click()
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child')?.click()
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  assert.equal(ui.get('#sheet').open,false)
+  assert.match(ui.get('#hint').textContent,/评分和笔记已保存/)
+})
+
+async function closeWhileWriting(ui,path) {
+  const write = holdRequest(path,'POST')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child')?.click()
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+}
+
+test('a new batch or grinder that is already being written cannot be discarded',async t=>{
+  const ui=await page(t)
+  await openBean(ui)
+  sheetButton('＋ 添加批次').click()
+  edit(ui.get('#sheetBody input[type=number]'),'250')
+  await closeWhileWriting(ui,'beans/bean/batches')
+  assert.equal(ui.get('#sheetTitle').textContent,'Ethiopia Guji')
+  await openGrinders(ui)
+  choose(ui.get('#sheetBody select'),'new')
+  edit(ui.get('#sheetBody input'),'EK43')
+  await closeWhileWriting(ui,'grinders')
+  assert.deepEqual(ui.writes,['beans/bean/batches','grinders'])
+  assert.match(ui.get('#hint').textContent,/已带入草稿/)
+})
+
+test('the grinder choice and setting cannot change while a new grinder is being saved',async t=>{
+  const ui=await page(t)
+  await openGrinders(ui)
+  const select = ui.get('#sheetBody select')
+  choose(select,'new')
+  const [model,setting] = ui.get('#sheetBody').querySelectorAll('input')
+  edit(model,'EK43')
+  edit(setting,'12')
+  const write = holdRequest('grinders','POST')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(write.release)
+  choose(select,'niche')
+  write.release()
+  await ui.advance()
+  assert.match(ui.get('#hint').textContent,/已带入草稿/)
+  await openGrinders(ui)
+  assert.equal(ui.get('#sheetBody select option').textContent,'EK43')
+  assert.equal(ui.get('#sheetBody').querySelectorAll('input')[1].value,'12')
+  assert.equal(ui.get('#sheetBody select').disabled,false)
+})
+
+test('a fractional stage temperature stays valid while editing another recipe value', async t=>{
+  const {get,api,emit,writes,advance} = await page(t,{language:'en'})
+  api['machine/state'] = {state:{state:'idle'}}
+  for (const step of api.workflow.profile.steps) step.temperature = 93.2
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('#recipe').click()
+  const temperature = get('#value-temperature')
+  assert.equal(temperature.value,'93.2')
+  editNumber(get,'weight',40)
+  assert.equal(temperature.validity.valid,true)
+  assert.equal(temperature.getAttribute('aria-invalid'),'false')
+  assert.equal(get('#save').disabled,false)
+  assert.equal(get('#cancel').disabled,false)
+  assert.equal(temperature.title,'50–100 °C')
+  editNumber(get,'temperature',94.7)
+  assert.equal(temperature.validity.valid,false)
+  editNumber(get,'temperature','')
+  assert.match(get('#hint').textContent,/^Enter 50–100\b/)
+  editNumber(get,'temperature',93.2)
+  assert.equal(temperature.validity.valid,true)
+  get('[data-trim="temperature"][data-direction="-1"]').click()
+  assert.equal(temperature.value,'93')
+  editNumber(get,'temperature',93.2)
+  assert.equal(temperature.validity.valid,false)
+  get('[data-trim="temperature"][data-direction="1"]').click()
+  assert.equal(temperature.value,'93.5')
+  get('[data-phase="0"]').click()
+  get('#options').click()
+  get('#options').click()
+  assert.equal(get('#value-stageTemp').value,'93.5')
+  assert.equal(get('#value-stageTemp').validity.valid,true)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.equal(api.workflow.context.targetYield,40)
+  assert.ok(api.workflow.profile.steps.every(step=>step.temperature===93.5))
+})
+
+test('the remaining status, cup percent and goal agree when an untared cup reaches the goal through float noise',async t=>{
+  const {get,machine}=await page(t,{language:'en'})
+  get('#layout').click()
+  machine('espresso',100.2,'preparingForShot')
+  for (let i=0;i<=110;i++) machine('espresso',Math.min(136.2,100.2+Math.max(0,i-10)*.36),'pouring',3.6)
+  await tick()
+  assert.equal(get('#cupMass').textContent,'36.0')
+  assert.equal(get('#cupPercent').textContent,'100%')
+  assert.equal(get('#remaining').textContent,'Target yield reached')
+  machine('espresso',136.19,'pouring',.1)
+  await tick()
+  assert.equal(get('#cupPercent').textContent,'99%')
+  assert.equal(get('#remaining').textContent,'Left <0.1 g')
+})
+
+test('tank calibration saves the level shown when it is chosen, not when Devices opened',async t=>{
+  const {get,emit}=await page(t,{language:'en'})
+  const water = currentLevel=>emit('machine/waterLevels',{currentLevel,refillLevel:5})
+  const calibration = ()=>[...document.querySelectorAll('#sheetBody .setting-row')].find(row=>row.textContent.includes('Set current level as full'))
+  water(12)
+  await tick()
+  get('#settings').click()
+  sheetButton('Devices').click()
+  const calibrate = calibration()
+  assert.match(calibrate.textContent,/Current level 12 mm/)
+  water(48)
+  await tick()
+  assert.equal(get('#waterLevel').textContent,'Tank 48 mm')
+  const until = Date.now() + 3000
+  while (!/Current level 48 mm/.test(calibrate.textContent) && Date.now() < until) await tick()
+  assert.match(calibrate.textContent,/Current level 48 mm/)
+  water(36)
+  await tick()
+  calibrate.click()
+  water(18)
+  await tick()
+  assert.equal(get('#waterLevel').textContent,'Tank 50%')
+  water(40)
+  await tick()
+  sheetButton('Devices').click()
+  water(0)
+  await tick()
+  calibration().click()
+  water(18)
+  await tick()
+  assert.equal(get('#waterLevel').textContent,'Tank 50%')
+  get('#close').click()
+})
+
+test('reloading after an archived profiles failure stays in the archived view',async t=>{
+  const {get,api}=await page(t,{language:'en'})
+  api.profiles=[{id:'demo0',profile:api.workflow.profile}]
+  const send=globalThis.fetch
+  const reads=[]
+  let fail=true
+  globalThis.fetch=async(url,options)=>{
+    if (url.pathname.endsWith('/profiles')) {
+      reads.push(url.search)
+      if (url.search==='?visibility=hidden' && fail) {fail=false;return new Response('busy',{status:503})}
+    }
+    return send(url,options)
+  }
+  get('#library').click()
+  await tick()
+  sheetButton('Archived').click()
+  await tick()
+  sheetButton('Reload').click()
+  await tick()
+  assert.deepEqual(reads,['?visibility=visible','?visibility=hidden','?visibility=hidden'])
+  assert.ok(sheetButton('Back to profiles'))
+})
+
+test('a rating, stock or new batch weight out of range is rejected before anything is written',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  const written = ui.writes.length
+  const save = async()=>{
+    ui.get('#sheetBody .emphasis').click()
+    await ui.advance()
+    return ui.get('#sheetBody .warning')?.textContent
+  }
+  ui.get('#recap').click()
+  await tick()
+  edit(ui.get('#sheetBody input[type=number]'),'11')
+  assert.match(await save(),/0 至 10/)
+  assert.equal(ui.get('#sheet').open,true)
+  assert.equal(ui.get('#sheetBody input[type=number]').readOnly,false)
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'-50')
+  assert.match(await save(),/有效克数/)
+  await openBean(ui)
+  sheetButton('＋ 添加批次').click()
+  edit(ui.get('#sheetBody input[type=number]'),'2000000')
+  assert.match(await save(),/有效克数/)
+  assert.deepEqual(ui.writes.slice(written),[])
+  assert.equal(ui.api['shots/one'].annotations.enjoyment,undefined)
+  assert.equal(ui.stock.weightRemaining,150.5)
+})
+
+test('notes typed again after the sheet closed during a write survive that write',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  ui.machine('steam')
+  await tick()
+  assert.equal(ui.get('#sheet').open,false)
+  ui.machine('idle')
+  await tick()
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'Peach')
+  assert.ok(typeNotes(ui.get,'Peach and jasmine'))
+  write.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  sheetButton('叠加参考曲线').click()
+  assert.equal(ui.get('#sheet').open,false)
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'Peach and jasmine')
+})
+
+test('buttons in the notes sheet wait while its save is being written',async t=>{
+  const ui=await page(t)
+  ui.api['machine/info']={serialNumber:'B',GHC:false}
+  ui.emit('devices',{devices:[{type:'machine',id:'B',state:'connected'}]})
+  ui.machine('idle')
+  await ui.advance()
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  assert.equal(sheetButton('再来一杯').disabled,false)
+  for (const label of ['叠加参考曲线','选为 A 对比','再来一杯','收起']) {
+    sheetButton(label).click()
+    await tick()
+    assert.equal(ui.get('#sheet').open,true,label)
+    assert.equal(ui.get('#sheet').dataset.type,'record',label)
+  }
+  assert.equal(ui.get('#ghost').hidden,true)
+  ui.get('#close').click()
+  write.release()
+  await ui.advance()
+  assert.equal(ui.get('#sheet').open,false)
+  assert.match(ui.get('#hint').textContent,/评分和笔记已保存/)
+  ui.get('#recap').click()
+  await tick()
+  assert.doesNotMatch(ui.get('#sheetBody').textContent,/已恢复/)
+  ui.get('#shots').click()
+  await tick()
+  assert.equal(ui.get('#sheetTitle').textContent,'萃取历史')
+})
+
+test('a new water temperature must be a half degree the machine can hold', async t=>{
+  const {get,api,emit,writes,advance} = await page(t,{language:'en'})
+  api['machine/state'] = {state:{state:'idle'}}
+  api.workflow.profile.steps[1].temperature = 92.2
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('#recipe').click()
+  const temperature = get('#value-temperature')
+  editNumber(get,'temperature',93.3)
+  assert.equal(temperature.validity.valid,false)
+  assert.equal(get('#save').disabled,true)
+  assert.match(get('#hint').textContent,/^Enter 51–100 in steps of 0\.5\./)
+  editNumber(get,'temperature',93.5)
+  assert.equal(temperature.validity.valid,true)
+  get('[data-phase="1"]').click()
+  get('#options').click()
+  get('#options').click()
+  const stage = get('#value-stageTemp')
+  assert.equal(stage.value,'92.7')
+  assert.equal(stage.validity.valid,true)
+  editNumber(get,'stageTemp',92.8)
+  assert.equal(stage.validity.valid,false)
+  assert.equal(get('#save').disabled,true)
+  editNumber(get,'stageTemp',92.5)
+  assert.equal(stage.validity.valid,true)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.deepEqual(api.workflow.profile.steps.map(step=>step.temperature),[93.5,92.5,93.5])
+})
+
+test('Close and Escape offer no discard while notes are being written',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#close').click()
+  assert.equal(ui.get('#discardForm'),null)
+  ui.get('#sheet').dispatchEvent(new window.Event('cancel',{cancelable:true}))
+  assert.equal(ui.get('#discardForm'),null)
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+  assert.equal(ui.get('#sheet').open,false)
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+})
+
+function captureBodies(path,method) {
+  const send = globalThis.fetch
+  const bodies = []
+  globalThis.fetch = async(url,options)=>{
+    if (url.pathname.endsWith('/'+path) && options.method===method) bodies.push(JSON.parse(options.body))
+    return send(url,options)
+  }
+  return bodies
+}
+
+test('a rating-only save leaves notes the operator did not touch, and a cleared note is sent empty',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  const bodies = captureBodies('shots/one','PUT')
+  ui.get('#recap').click()
+  await tick()
+  edit(ui.get('#sheetBody input[type=number]'),'9')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.deepEqual(bodies,[{annotations:{enjoyment:9}}])
+  ui.api['shots/one'].annotations = {enjoyment:9,espressoNotes:'Peach'}
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.deepEqual(bodies[1],{annotations:{enjoyment:9,espressoNotes:''}})
+})
+
+test('hot water shows its requested target instead of the mixer reading',async t=>{
+  const {emit,get,advance}=await page(t)
+  emit('machine/snapshot',{timestamp:new Date(1710000099000).toISOString(),state:{state:'hotWater',substate:'pouring'},
+    pressure:0,flow:2,mixTemperature:35,targetMixTemperature:80,steamTemperature:150})
+  await advance()
+  assert.equal(get('#process').hidden,false)
+  assert.equal(get('#process h2').textContent,'热水 · 目标 80.0 °C')
+})
+
+test('a Bengle pressure stage can keep and edit a flow limiter above 12 mL/s',async t=>{
+  const {get,api,emit,advance,writes}=await page(t,{capabilities:['integratedScale']})
+  api['machine/state']={state:{state:'idle'}}
+  api.workflow.profile.steps[1].limiter={value:20,range:1}
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('[data-phase="1"]').click()
+  get('#options').click()
+  const limit=get('#value-limit')
+  assert.equal(limit.value,'20')
+  assert.equal(limit.validity.valid,true)
+  editNumber(get,'limit',18)
+  assert.equal(limit.validity.valid,true)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.deepEqual(api.workflow.profile.steps[1].limiter,{value:18,range:1})
+})
+
+test('saving stages already kept in an archived or deleted profile says so instead of saved',async t=>{
+  const {get,api}=await page(t,{language:'en'})
+  api.profiles=[{id:'demo0',profile:api.workflow.profile,visibility:'visible'}]
+  const existing={id:'kept',profile:{...api.workflow.profile,title:'Old name'},visibility:'hidden',isDefault:false}
+  api['profiles/kept']=existing
+  api['profiles/kept/lineage']=[existing]
+  const send=globalThis.fetch
+  globalThis.fetch=async(url,options)=>{
+    if (url.pathname.endsWith('/profiles') && options.method==='POST') return Response.json(existing,{status:201})
+    return send(url,options)
+  }
+  const save=async()=>{
+    get('#library').click()
+    await tick()
+    sheetButton('Save a copy').click()
+    sheetButton('Save profile').click()
+    await tick()
+    await tick()
+  }
+  await save()
+  assert.equal(get('#sheet').open,true)
+  assert.match(get('#sheetBody .warning').textContent,/archived/)
+  assert.doesNotMatch(get('#hint').textContent,/Saved/)
+  sheetButton('View archived profile').click()
+  await tick()
+  assert.ok(sheetButton('Restore profile'))
+  existing.visibility='deleted'
+  await save()
+  assert.match(get('#sheetBody .warning').textContent,/deleted/)
+  assert.equal([...document.querySelectorAll('#sheetBody button')].some(node=>node.textContent==='View archived profile'),false)
+  assert.doesNotMatch(get('#hint').textContent,/Saved/)
 })

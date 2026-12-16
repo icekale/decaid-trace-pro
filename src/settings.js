@@ -333,19 +333,25 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     const machineState = append('span', '', machine)
     const scaleState = append('span', '', scale)
     const mode = append('span', '', gatewayMode)
+    const tank = group(t('水箱'))
+    const level = () => gateway.water?.currentLevel
+    const tankNote = () => t('加满水后标定，按高度估算百分比。当前 ')+(level() ?? '—')+' mm'
+    const calibrate = action(tank,t('将当前水位标为满水位'),()=>{
+      const height = level()
+      if (height>0) {update({fullLevel:height});menu.children[3].click()}
+    },tankNote())
     const refresh = () => {
       machineState.textContent = gateway.fresh ? (gateway.info?.model || t('已连接')) : t('未连接')
       scaleState.textContent = gateway.latestScale() ? t('已连接') : t('未收到数据')
       mode.textContent = modes[gateway.settings?.gatewayMode] || t('未读取')
+      calibrate.querySelector('small').textContent = tankNote()
+      calibrate.disabled = !(level()>0)
     }
     refresh()
     const timer = setInterval(() => {
       if (!connections.isConnected || !connections.closest('[open]')) clearInterval(timer)
       else refresh()
     }, 800)
-    const tank = group(t('水箱'))
-    const height = gateway.water?.currentLevel
-    action(tank,t('将当前水位标为满水位'),()=>{update({fullLevel:height});menu.children[3].click()},t('加满水后标定，按高度估算百分比。当前 ')+(height ?? '—')+' mm').disabled = !(height>0)
     if (preferences.fullLevel) action(tank,t('恢复毫米显示'),()=>{update({fullLevel:0});menu.children[3].click()})
     action(group(t('连接管理')), t('重新连接'), reconnect, t('重新读取设备状态和当前配方。')).disabled = !gateway.available
     if (exit) action(content, t('返回 Decaid 主界面'), exit, t('在「设备」中配对咖啡机和电子秤。'))
