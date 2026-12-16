@@ -277,7 +277,7 @@ async function restoreReview(host) {
 function receive(kind, frame, localize) {
   const priorMass = recorder.finalMass
   if (kind === 'machine') {
-    const started = gateway.state === 'espresso' && !recorder.active
+    const started = gateway.state === 'espresso' && (!recorder.active || recorder.superseded)
     const wasActive = recorder.active
     if (sheet.open && ['control','special','start','apply'].includes(sheet.dataset.type) && (sheet.dataset.machineState !== gateway.state || !gateway.idle && gateway.state !== 'sleeping')) closeSheet()
     if (gateway.dispensing && !gateway.brewing) cursor = null

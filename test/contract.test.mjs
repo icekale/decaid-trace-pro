@@ -413,6 +413,25 @@ test('a resumed stream keeps its own shot but never absorbs the next one in eith
   }
 })
 
+test('a resumed stream that has ended keeps the previous cup in either event order',()=>{
+  const plan=planOf(original)
+  for (const state of ['pouring','stopping','finished']) for (const order of ['machine','shot','skipStep']) {
+    const recorder = new Recorder()
+    for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+    recorder.shotEvent({shotId:'older',state:'pouring'})
+    recorder.gap=true
+    const ending = machine(64700,0,{state:{state:order==='skipStep'?'skipStep':'idle',substate:'idle'}})
+    if (order==='machine') recorder.receive(ending,plan,null)
+    recorder.shotEvent({shotId:'next',state})
+    if (order!=='machine') recorder.receive(ending,plan,null)
+    assert.equal(recorder.active,false,state+' '+order)
+    assert.equal(recorder.shotId,'older',state+' '+order)
+    assert.equal(recorder.points.length,50,state+' '+order)
+    recorder.receive(machine(70000,2),plan,null)
+    assert.equal(recorder.points.length,1,state+' '+order)
+  }
+})
+
 test('the next shot waits behind a finished cup until the machine closes its recording',()=>{
   const recorder = new Recorder()
   const plan=planOf(original)

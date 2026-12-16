@@ -59,6 +59,7 @@ export class Recorder {
     this.gap = false
     this.resumed = false
     this.finished = false
+    this.superseded = false
     this.partial = false
     this.reason = ''
     this.scaleLost = false
@@ -85,7 +86,7 @@ export class Recorder {
 
   shotEvent(frame) {
     if (frame.shotId && frame.shotId !== this.shotId && this.active && this.shotId && (this.gap || this.resumed)) {
-      this.reset()
+      this.superseded = true
       this.upcoming = frame.shotId
       return
     }
@@ -104,7 +105,7 @@ export class Recorder {
 
   receive(frame, plan, scale) {
     const { state, substate } = frame.state
-    const isShot = state === 'espresso' || state === 'skipStep' && this.active
+    const isShot = state === 'espresso' || state === 'skipStep' && this.active && !this.superseded
     const timestamp = Date.parse(frame.timestamp)
     if (!Number.isFinite(timestamp)) return
     if (!isShot) {
@@ -116,7 +117,7 @@ export class Recorder {
       return
     }
     const prep = substate === 'preparingForShot'
-    if (!this.active || this.gap && prep && this.points.length) {
+    if (!this.active || this.superseded || this.gap && prep && this.points.length) {
       this.reset(plan, this.upcoming)
       this.active = true
       this.partial = !prep && frame.profileFrame > 0
