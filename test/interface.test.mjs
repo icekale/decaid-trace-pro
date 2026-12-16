@@ -2167,14 +2167,18 @@ test('a draft without any stage duration keeps Revert reachable instead of colla
   assert.deepEqual(writes,[])
 })
 
-function holdShotRequest(method) {
+function holdRequest(path,method) {
   const send = globalThis.fetch
   const hold = {release:null}
   globalThis.fetch = async(url,options)=>{
-    if (url.pathname.endsWith('/shots/one') && options.method===method && !hold.release) await new Promise(resolve=>{hold.release = resolve})
+    if (url.pathname.endsWith('/'+path) && options.method===method && !hold.release) await new Promise(resolve=>{hold.release = resolve})
     return send(url,options)
   }
   return hold
+}
+
+function holdShotRequest(method) {
+  return holdRequest('shots/one',method)
 }
 
 function typeNotes(get,value) {
@@ -2228,6 +2232,55 @@ test('notes typed while a save is being written are never silently dropped',asyn
   await tick()
   assert.equal(ui.get('#sheetBody textarea').value,typed ? 'Peach and jasmine' : 'Peach')
   assert.equal(ui.get('#sheetBody textarea').readOnly,false)
+})
+
+async function openBean(ui) {
+  const bean = {id:'bean',name:'Ethiopia Guji',roaster:'Local'}
+  Object.assign(ui.api,{beans:[bean],'beans/bean':{...bean},'bean-batches':[ui.stock],'beans/bean/batches':[ui.stock],shots:{items:[],total:0}})
+  ui.get('#beans').click()
+  await ui.advance()
+  ui.get('#sheetBody .journal-row').click()
+  await ui.advance()
+}
+
+function edit(input,value) {
+  if (input.readOnly || input.disabled) return false
+  input.value = value
+  input.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+
+async function discardWhileChecking(ui,path) {
+  const hold = holdRequest(path,'GET')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(hold.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child').click()
+  assert.equal(ui.get('#sheet').open,false)
+  hold.release()
+  await ui.advance()
+}
+
+test('discarding a stock or bean edit while its save is still checking the record sends no write',async t=>{
+  const ui=await page(t)
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'100')
+  await discardWhileChecking(ui,'bean-batches/batch')
+  await openBean(ui)
+  sheetButton('编辑资料').click()
+  edit(ui.get('#sheetBody input'),'Kenya AA')
+  await discardWhileChecking(ui,'beans/bean')
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('bean')),[])
+  assert.equal(ui.stock.weightRemaining,168)
+  assert.equal(ui.api['beans/bean'].name,'Ethiopia Guji')
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'100')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,100)
 })
 
 test('a fractional stage temperature stays valid while editing another recipe value', async t=>{

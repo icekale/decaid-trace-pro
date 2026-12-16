@@ -89,13 +89,14 @@ export function journal(ui) {
     const processing = field(panel,t('处理方式'),bean?.processing)
     const notes = field(panel,t('风味笔记'),bean?.notes,'textarea')
     ui.protectForm(panel,'bean:'+(bean?.id || ''),[name,roaster,region,processing,notes],bean?.updatedAt)
-    submit(panel,t('保存咖啡豆'),async()=>{
+    submit(panel,t('保存咖啡豆'),async current=>{
       if (!name.value.trim() || !roaster.value.trim()) throw Error(t('请填写豆名和烘焙商。'))
       const data = {name:name.value.trim(),roaster:roaster.value.trim(),region:region.value,processing:processing.value,notes:notes.value}
       let saved
       if (bean) {
         const path = 'beans/'+id(bean.id)
         const fresh = await request(path)
+        if (!current()) return
         const patch = beanPatch(bean,fresh,data)
         saved = Object.keys(patch).length ? await request(path,'PUT',patch) : fresh
       } else saved = await request('beans','POST',data)
@@ -177,12 +178,13 @@ export function journal(ui) {
       }
     }
     ui.protectForm(panel,'batch:'+bean.id+':'+(batch?.id || ''),[roasted,level,weight],batch?.updatedAt)
-    submit(panel,t('保存批次'),async()=>{
+    submit(panel,t('保存批次'),async current=>{
       if (!weight.value || !weight.checkValidity()) throw Error(t('请输入有效克数。'))
       const data = {roastDate:roasted.value ? roasted.value + 'T00:00:00Z' : null,roastLevel:level.value || null}
       if (batch) {
         const path = 'bean-batches/'+id(batch.id)
         const fresh = await request(path)
+        if (!current()) return
         if (fresh.updatedAt !== batch.updatedAt || fresh.weightRemaining !== batch.weightRemaining) throw Error(t('库存有变，请重新打开批次。'))
         await request(path,'PUT',{...data,weightRemaining:+weight.value})
       } else await request('beans/'+id(bean.id)+'/batches','POST',{...data,weight:+weight.value})
