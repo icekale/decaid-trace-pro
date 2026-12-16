@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.9.3 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.3/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.9.4 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.4/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
@@ -28,13 +28,21 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.9.4
+
+- **Classic** now shows a bottomless pour: the stream falls straight into a plain glass, with no spout or lettering.
+- Start and Stop are safer on a slow or dropped connection. Pressing **Stop** during the start check cancels that start. If a start request goes unanswered, Trace Pro warns that it may still run, keeps **Stop** available and blocks a second start. Delayed or replayed machine and scale readings no longer confirm a stop or allow a start, and Stop never wakes a sleeping machine.
+- Trace Pro asks you to stop manually when Decaid is not tracking the shot or tracking is unconfirmed, for example after a mid-shot reconnect or in Full or unknown gateway mode. Brew waits while Decaid reports that the profile has not reached the machine. Steam stays off when its target is below 135 °C.
+- A reconnect no longer merges two shots into one curve, and the next shot's preheat no longer takes over the previous shot's stock deduction. A cup change hidden by a short scale dropout now marks the yield as uncertain.
+- **Discard changes** also cancels a save that is still checking the record, and changing only the rating keeps your notes. Hot water shows its target temperature. Bengle pressure stages keep a 20 mL/s flow limiter. Saving a copy of an archived or deleted profile now tells you so instead of reporting it as added.
+
+<details>
+<summary>Earlier releases · 0.9.3 to 0.7.1</summary>
+
 ## Changes in 0.9.3
 
 - In **History → Auto-cleanup**, review the preview and choose **Enable auto-cleanup → Allow auto-cleanup**. You can save a rule even when no shots have expired or the machine is asleep or heating. Deletion still waits for the machine to be idle and Trace Pro to be in the foreground.
 - After reconnecting, tap **Reload** to review a fresh preview. Trace Pro keeps the selected period for the same machine and asks you to choose again if you switch machines.
-
-<details>
-<summary>Earlier releases · 0.9.2 to 0.7.1</summary>
 
 ## Changes in 0.9.2
 
@@ -133,7 +141,7 @@ GitHub Branch installs the skin files from `main`, which can include updates ahe
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.3/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.4/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 

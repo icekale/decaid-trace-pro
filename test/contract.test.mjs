@@ -391,3 +391,105 @@ test('an interrupted stream never records the preceding cup under a new shot id'
   assert.equal(recorder.points.length,1)
   assert.equal(recorder.points[0].time,0)
 })
+
+test('a resumed stream keeps its own shot but never absorbs the next one in either event order',()=>{
+  const plan=planOf(original)
+  for (const state of ['pouring','stopping','finished']) for (const order of ['machine','shot','same']) {
+    const recorder = new Recorder()
+    for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+    recorder.shotEvent({shotId:'older',state:'pouring'})
+    recorder.gap=true
+    if (order!=='shot') recorder.receive(machine(64700,2),plan,null)
+    recorder.shotEvent({shotId:order==='same'?'older':'next',state})
+    recorder.receive(machine(64800,2),plan,null)
+    recorder.receive(machine(64900,2),plan,null)
+    if (order==='same') {
+      assert.equal(recorder.shotId,'older')
+      assert.equal(recorder.points.length,53)
+      continue
+    }
+    assert.equal(recorder.shotId,'next',state+' '+order)
+    assert.ok(recorder.points.length && recorder.points.every(point=>point.time < 1),state+' '+order)
+  }
+})
+
+test('a resumed stream that has ended keeps the previous cup in either event order',()=>{
+  const plan=planOf(original)
+  for (const state of ['pouring','stopping','finished']) for (const order of ['machine','shot','skipStep']) {
+    const recorder = new Recorder()
+    for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+    recorder.shotEvent({shotId:'older',state:'pouring'})
+    recorder.gap=true
+    const ending = machine(64700,0,{state:{state:order==='skipStep'?'skipStep':'idle',substate:'idle'}})
+    if (order==='machine') recorder.receive(ending,plan,null)
+    recorder.shotEvent({shotId:'next',state})
+    if (order!=='machine') recorder.receive(ending,plan,null)
+    assert.equal(recorder.active,false,state+' '+order)
+    assert.equal(recorder.shotId,'older',state+' '+order)
+    assert.equal(recorder.points.length,50,state+' '+order)
+    recorder.receive(machine(70000,2),plan,null)
+    assert.equal(recorder.points.length,1,state+' '+order)
+  }
+})
+
+test('the next shot waits behind a finished cup until the machine closes its recording',()=>{
+  const recorder = new Recorder()
+  const plan=planOf(original)
+  recorder.receive(machine(0,2),plan,null)
+  recorder.shotEvent({shotId:'older',state:'pouring'})
+  recorder.shotEvent({shotId:'older',state:'finished'})
+  recorder.shotEvent({shotId:'next',state:'preheating'})
+  recorder.receive(machine(100,2),plan,null)
+  assert.equal(recorder.shotId,'older')
+  assert.equal(recorder.points.length,2)
+  recorder.receive(machine(200,0,{state:{state:'idle',substate:'idle'}}),plan,null)
+  recorder.receive(machine(60000,2),plan,null)
+  assert.equal(recorder.shotId,'next')
+  assert.equal(recorder.points.length,1)
+})
+
+test('a shot event that arrives before its machine frame keeps its sticky flags',()=>{
+  const plan=planOf(original)
+  for (const resumed of [false,true]) {
+    const recorder = new Recorder()
+    if (resumed) {
+      for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+      recorder.shotEvent({shotId:'older',state:'pouring'})
+      recorder.gap=true
+    }
+    recorder.shotEvent({shotId:'next',state:'pouring',scaleLost:true,decision:{kind:'stop',reason:'targetVolume'}})
+    recorder.receive(machine(64800,2),plan,null)
+    assert.equal(recorder.shotId,'next',String(resumed))
+    assert.equal(recorder.scaleLost,true,String(resumed))
+    assert.equal(recorder.reason,'targetVolume',String(resumed))
+    assert.equal(recorder.points.length,1,String(resumed))
+  }
+})
+
+test('an event left by a shot that ended before the next one never carries into it',()=>{
+  const plan=planOf(original)
+  const idle = time => machine(time,0,{state:{state:'idle',substate:'idle'}})
+  for (const order of ['machine','shot']) {
+    const recorder = new Recorder()
+    for (let i = 0; i < 50; i++) recorder.receive(machine(i * 100,2),plan,null)
+    recorder.shotEvent({shotId:'one',state:'pouring'})
+    recorder.gap=true
+    recorder.shotEvent({shotId:'two',state:'stopping',event:'decision',scaleLost:true,decision:{kind:'stop',reason:'targetVolume'}})
+    if (order==='machine') recorder.receive(idle(64700),plan,null)
+    recorder.shotEvent({shotId:'two',state:'finished',event:'state',scaleLost:true})
+    recorder.shotEvent({shotId:null,state:'idle',event:'state'})
+    if (order==='shot') recorder.receive(idle(64700),plan,null)
+    assert.equal(recorder.shotId,'one',order)
+    assert.equal(recorder.points.length,50,order)
+    recorder.receive(machine(90000,0,{state:{state:'espresso',substate:'preparingForShot'}}),plan,null)
+    recorder.shotEvent({shotId:'three',state:'preheating',scaleLost:false})
+    recorder.shotEvent({shotId:'three',state:'pouring',scaleLost:false})
+    recorder.receive(machine(90100,2),plan,null)
+    assert.equal(recorder.shotId,'three',order)
+    assert.equal(recorder.scaleLost,false,order)
+    assert.equal(recorder.reason,'',order)
+    assert.equal(recorder.finished,false,order)
+    assert.equal(recorder.upcoming,null,order)
+    assert.equal(recorder.points.length,1,order)
+  }
+})

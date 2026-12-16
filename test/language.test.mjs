@@ -108,7 +108,7 @@ test('workflow, settings and recipe errors can be retranslated after the operati
     setLanguage(language)
     host.request = async (path, method) => {
       if (method === 'POST' || method === 'PUT') throw localizedError('等待 Decaid 超时')
-      return path === 'settings' ? before : {state:{state:'idle'}}
+      return path === 'settings' ? before : {state:{state:'idle'},timestamp:new Date().toISOString()}
     }
     const workflow = await host.writeWorkflow({}).catch(error => error)
     const settings = await host.saveSettings(before,{keepAwake:true}).catch(error => error)

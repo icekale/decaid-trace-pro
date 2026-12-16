@@ -8,8 +8,8 @@ import { Completion, Bell } from './chime.js'
 import { Demo } from './demo.js'
 import { Recorder, statsAt, summary, weightNotice } from './session.js'
 import { drawGraph, nearestNode } from './graph.js'
-import { baseline, checkPlan, clamp, control, copy, DraftEdits, exitKey, exits, fingerprint,
-  maxSteps, mergePlan, one, patchOf, planOf, pretty, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
+import { baseline, checkPlan, clamp, control, copy, DraftEdits, exitKey, exits, fingerprint, limitCeiling,
+  maxSteps, mergePlan, one, patchOf, planOf, pretty, reachedGoal, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
 
 const get = selector => document.querySelector(selector)
 const many = selector => [...document.querySelectorAll(selector)]
@@ -277,7 +277,7 @@ async function restoreReview(host) {
 function receive(kind, frame, localize) {
   const priorMass = recorder.finalMass
   if (kind === 'machine') {
-    const started = gateway.state === 'espresso' && !recorder.active
+    const started = gateway.state === 'espresso' && (!recorder.active || recorder.superseded)
     const wasActive = recorder.active
     if (sheet.open && ['control','special','start','apply'].includes(sheet.dataset.type) && (sheet.dataset.machineState !== gateway.state || !gateway.idle && gateway.state !== 'sleeping')) closeSheet()
     if (gateway.dispensing && !gateway.brewing) cursor = null
@@ -463,8 +463,9 @@ function showReadings(view) {
   if (canWeigh && yieldGoal > 0) {
     const diff = yieldGoal - tenth(weight)
     const amount = Math.abs(diff) < .05 ? '<0.1' : one(Math.abs(diff))
-    status = (weight < yieldGoal ? t('还差 ') : t('超出 ')) + amount + ' g'
-    if (weight >= yieldGoal && tenth(diff) === 0) status = t('达到目标液重')
+    const reached = reachedGoal(weight, yieldGoal)
+    status = (reached ? t('超出 ') : t('还差 ')) + amount + ' g'
+    if (reached && tenth(diff) === 0) status = t('达到目标液重')
   }
   if (preview && scale) status = plan?.dose > 0 ? t('粉量') + ' ' + pretty(plan.dose) + ' g' : ''
   if (ended && canWeigh && plan?.dose > 0) status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)
@@ -649,13 +650,15 @@ function openEditor(index, next = 'target') {
 }
 
 function collapse() {
-  if (gateway.operation === 'apply' || !validFields()) return
+  if (gateway.operation === 'apply' || !validFields() || checkPlan(working)) return
   editing = false
   if (!changed()) clearDraft()
   resetEditor()
   notice(changed() ? t('草稿尚未应用。点「调压」继续编辑或还原。') : '')
   draw()
 }
+
+const degrees = ['temperature', 'stageTemp']
 
 function fieldSpec(key) {
   const step = currentStep()
@@ -669,14 +672,19 @@ function fieldSpec(key) {
     goal: [t('目标'), units[step.pump], 0, 12, .1, +step[step.pump]],
     duration: [t('最长'), 's', 0, 127, +step.seconds >= 13 ? 1 : .1, +step.seconds],
     threshold: [t('阈值'), units[step.exit?.type], 0, 12, .1, +step.exit?.value],
-    limit: [lower ? t('压力上限') : t('进水上限'), lower ? 'bar' : 'mL/s', .1, 12, .1, +step.limiter?.value],
+    limit: [lower ? t('压力上限') : t('进水上限'), lower ? 'bar' : 'mL/s', .1, limitCeiling(step), .1, +step.limiter?.value],
     stageTemp: [t('段温'), '°C', 0, 100, .5, +step.temperature],
     stageWeight: [t('段液重'), 'g', 0, 500, .5, +(step.weight ?? 0)],
     volume: [t('段水量'), 'mL', 0, 1023, 1, +step.volume]
   }
   const [name, unit, min, max, increment, value] = options[key]
-  const precision = key === 'volume' ? 1 : ['temperature','stageTemp'].includes(key) ? .5 : .01
+  const precision = key === 'volume' ? 1 : degrees.includes(key) ? .5 : .01
   return { name, unit, min, max, increment, value, precision }
+}
+
+function fitStep(input) {
+  const { value, precision } = fieldSpec(input.dataset.field)
+  input.step = degrees.includes(input.dataset.field) && input.valueAsNumber === +pretty(value) ? 'any' : precision
 }
 
 function setField(key, input) {
@@ -743,6 +751,7 @@ function renderForm() {
   for (const input of fields.querySelectorAll('input')) {
     const { value, min, max } = fieldSpec(input.dataset.field)
     if (document.activeElement !== input && input.getAttribute('aria-invalid') !== 'true') input.value = pretty(value ?? 0)
+    fitStep(input)
     input.setAttribute('aria-invalid', !input.validity.valid)
     const box = input.closest('.stepper')
     box.classList.toggle('invalid', input.getAttribute('aria-invalid') === 'true')
@@ -752,7 +761,7 @@ function renderForm() {
   const valid = validFields()
   const applying = gateway.operation === 'apply'
   get('#save').disabled = appliedUnknown || !valid || !changed() || !gateway.canWrite || gateway.busy || conflict() || Boolean(checkPlan(working))
-  get('#cancel').disabled = !valid || applying
+  get('#cancel').disabled = !valid || applying || Boolean(checkPlan(working))
   get('#restore').disabled = applying || gateway.canStop || gateway.brewing
   put(get('#restore'), conflict() ? t('解决冲突') : t('还原'))
   get('#restore').title = conflict() ? t('解决冲突') : t('还原参数或全部调整')
@@ -773,6 +782,7 @@ function renderForm() {
 function inputNumber(input, commit) {
   if (gateway.operation === 'apply') return
   const key = input.dataset.field
+  fitStep(input)
   input.setAttribute('aria-invalid', !input.validity.valid)
   if (input.validity.valid) {
     setField(key, input.valueAsNumber)
@@ -801,9 +811,10 @@ fields.onclick = event => {
   const step = currentStep()
   notice()
   if (trim) {
-    const { value, increment } = fieldSpec(trim)
+    const { value, increment, precision } = fieldSpec(trim)
     const amount = trim === 'duration' && value === 13 && direction === '-1' ? .3 : increment
-    setField(trim, (value ?? 0) + amount * Number(direction))
+    const next = (value ?? 0) + amount * Number(direction)
+    setField(trim, degrees.includes(trim) ? Math[direction > 0 ? 'floor' : 'ceil'](next / precision) * precision : next)
     const input = get('[data-field="' + trim + '"]')
     input.setAttribute('aria-invalid', 'false')
     input.value = pretty(fieldSpec(trim).value)
@@ -941,6 +952,9 @@ function showHelp(view) {
   else if (warning && tip && (gateway.canStop || gateway.sleeping)) note = typeof tip === 'function' ? tip() : tip
   else if (view.live && (recorder.scaleLost || scaleExpected && !gateway.latestScale())) { note = t('秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。'); warn = true }
   else if (view.live && gateway.settings?.gatewayMode === 'full') { note = t('完整网关模式：请手动停止，不要依赖按重停机。'); warn = true }
+  else if (view.live && !gateway.settings) { note = t('未读到网关模式：必要时请手动停止，不要依赖按重停机。'); warn = true }
+  else if (view.live && view.points.length && !['preheating','pouring','stopping'].includes(gateway.sequence)) { note = t('未确认 Decaid 跟踪本杯：必要时请手动停止，不要依赖按重停机。'); warn = true }
+  else if (gateway.profileUnsynced) { note = t('配方尚未写入咖啡机，Decaid 正在重试。机器可能仍在使用旧配方。'); warn = true }
   else if (appliedUnknown) {
     note = warning && tip ? (typeof tip === 'function' ? tip() : tip) : t('写入结果未确认。请检查机器和配方，再重新读取。')
     warn = true
@@ -1226,12 +1240,12 @@ function openInfo() {
 function dismissSheet() {
   const panel = body.querySelector('.workspace')
   if (!panel?.remember?.()) return closeSheet()
-  if (get('#discardForm')) return
+  if (panel.writing || get('#discardForm')) return
   const confirm = append('div','',panel,'filters')
   confirm.id = 'discardForm'
   append('span',t('放弃未保存的更改？'),confirm)
   append('button',t('继续编辑'),confirm).onclick = ()=>confirm.remove()
-  append('button',t('放弃更改'),confirm).onclick = ()=>{panel.discard(); closeSheet()}
+  append('button',t('放弃更改'),confirm).onclick = ()=>{if (panel.writing) return confirm.remove(); panel.discard(); closeSheet()}
   confirm.scrollIntoView({block:'nearest'})
 }
 get('#close').onclick = get('#decline').onclick = dismissSheet

@@ -8,7 +8,7 @@ import { Gateway } from '../src/gateway.js'
 const tick = () => new Promise(resolve=>setImmediate(resolve))
 const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 
-async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, serialNumber='A'}={}) {
+async function page(t, {scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true, storage={}, session={}, endpoints={}, serialNumber='A', GHC=true, capabilities=[]}={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   const sockets = new Map()
   const writes = []
@@ -53,13 +53,14 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
     }
   }
   for (const [key,value] of Object.entries(storage)) localStorage.setItem(key,value)
+  for (const [key,value] of Object.entries(session)) window.sessionStorage.setItem(key,value)
   localStorage.setItem('trace-pro:preferences:unified',JSON.stringify({language,autoStock:true,chime:true,review}))
   const workflow = new Demo(()=>{}).workflow
   if (!batch) workflow.context.beanBatchId=null
   if (!scale) workflow.context.targetYield=0
   const stock = {id:'batch',beanId:'bean',weightRemaining:168}
-  const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC:true},
-    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[]}
+  const api = {workflow,settings:{gatewayMode:'tracking'},'machine/info':{serialNumber,GHC},
+    'bean-batches/batch':stock,plugins:dye?[{id:'dye2.reaplugin',loaded:true}]:[],'machine/capabilities':{capabilities},...endpoints}
   globalThis.fetch = async(url,options)=>{
     const path = url.pathname.slice(8)
     if (history && path.startsWith('shots')) {
@@ -73,14 +74,19 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
       else if (options.method==='POST') api[path]=data
       else Object.assign(api[path],data)
     }
+    if (path==='machine/state' && api[path] && api[path].timestamp===undefined) return Response.json({...api[path],timestamp:snapshotTime})
     return Response.json(api[path] ?? null)
   }
   const get = selector=>document.querySelector(selector)
-  const emit = (channel,frame)=>sockets.get(channel).onmessage({data:JSON.stringify(frame)})
+  let snapshotTime
+  const emit = (channel,frame)=>{
+    if (channel==='machine/snapshot') snapshotTime=frame.timestamp
+    sockets.get(channel).onmessage({data:JSON.stringify(frame)})
+  }
   let time = 1710000000000
   function machine(state,weight=0,substate='idle',weightFlow=0) {
     const timestamp=new Date(time+=100).toISOString()
-    if (scale) emit('scale/snapshot',{timestamp,weight,weightFlow})
+    if (scale && weight != null) emit('scale/snapshot',{timestamp,weight,weightFlow})
     emit('machine/snapshot',{timestamp,state:{state,substate},profileFrame:0,pressure:1,flow:1,mixTemperature:92})
   }
   function brew(id,idle='idle') {
@@ -102,6 +108,7 @@ async function page(t, {scale=true, dye=false, batch=true, language='zh', contai
   t.after(async()=>{window.dispatchEvent(new window.Event('pagehide'));await tick();window.close()})
   await import('../src/app.js?case='+encodeURIComponent(t.name))
   emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
   machine('idle')
   await tick()
   t.mock.timers.enable({apis:['setTimeout']})
@@ -693,6 +700,7 @@ test('cleanup refreshes a stale preview for the same machine without reopening h
   add('imported',35)
   await visibility('visible')
   machine('idle')
+  machine('idle')
   await advance()
   sheetButton('确认开启').click()
   assert.match(get('#sheetBody [role=alert]').textContent,/重新预览/)
@@ -1084,6 +1092,364 @@ test('a head-key start interrupts deletion without replacing the live shot or se
   assert.equal(get('#chart').getAttribute('aria-valuemax'),'0.1')
 })
 
+function holdReads(t,path) {
+  const held=Promise.withResolvers()
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname==='/api/v1/'+path && options.method==='GET') await held.promise
+    return request(url,options)
+  })
+  return held
+}
+
+test('Stop during the start check cancels the espresso request of that start',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  machine('idle')
+  await advance()
+  const held=holdReads(t,'workflow')
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.equal(get('#action').classList.contains('stop'),true)
+  machine('espresso',0,'preparingForShot')
+  await advance()
+  assert.equal(get('#action').disabled,false)
+  get('#action').click()
+  await advance()
+  machine('idle')
+  held.resolve()
+  await advance()
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+  assert.equal(get('#action').classList.contains('stop'),false)
+})
+
+test('a shot that starts and ends elsewhere during the start check cancels that start',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  machine('idle')
+  await advance()
+  const held=holdReads(t,'workflow')
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  machine('espresso',0,'preparingForShot')
+  machine('idle')
+  held.resolve()
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.match(get('#hint').textContent,/机器状态已改变/)
+})
+
+test('Stop during the steam check cancels the steam request of that panel',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  machine('idle')
+  await advance()
+  const held=holdReads(t,'workflow')
+  get('[data-command=steam]').click()
+  sheetButton('启动蒸汽').click()
+  get('#confirm').click()
+  await advance()
+  machine('espresso',0,'preparingForShot')
+  await advance()
+  get('#action').click()
+  await advance()
+  machine('idle')
+  held.resolve()
+  await advance()
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+})
+
+test('Stop during the read-only start check cancels that start without a machine command',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/espresso':{},'machine/state/steam':{}})
+  machine('idle')
+  await advance()
+  let held=holdReads(t,'workflow')
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.equal(get('#action').classList.contains('stop'),true)
+  assert.equal(get('#action').disabled,false)
+  get('#action').click()
+  await advance()
+  held.resolve()
+  await advance()
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.match(get('#hint').textContent,/已取消启动/)
+  assert.equal(get('#action').classList.contains('stop'),false)
+  assert.equal(get('#action').disabled,false)
+  held=holdReads(t,'workflow')
+  get('[data-command=steam]').click()
+  sheetButton('启动蒸汽').click()
+  get('#confirm').click()
+  await advance()
+  get('#action').click()
+  await advance()
+  held.resolve()
+  await advance()
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.equal(get('#action').classList.contains('stop'),false)
+})
+
+test('a steam target below 135 °C keeps Start off and says why',async t=>{
+  const workflow=new Demo(()=>{}).workflow
+  workflow.steamSettings.targetTemperature=120
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false,endpoints:{workflow}})
+  Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/steam':{}})
+  machine('idle')
+  await advance()
+  get('[data-command=steam]').click()
+  const start=sheetButton('启动蒸汽')
+  assert.equal(start.disabled,true)
+  assert.match(get('#sheetBody').textContent,/蒸汽温度须为 135–160 °C，低于 135 °C 即关闭蒸汽/)
+  start.click()
+  await advance()
+  assert.equal(get('#sheetTitle').textContent,'蒸汽设置')
+  assert.deepEqual(writes,[])
+  const temperature=get('#sheetBody input')
+  temperature.value='140'
+  temperature.dispatchEvent(new window.Event('input'))
+  assert.equal(sheetButton('保存参数').disabled,false)
+  assert.equal(start.disabled,true)
+})
+
+test('a cached machine state older than the live snapshots cannot pass a start, steam or settings check',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  Object.assign(api,{'machine/state':{state:{state:'idle'},timestamp:'2024-03-09T15:59:59.950123'},'machine/state/espresso':{},'machine/state/steam':{}})
+  machine('idle')
+  await advance()
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,[])
+  get('[data-command=steam]').click()
+  sheetButton('启动蒸汽').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,[])
+  get('#close')?.click()
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  const mode=get('select[name=gatewayMode]')
+  mode.value='full'
+  mode.dispatchEvent(new window.Event('change'))
+  sheetButton('保存到 Decaid').click()
+  await advance()
+  assert.deepEqual(writes,[])
+})
+
+function holdWrite(t,path) {
+  const held=Promise.withResolvers()
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname!=='/api/v1/'+path) return request(url,options)
+    const response=request(url,options)
+    await new Promise((resolve,reject)=>{
+      held.promise.then(resolve)
+      options.signal.addEventListener('abort',()=>reject(new DOMException('The operation was aborted.','AbortError')))
+    })
+    return response
+  })
+  return held
+}
+
+test('while a start is unanswered Stop stays available and later idle snapshots never confirm the stop',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{GHC:false})
+  Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/espresso':{},'machine/state/idle':{}})
+  machine('idle')
+  await advance()
+  const held=holdWrite(t,'machine/state/espresso')
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  get('#action').click()
+  await advance()
+  assert.deepEqual(writes,['machine/state/espresso','machine/state/idle'])
+  for (let i=0;i<10;i++) {
+    machine('idle')
+    await advance()
+  }
+  assert.doesNotMatch(get('#hint').textContent,/已确认停机/)
+  assert.match(get('#hint').textContent,/可能仍会执行/)
+  assert.equal(get('#action').classList.contains('stop'),true)
+  held.resolve()
+  await advance()
+  machine('idle')
+  await advance()
+  assert.doesNotMatch(get('#hint').textContent,/已确认停机/)
+  assert.equal(get('#action').classList.contains('stop'),false)
+  assert.deepEqual(writes,['machine/state/espresso','machine/state/idle'])
+})
+
+test('a failed profile upload for this machine warns and blocks Brew until a devices frame clears it',async t=>{
+  const {get,api,emit,machine,writes,advance}=await page(t,{GHC:false})
+  Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/espresso':{}})
+  const devices=[{type:'machine',id:'A',state:'connected'}]
+  const failure=deviceId=>({kind:'profileUploadFailed',severity:'warning',timestamp:'2024-03-09T16:00:00.000Z',deviceId,message:'Profile upload to the machine failed; retrying automatically'})
+  emit('devices',{devices,connectionStatus:{phase:'ready',error:failure('B')}})
+  machine('idle')
+  await advance()
+  assert.equal(get('#action').disabled,false)
+  emit('devices',{devices,connectionStatus:{phase:'ready',error:failure('A')}})
+  machine('idle')
+  await advance()
+  assert.match(get('#hint').textContent,/配方尚未写入咖啡机/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+  assert.equal(get('#action').disabled,true)
+  assert.match(get('#action').textContent,/配方未同步/)
+  emit('devices',{devices})
+  emit('devices',{devices,connectionStatus:{phase:'ready',error:{...failure('A'),kind:'scaleDisconnected'}}})
+  machine('idle')
+  await advance()
+  assert.equal(get('#action').disabled,true)
+  get('#action').click()
+  get('#confirm')?.click()
+  await advance()
+  assert.deepEqual(writes,[])
+  emit('devices',{devices,connectionStatus:{phase:'ready',error:null}})
+  machine('idle')
+  await advance()
+  assert.doesNotMatch(get('#hint').textContent,/配方尚未写入咖啡机/)
+  assert.equal(get('#action').disabled,false)
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['machine/state/espresso'])
+})
+
+test('a profile upload failure reported during the start check stops that start',async t=>{
+  const {get,api,emit,machine,writes,advance}=await page(t,{GHC:false})
+  Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/espresso':{}})
+  machine('idle')
+  await advance()
+  const held=holdReads(t,'workflow')
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}],connectionStatus:{phase:'ready',error:{kind:'profileUploadFailed',severity:'warning',timestamp:'2024-03-09T16:00:00.000Z',message:'failed'}}})
+  held.resolve()
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.match(get('#hint').textContent,/配方尚未写入咖啡机/)
+})
+
+test('a scale reading an hour older than the machine cannot enable or send a start',async t=>{
+  const {get,api,emit,writes,advance}=await page(t,{GHC:false})
+  api['machine/state']={state:{state:'idle'}}
+  const now=Date.now()
+  emit('scale/snapshot',{timestamp:new Date(now-3600000).toISOString(),weight:90,weightFlow:0})
+  emit('machine/snapshot',{timestamp:new Date(now).toISOString(),state:{state:'idle',substate:'idle'},profileFrame:0,pressure:1,flow:1,mixTemperature:92})
+  await advance()
+  assert.match(get('#linkState').textContent,/秤离线/)
+  assert.equal(get('#action').disabled,true)
+  get('#action').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,[])
+})
+
+test('Full mode read in the settings panel warns to stop manually during an external shot',async t=>{
+  const {get,api,machine,advance}=await page(t)
+  api.settings={gatewayMode:'full'}
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  assert.equal(get('select[name=gatewayMode]').value,'full')
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/完整网关模式/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+})
+
+test('a shot started on the machine rereads the gateway mode without writes and warns after a switch to Full',async t=>{
+  const {get,api,machine,writes,advance}=await page(t)
+  let reads=0
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname==='/api/v1/settings' && options.method==='GET') reads++
+    return request(url,options)
+  })
+  api.settings={gatewayMode:'full'}
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.equal(reads,1)
+  assert.match(get('#hint').textContent,/完整网关模式/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+  assert.deepEqual(writes,[])
+})
+
+test('a live shot without shot-state tracking frames warns to stop manually until Decaid reports tracking',async t=>{
+  const {get,emit,machine,writes,advance}=await page(t)
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/未确认 Decaid 跟踪本杯/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+  emit('machine/shotState',{event:'state',state:'pouring',shotId:'x',scaleConnected:true,scaleLost:false})
+  machine('espresso',3.3,'pouring')
+  await advance()
+  assert.doesNotMatch(get('#hint').textContent,/手动停止/)
+  emit('machine/shotState',{event:'terminal',state:'idle',shotId:'x',scaleConnected:true,scaleLost:false,decision:{kind:'terminal',reason:'disconnected'}})
+  machine('espresso',3.6,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/Decaid 未跟踪本杯，不会自动停机/)
+  assert.deepEqual(writes,[])
+})
+
+test('Tracking read in the settings panel re-enables Brew after Full was set elsewhere',async t=>{
+  const {get,api,emit,machine,advance}=await page(t,{GHC:false})
+  api.settings={gatewayMode:'full'}
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
+  await advance()
+  assert.match(get('#action').textContent,/请开启跟踪/)
+  api.settings={gatewayMode:'tracking'}
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  assert.equal(get('select[name=gatewayMode]').value,'tracking')
+  get('#close').click()
+  await advance()
+  assert.equal(get('#action').disabled,false)
+})
+
+test('an unconfirmed gateway mode after a saved switch keeps a manual-stop warning during a shot',async t=>{
+  const {get,api,machine,writes,advance}=await page(t)
+  api['machine/state']={state:{state:'idle'}}
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  const mode=get('select[name=gatewayMode]')
+  mode.value='full'
+  mode.dispatchEvent(new window.Event('change'))
+  let reads=0
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>url.pathname==='/api/v1/settings' && options.method==='GET' && ++reads===2 ? new Response('{}',{status:503}) : request(url,options))
+  sheetButton('保存到 Decaid').click()
+  await advance()
+  assert.deepEqual(writes,['settings'])
+  get('#close').click()
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/手动停止/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+})
+
 test('manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
   const {get,api,machine,writes,advance}=await page(t)
   api.display={platformSupported:{brightness:true},requestedBrightness:80}
@@ -1225,6 +1591,91 @@ test('reloading a dimmed skin restores the original request once without overrid
   assert.equal(display.brightness,67)
   await reloadAndReveal()
   assert.deepEqual(writes,['display/brightness','display/brightness'])
+})
+
+test('a reload while the machine is awake restores a display left dimmed once',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const display={platformSupported:{brightness:true},requestedBrightness:0,brightness:0}
+  const {api,emit,machine,advance,writes}=await page(t,{session:{[key]:'66'},endpoints:{display,'display/brightness':{}}})
+  await advance()
+  assert.equal(api['display/brightness'].brightness,66)
+  assert.equal(window.sessionStorage.getItem(key),null)
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['display/brightness'])
+})
+
+test('a reload while awake leaves a display that is no longer dimmed alone and forgets the saved level',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const display={platformSupported:{brightness:true},requestedBrightness:40,brightness:40}
+  const {emit,machine,advance,writes}=await page(t,{session:{[key]:'66'},endpoints:{display,'display/brightness':{}}})
+  await advance()
+  assert.equal(window.sessionStorage.getItem(key),null)
+  display.requestedBrightness=display.brightness=0
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,[])
+})
+
+function displayHost(t,api,respond) {
+  const levels=[]
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if (url.pathname!=='/api/v1/display/brightness') return request(url,options)
+    const {brightness}=JSON.parse(options.body)
+    levels.push(brightness)
+    api.display={platformSupported:{brightness:true},...respond(brightness)}
+    return Response.json(api.display)
+  })
+  return levels
+}
+
+test('a restore that Decaid reports as not applied keeps the saved level for the next wake without retrying',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const {api,get,machine,advance}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},brightness:67,requestedBrightness:67}
+  let applied=false
+  const levels=displayHost(t,api,brightness=>{
+    const level=brightness && !applied ? 0 : brightness
+    return {brightness:level,requestedBrightness:level,lowBatteryBrightnessActive:false}
+  })
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(levels,[0])
+  get('#showPanel').click()
+  await advance()
+  await advance(20000)
+  assert.deepEqual(levels,[0,67])
+  assert.equal(window.sessionStorage.getItem(key),'67')
+  await advance(11000)
+  assert.equal(get('#standby').open,true)
+  applied=true
+  machine('idle')
+  await advance()
+  await advance(20000)
+  assert.deepEqual(levels,[0,67,67])
+  assert.equal(window.sessionStorage.getItem(key),null)
+})
+
+test('a restore capped by the low-battery limit counts as applied',async t=>{
+  const key='trace-pro:pre-sleep-brightness'
+  const {api,get,machine,advance}=await page(t)
+  window.__DECENT_HOST__={platform:'android'}
+  api.display={platformSupported:{brightness:true},brightness:20,requestedBrightness:67,lowBatteryBrightnessActive:true}
+  const levels=displayHost(t,api,brightness=>({brightness:Math.min(brightness,20),requestedBrightness:brightness,lowBatteryBrightnessActive:brightness>20}))
+  machine('sleeping')
+  await advance()
+  get('#showPanel').click()
+  await advance()
+  await advance(20000)
+  assert.deepEqual(levels,[0,67])
+  assert.equal(window.sessionStorage.getItem(key),null)
+  assert.equal(api.display.brightness,20)
 })
 
 test('blocked session storage still allows a tap to restore brightness',async t=>{
@@ -1382,6 +1833,34 @@ for (const delay of [0,1000,5000]) test('each shot saves independently with a de
   assert.equal(ui.writes.filter(path=>path.startsWith('bean-batches')).length,2)
 })
 
+test('a next shot preheating before the last idle frame keeps the finishing shot and both deductions',async t=>{
+  const ui=await page(t)
+  const shot=(state,id)=>ui.emit('machine/shotState',{state,shotId:id,event:'state'})
+  const pour=()=>{
+    ui.machine('espresso',0,'preparingForShot')
+    for (let i=0;i<30;i++) ui.machine('espresso',Math.max(i-10,0)*.3,'pouring')
+  }
+  const save=id=>{ui.api['shots/'+id]={id,workflow:ui.api.workflow,annotations:{actualDoseWeight:17.5,actualYield:5.7}}}
+  shot('preheating','one')
+  pour()
+  shot('finished','one')
+  shot('preheating','two')
+  ui.machine('idle',5.7)
+  save('one')
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,150.5)
+  assert.match(ui.get('#recap').textContent,/5.7 g/)
+  pour()
+  ui.machine('idle',5.7)
+  shot('finished','two')
+  save('two')
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,133)
+  assert.equal(ui.rings(),2)
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('bean-batches')),['bean-batches/batch','bean-batches/batch'])
+  assert.doesNotMatch(ui.get('#recap').textContent,/核对库存/)
+})
+
 for (const mode of ['DYE2','no batch','no scale']) test('normal shot with '+mode+' avoids false warnings',async t=>{
   const ui=await page(t,{scale:mode!=='no scale',dye:mode==='DYE2',batch:mode!=='no batch'})
   for (const id of ['one','two','three']) {
@@ -1413,6 +1892,7 @@ test('notes survive backgrounding and a remote edit prevents overwrite',async t=
   await tick()
   assert.equal(ui.writes.includes('shots/one'),false)
   assert.match(ui.get('#sheetBody .warning').textContent,/已更新/)
+  assert.equal(ui.get('#sheetBody textarea').readOnly,false)
 })
 
 test('the numeric keyboard keeps the pre-focus panel width and the active step in view', async t=>{
@@ -1570,6 +2050,95 @@ test('a missing saved record remains visible after the next successful shot',asy
   assert.match(ui.get('#sheetBody').textContent,/missing/)
 })
 
+for (const state of ['pouring','stopping']) for (const order of ['machine','shot']) test('a shot found '+state+' after a suspension starts its own curve when the '+order+' event arrives first',async t=>{
+  const ui=await page(t)
+  const chart=ui.get('#chart')
+  ui.emit('machine/shotState',{state:'preheating',shotId:'one',event:'state'})
+  ui.machine('espresso',0,'preparingForShot')
+  for (let i=0;i<50;i++) ui.machine('espresso',Math.max(i-8,0)*.3,'pouring')
+  await tick()
+  assert.equal(chart.getAttribute('aria-valuemax'),'4.9')
+  ui.get('#events [data-event=first]').click()
+  assert.equal(ui.get('.screen').dataset.status,'inspect')
+  await ui.visibility('hidden')
+  for (let i=0;i<600;i++) ui.machine('espresso',20,'pouring')
+  await ui.visibility('visible')
+  const shot=()=>ui.emit('machine/shotState',{state,shotId:'two',event:state==='pouring'?'decision':'state'})
+  if (order==='shot') shot()
+  ui.machine('espresso',0,'pouring')
+  if (order==='machine') shot()
+  ui.machine('espresso',0,'pouring')
+  ui.machine('espresso',0,'pouring')
+  await tick()
+  assert.ok(+chart.getAttribute('aria-valuemax') < 1,chart.getAttribute('aria-valuemax'))
+  assert.equal(ui.get('#events [data-event=first]'),null)
+  assert.equal(ui.get('.screen').dataset.status,'pour')
+})
+
+for (const order of ['machine','shot']) test('a cup cut off by a suspension stays in review when the '+order+' event arrives first after the next shot stopped',async t=>{
+  const ui=await page(t)
+  const chart=ui.get('#chart')
+  ui.emit('machine/shotState',{state:'preheating',shotId:'one',event:'state'})
+  ui.machine('espresso',0,'preparingForShot')
+  for (let i=0;i<50;i++) ui.machine('espresso',Math.max(i-8,0)*.3,'pouring')
+  await tick()
+  await ui.visibility('hidden')
+  for (let i=0;i<600;i++) ui.machine('espresso',20,'pouring')
+  await ui.visibility('visible')
+  const shot=()=>ui.emit('machine/shotState',{state:'stopping',shotId:'two',event:'decision'})
+  if (order==='shot') shot()
+  ui.machine('idle',20)
+  if (order==='machine') shot()
+  ui.machine('idle',20)
+  await tick()
+  assert.equal(chart.getAttribute('aria-valuemax'),'4.9')
+  assert.ok(ui.get('#events [data-event=first]'))
+  ui.api['shots/one']={id:'one',workflow:ui.api.workflow,annotations:{actualDoseWeight:17.5,actualYield:5.7}}
+  ui.emit('machine/shotState',{state:'finished',shotId:'one',event:'state'})
+  await ui.advance(2000)
+  assert.match(ui.get('#recap').textContent,/核对库存/)
+  assert.deepEqual(ui.writes,[])
+  ui.machine('espresso',0,'preparingForShot')
+  for (let i=0;i<3;i++) ui.machine('espresso',0,'pouring')
+  await tick()
+  assert.ok(+chart.getAttribute('aria-valuemax') < 1,chart.getAttribute('aria-valuemax'))
+  assert.equal(ui.get('#events [data-event=first]'),null)
+})
+
+for (const order of ['machine','shot']) test('the next shot after a suspension leaves no state behind when the '+order+' event arrives first',async t=>{
+  const ui=await page(t)
+  ui.emit('machine/shotState',{state:'preheating',shotId:'one',event:'state'})
+  ui.machine('espresso',0,'preparingForShot')
+  for (let i=0;i<50;i++) ui.machine('espresso',Math.max(i-8,0)*.3,'pouring')
+  await tick()
+  await ui.visibility('hidden')
+  await ui.visibility('visible')
+  const two=(state,extra)=>ui.emit('machine/shotState',{state,shotId:'two',scaleConnected:true,scaleLost:true,...extra})
+  two('stopping',{event:'decision',decision:{kind:'stop',reason:'targetVolume'}})
+  if (order==='machine') ui.machine('idle',20)
+  two('finished',{event:'state'})
+  ui.emit('machine/shotState',{state:'idle',shotId:null,event:'state',scaleConnected:true,scaleLost:false})
+  ui.machine('idle',20)
+  await ui.advance(2000)
+  ui.machine('idle',0)
+  const three=state=>ui.emit('machine/shotState',{state,shotId:'three',event:'state',scaleConnected:true,scaleLost:false})
+  ui.machine('espresso',0,'preparingForShot')
+  three('preheating')
+  three('pouring')
+  for (let i=0;i<30;i++) ui.machine('espresso',Math.max(i-10,0)*.3,'pouring')
+  await tick()
+  assert.doesNotMatch(ui.get('#hint').textContent,/秤数据中断/)
+  assert.equal(ui.get('.support').classList.contains('warn'),false)
+  ui.machine('idle',5.7)
+  three('finished')
+  ui.api['shots/three']={id:'three',workflow:ui.api.workflow,timestamp:new Date().toISOString(),annotations:{actualDoseWeight:17.5,actualYield:5.7}}
+  for (const ms of [480,1250,3000,6000]) await ui.advance(ms)
+  assert.equal(ui.rings(),1)
+  assert.equal(ui.stock.weightRemaining,150.5)
+  assert.ok(ui.writes.includes('bean-batches/batch'),ui.writes.join())
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('machine')),[])
+})
+
 test('a disconnected scale during pouring warns and blocks the chime',async t=>{
   const ui=await page(t)
   ui.emit('machine/shotState',{state:'preheating',shotId:'one'})
@@ -1581,6 +2150,42 @@ test('a disconnected scale during pouring warns and blocks the chime',async t=>{
   ui.machine('idle',6)
   ui.emit('machine/shotState',{state:'finished',shotId:'one'})
   assert.equal(ui.rings(),0)
+})
+
+test('a lost scale reported before the first machine frame of a resumed shot still warns',async t=>{
+  const ui=await page(t)
+  ui.emit('machine/shotState',{event:'state',state:'pouring',shotId:'one',scaleConnected:true,scaleLost:true})
+  for (let i=0;i<5;i++) ui.machine('espresso',8+i*.3,'pouring')
+  await tick()
+  assert.match(ui.get('#hint').textContent,/秤数据中断/)
+  assert.equal(ui.get('.support').classList.contains('warn'),true)
+  assert.deepEqual(ui.writes,[])
+})
+
+test('a shot still pouring after Decaid drops its tracking keeps a manual stop warning until it ends',async t=>{
+  const ui=await page(t)
+  const shot=(state,extra)=>ui.emit('machine/shotState',{event:'state',state,shotId:'one',...extra})
+  const device=state=>ui.emit('devices',{devices:[{type:'machine',id:'A',state}]})
+  shot('preheating')
+  ui.machine('espresso',0,'preparingForShot')
+  shot('pouring')
+  for (let i=0;i<10;i++) ui.machine('espresso',i*.3,'pouring')
+  await tick()
+  assert.doesNotMatch(ui.get('#hint').textContent,/未跟踪本杯/)
+  device('disconnected')
+  shot('pouring',{event:'terminal',decision:{kind:'terminal',reason:'disconnected'}})
+  shot('idle',{shotId:null})
+  device('connected')
+  for (let i=0;i<10;i++) {
+    ui.machine('espresso',3+i*.3,'pouring')
+    await tick()
+    assert.match(ui.get('#hint').textContent,/未跟踪本杯/)
+    assert.equal(ui.get('.support').classList.contains('warn'),true)
+  }
+  ui.machine('idle',6)
+  await tick()
+  assert.doesNotMatch(ui.get('#hint').textContent,/未跟踪本杯/)
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('machine')),[])
 })
 
 test('selecting Traditional Chinese redraws the editor, labels and warnings while retaining the draft',async t=>{
@@ -1750,8 +2355,9 @@ for (const language of ['zh','en']) test('online scale waits for net yield durin
 })
 
 test('a cup change with the scale online marks yield as uncertain',async t=>{
-  const {get,machine}=await page(t)
+  const {get,emit,machine}=await page(t)
   get('#layout').click()
+  emit('machine/shotState',{event:'state',state:'preheating',shotId:'cup',scaleConnected:true,scaleLost:false})
   machine('espresso',0,'preparingForShot')
   for (let i=0;i<20;i++) machine('espresso',i*.3,'pouring')
   machine('espresso',120,'pouring')
@@ -1765,6 +2371,21 @@ test('a cup change with the scale online marks yield as uncertain',async t=>{
   assert.equal(get('[data-metric=weight] .detail').textContent,'')
   assert.equal(get('[data-metric=outlet] .detail').textContent,'')
   assert.match(get('#hint').textContent,/换杯/)
+})
+
+for (const silent of [3,8,12]) test('a scale re-zeroed during '+silent*100+' ms of silence in flow marks yield as uncertain',async t=>{
+  const {get,emit,machine,rings}=await page(t)
+  emit('machine/shotState',{state:'preheating',shotId:'one'})
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<=40;i++) machine('espresso',Math.max(i-10,0)/3,'pouring')
+  for (let i=0;i<silent;i++) machine('espresso',null,'pouring')
+  for (let i=0;i<5;i++) machine('espresso',.6+i/10,'pouring')
+  await tick()
+  assert.equal(get('#remaining').textContent,'液重待确认')
+  assert.match(get('#hint').textContent,/换杯/)
+  machine('idle',1)
+  emit('machine/shotState',{state:'finished',shotId:'one'})
+  assert.equal(rings(),0)
 })
 
 test('Classic uses net mass from an untared cup and drops stale data on scale loss',async t=>{
@@ -1963,6 +2584,26 @@ test('revert preinfusion across panels and apply only the new target yield', asy
   assert.equal(api.workflow.profile,originalProfile)
 })
 
+test('an apply response without the requested yield keeps the draft and asks for verification', async t=>{
+  const {get,api,writes,advance} = await page(t,{GHC:false})
+  api['machine/state'] = {state:{state:'idle'}}
+  const request = globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>url.pathname==='/api/v1/workflow' && options.method==='PUT' ? Response.json(api.workflow) : request(url,options))
+  get('#recipe').click()
+  editNumber(get,'weight',42)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.match(get('#hint').textContent,/配方写入未确认/)
+  assert.equal(get('#action').disabled,true)
+  assert.equal(get('#verify').hidden,false)
+  get('#verify').click()
+  await advance()
+  assert.equal(get('#value-weight').value,'42')
+  assert.match(get('#action').textContent,/草稿待应用/)
+  assert.deepEqual(writes,[])
+})
+
 test('revert yield to zero, keep the stage edit and require confirmation to discard everything', async t=>{
   const {get,writes} = await page(t,{language:'en',scale:false})
   get('#tune').click()
@@ -2138,4 +2779,602 @@ test('revert the shared water temperature after copying a shifted stage and adju
   get('#restore').click()
   assert.equal(get('#sheetTitle').textContent,'还原全部调整？')
   assert.deepEqual(writes,[])
+})
+
+test('a draft without any stage duration keeps Revert reachable instead of collapsing', async t=>{
+  const {get,api,emit,writes} = await page(t,{language:'en'})
+  const remote = structuredClone(api.workflow)
+  remote.profile.steps = [remote.profile.steps[0]]
+  remote.profile.steps[0].seconds = 5
+  emit('app/events',{event:'workflow.updated',data:{workflow:remote,revision:1}})
+  await tick()
+  const idleAction = get('#action').disabled
+  get('#tune').click()
+  editNumber(get,'duration',0)
+  assert.equal(get('#save').disabled,true)
+  get('#cancel').click()
+  window.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}))
+  assert.equal(get('#editor').hidden,false,'Revert is out of reach: '+get('#hint').textContent)
+  assert.equal(get('#cancel').disabled,true)
+  assert.equal(get('#restore').disabled,false)
+  get('#restore').click()
+  get('[data-revert="duration"]').click()
+  assert.equal(get('#value-duration').value,'5')
+  get('#cancel').click()
+  assert.equal(get('#editor').hidden,true)
+  assert.equal(get('#tune').disabled,false)
+  assert.equal(get('#action').disabled,idleAction)
+  assert.deepEqual(writes,[])
+})
+
+function holdRequest(path,method) {
+  const send = globalThis.fetch
+  const hold = {release:null}
+  globalThis.fetch = async(url,options)=>{
+    if (url.pathname.endsWith('/'+path) && options.method===method && !hold.release) await new Promise(resolve=>{hold.release = resolve})
+    return send(url,options)
+  }
+  return hold
+}
+
+function holdShotRequest(method) {
+  return holdRequest('shots/one',method)
+}
+
+function typeNotes(get,value) {
+  const notes = get('#sheetBody textarea')
+  if (notes.readOnly || notes.disabled) return false
+  notes.value = value
+  notes.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+
+test('discarding notes while their save is still checking the record sends no write',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const hold = holdShotRequest('GET')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(hold.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child').click()
+  assert.equal(ui.get('#sheet').open,false)
+  hold.release()
+  await ui.advance()
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('shots')),[])
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'')
+})
+
+test('notes typed while a save is being written are never silently dropped',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const hold = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(hold.release)
+  const typed = typeNotes(ui.get,'Peach and jasmine')
+  assert.equal(ui.get('#sheetBody input[type=number]').readOnly,!typed)
+  hold.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,typed ? 'Peach and jasmine' : 'Peach')
+  assert.equal(ui.get('#sheetBody textarea').readOnly,false)
+})
+
+async function openBean(ui) {
+  const bean = {id:'bean',name:'Ethiopia Guji',roaster:'Local'}
+  Object.assign(ui.api,{beans:[bean],'beans/bean':{...bean},'bean-batches':[ui.stock],'beans/bean/batches':[ui.stock],shots:{items:[],total:0}})
+  ui.get('#beans').click()
+  await ui.advance()
+  ui.get('#sheetBody .journal-row').click()
+  await ui.advance()
+}
+
+function edit(input,value) {
+  if (input.readOnly || input.disabled) return false
+  input.value = value
+  input.dispatchEvent(new window.Event('input',{bubbles:true}))
+  return true
+}
+
+function choose(select,value) {
+  if (select.disabled) return false
+  select.value = value
+  select.dispatchEvent(new window.Event('change',{bubbles:true}))
+  return true
+}
+
+async function openGrinders(ui) {
+  ui.api.grinders = [{id:'niche',model:'Niche'}]
+  ui.get('#beans').click()
+  await ui.advance()
+  sheetButton('磨豆机与刻度').click()
+  await ui.advance()
+}
+
+async function discardWhileChecking(ui,path) {
+  const hold = holdRequest(path,'GET')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(hold.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child').click()
+  assert.equal(ui.get('#sheet').open,false)
+  hold.release()
+  await ui.advance()
+}
+
+test('discarding a stock or bean edit while its save is still checking the record sends no write',async t=>{
+  const ui=await page(t)
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'100')
+  await discardWhileChecking(ui,'bean-batches/batch')
+  await openBean(ui)
+  sheetButton('编辑资料').click()
+  edit(ui.get('#sheetBody input'),'Kenya AA')
+  await discardWhileChecking(ui,'beans/bean')
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('bean')),[])
+  assert.equal(ui.stock.weightRemaining,168)
+  assert.equal(ui.api['beans/bean'].name,'Ethiopia Guji')
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'100')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,100)
+})
+
+test('notes that are already being written cannot be discarded and still report the save',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const check = holdShotRequest('GET')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  ui.get('#close').click()
+  assert.ok(ui.get('#discardForm'))
+  check.release()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#discardForm button:last-child').click()
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child')?.click()
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  assert.equal(ui.get('#sheet').open,false)
+  assert.match(ui.get('#hint').textContent,/评分和笔记已保存/)
+})
+
+async function closeWhileWriting(ui,path) {
+  const write = holdRequest(path,'POST')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#close').click()
+  ui.get('#discardForm button:last-child')?.click()
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+}
+
+test('a new batch or grinder that is already being written cannot be discarded',async t=>{
+  const ui=await page(t)
+  await openBean(ui)
+  sheetButton('＋ 添加批次').click()
+  edit(ui.get('#sheetBody input[type=number]'),'250')
+  await closeWhileWriting(ui,'beans/bean/batches')
+  assert.equal(ui.get('#sheetTitle').textContent,'Ethiopia Guji')
+  await openGrinders(ui)
+  choose(ui.get('#sheetBody select'),'new')
+  edit(ui.get('#sheetBody input'),'EK43')
+  await closeWhileWriting(ui,'grinders')
+  assert.deepEqual(ui.writes,['beans/bean/batches','grinders'])
+  assert.match(ui.get('#hint').textContent,/已带入草稿/)
+})
+
+test('the grinder choice and setting cannot change while a new grinder is being saved',async t=>{
+  const ui=await page(t)
+  await openGrinders(ui)
+  const select = ui.get('#sheetBody select')
+  choose(select,'new')
+  const [model,setting] = ui.get('#sheetBody').querySelectorAll('input')
+  edit(model,'EK43')
+  edit(setting,'12')
+  const write = holdRequest('grinders','POST')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(write.release)
+  choose(select,'niche')
+  write.release()
+  await ui.advance()
+  assert.match(ui.get('#hint').textContent,/已带入草稿/)
+  await openGrinders(ui)
+  assert.equal(ui.get('#sheetBody select option').textContent,'EK43')
+  assert.equal(ui.get('#sheetBody').querySelectorAll('input')[1].value,'12')
+  assert.equal(ui.get('#sheetBody select').disabled,false)
+})
+
+test('a fractional stage temperature stays valid while editing another recipe value', async t=>{
+  const {get,api,emit,writes,advance} = await page(t,{language:'en'})
+  api['machine/state'] = {state:{state:'idle'}}
+  for (const step of api.workflow.profile.steps) step.temperature = 93.2
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('#recipe').click()
+  const temperature = get('#value-temperature')
+  assert.equal(temperature.value,'93.2')
+  editNumber(get,'weight',40)
+  assert.equal(temperature.validity.valid,true)
+  assert.equal(temperature.getAttribute('aria-invalid'),'false')
+  assert.equal(get('#save').disabled,false)
+  assert.equal(get('#cancel').disabled,false)
+  assert.equal(temperature.title,'50–100 °C')
+  editNumber(get,'temperature',94.7)
+  assert.equal(temperature.validity.valid,false)
+  editNumber(get,'temperature','')
+  assert.match(get('#hint').textContent,/^Enter 50–100\b/)
+  editNumber(get,'temperature',93.2)
+  assert.equal(temperature.validity.valid,true)
+  get('[data-trim="temperature"][data-direction="-1"]').click()
+  assert.equal(temperature.value,'93')
+  editNumber(get,'temperature',93.2)
+  assert.equal(temperature.validity.valid,false)
+  get('[data-trim="temperature"][data-direction="1"]').click()
+  assert.equal(temperature.value,'93.5')
+  get('[data-phase="0"]').click()
+  get('#options').click()
+  get('#options').click()
+  assert.equal(get('#value-stageTemp').value,'93.5')
+  assert.equal(get('#value-stageTemp').validity.valid,true)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.equal(api.workflow.context.targetYield,40)
+  assert.ok(api.workflow.profile.steps.every(step=>step.temperature===93.5))
+})
+
+test('the remaining status, cup percent and goal agree when an untared cup reaches the goal through float noise',async t=>{
+  const {get,machine}=await page(t,{language:'en'})
+  get('#layout').click()
+  machine('espresso',100.2,'preparingForShot')
+  for (let i=0;i<=110;i++) machine('espresso',Math.min(136.2,100.2+Math.max(0,i-10)*.36),'pouring',3.6)
+  await tick()
+  assert.equal(get('#cupMass').textContent,'36.0')
+  assert.equal(get('#cupPercent').textContent,'100%')
+  assert.equal(get('#remaining').textContent,'Target yield reached')
+  machine('espresso',136.19,'pouring',.1)
+  await tick()
+  assert.equal(get('#cupPercent').textContent,'99%')
+  assert.equal(get('#remaining').textContent,'Left <0.1 g')
+})
+
+test('tank calibration saves the level shown when it is chosen, not when Devices opened',async t=>{
+  const {get,emit}=await page(t,{language:'en'})
+  const water = currentLevel=>emit('machine/waterLevels',{currentLevel,refillLevel:5})
+  const calibration = ()=>[...document.querySelectorAll('#sheetBody .setting-row')].find(row=>row.textContent.includes('Set current level as full'))
+  water(12)
+  await tick()
+  get('#settings').click()
+  sheetButton('Devices').click()
+  const calibrate = calibration()
+  assert.match(calibrate.textContent,/Current level 12 mm/)
+  water(48)
+  await tick()
+  assert.equal(get('#waterLevel').textContent,'Tank 48 mm')
+  const until = Date.now() + 3000
+  while (!/Current level 48 mm/.test(calibrate.textContent) && Date.now() < until) await tick()
+  assert.match(calibrate.textContent,/Current level 48 mm/)
+  water(36)
+  await tick()
+  calibrate.click()
+  water(18)
+  await tick()
+  assert.equal(get('#waterLevel').textContent,'Tank 50%')
+  water(40)
+  await tick()
+  sheetButton('Devices').click()
+  water(0)
+  await tick()
+  calibration().click()
+  water(18)
+  await tick()
+  assert.equal(get('#waterLevel').textContent,'Tank 50%')
+  get('#close').click()
+})
+
+test('reloading after an archived profiles failure stays in the archived view',async t=>{
+  const {get,api}=await page(t,{language:'en'})
+  api.profiles=[{id:'demo0',profile:api.workflow.profile}]
+  const send=globalThis.fetch
+  const reads=[]
+  let fail=true
+  globalThis.fetch=async(url,options)=>{
+    if (url.pathname.endsWith('/profiles')) {
+      reads.push(url.search)
+      if (url.search==='?visibility=hidden' && fail) {fail=false;return new Response('busy',{status:503})}
+    }
+    return send(url,options)
+  }
+  get('#library').click()
+  await tick()
+  sheetButton('Archived').click()
+  await tick()
+  sheetButton('Reload').click()
+  await tick()
+  assert.deepEqual(reads,['?visibility=visible','?visibility=hidden','?visibility=hidden'])
+  assert.ok(sheetButton('Back to profiles'))
+})
+
+test('a rating, stock or new batch weight out of range is rejected before anything is written',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  const written = ui.writes.length
+  const save = async()=>{
+    ui.get('#sheetBody .emphasis').click()
+    await ui.advance()
+    return ui.get('#sheetBody .warning')?.textContent
+  }
+  ui.get('#recap').click()
+  await tick()
+  edit(ui.get('#sheetBody input[type=number]'),'11')
+  assert.match(await save(),/0 至 10/)
+  assert.equal(ui.get('#sheet').open,true)
+  assert.equal(ui.get('#sheetBody input[type=number]').readOnly,false)
+  await openBean(ui)
+  sheetButton('调整库存').click()
+  edit(ui.get('#sheetBody input[type=number]'),'-50')
+  assert.match(await save(),/有效克数/)
+  await openBean(ui)
+  sheetButton('＋ 添加批次').click()
+  edit(ui.get('#sheetBody input[type=number]'),'2000000')
+  assert.match(await save(),/有效克数/)
+  assert.deepEqual(ui.writes.slice(written),[])
+  assert.equal(ui.api['shots/one'].annotations.enjoyment,undefined)
+  assert.equal(ui.stock.weightRemaining,150.5)
+})
+
+test('notes typed again after the sheet closed during a write survive that write',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  ui.machine('steam')
+  await tick()
+  assert.equal(ui.get('#sheet').open,false)
+  ui.machine('idle')
+  await tick()
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'Peach')
+  assert.ok(typeNotes(ui.get,'Peach and jasmine'))
+  write.release()
+  await ui.advance()
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+  sheetButton('叠加参考曲线').click()
+  assert.equal(ui.get('#sheet').open,false)
+  ui.get('#recap').click()
+  await tick()
+  assert.equal(ui.get('#sheetBody textarea').value,'Peach and jasmine')
+})
+
+test('buttons in the notes sheet wait while its save is being written',async t=>{
+  const ui=await page(t)
+  ui.api['machine/info']={serialNumber:'B',GHC:false}
+  ui.emit('devices',{devices:[{type:'machine',id:'B',state:'connected'}]})
+  ui.machine('idle')
+  await ui.advance()
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  assert.equal(sheetButton('再来一杯').disabled,false)
+  for (const label of ['叠加参考曲线','选为 A 对比','再来一杯','收起']) {
+    sheetButton(label).click()
+    await tick()
+    assert.equal(ui.get('#sheet').open,true,label)
+    assert.equal(ui.get('#sheet').dataset.type,'record',label)
+  }
+  assert.equal(ui.get('#ghost').hidden,true)
+  ui.get('#close').click()
+  write.release()
+  await ui.advance()
+  assert.equal(ui.get('#sheet').open,false)
+  assert.match(ui.get('#hint').textContent,/评分和笔记已保存/)
+  ui.get('#recap').click()
+  await tick()
+  assert.doesNotMatch(ui.get('#sheetBody').textContent,/已恢复/)
+  ui.get('#shots').click()
+  await tick()
+  assert.equal(ui.get('#sheetTitle').textContent,'萃取历史')
+})
+
+test('a new water temperature must be a half degree the machine can hold', async t=>{
+  const {get,api,emit,writes,advance} = await page(t,{language:'en'})
+  api['machine/state'] = {state:{state:'idle'}}
+  api.workflow.profile.steps[1].temperature = 92.2
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('#recipe').click()
+  const temperature = get('#value-temperature')
+  editNumber(get,'temperature',93.3)
+  assert.equal(temperature.validity.valid,false)
+  assert.equal(get('#save').disabled,true)
+  assert.match(get('#hint').textContent,/^Enter 51–100 in steps of 0\.5\./)
+  editNumber(get,'temperature',93.5)
+  assert.equal(temperature.validity.valid,true)
+  get('[data-phase="1"]').click()
+  get('#options').click()
+  get('#options').click()
+  const stage = get('#value-stageTemp')
+  assert.equal(stage.value,'92.7')
+  assert.equal(stage.validity.valid,true)
+  editNumber(get,'stageTemp',92.8)
+  assert.equal(stage.validity.valid,false)
+  assert.equal(get('#save').disabled,true)
+  editNumber(get,'stageTemp',92.5)
+  assert.equal(stage.validity.valid,true)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.deepEqual(api.workflow.profile.steps.map(step=>step.temperature),[93.5,92.5,93.5])
+})
+
+test('Close and Escape offer no discard while notes are being written',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'Peach')
+  const write = holdShotRequest('PUT')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  await tick()
+  assert.ok(write.release)
+  ui.get('#close').click()
+  assert.equal(ui.get('#discardForm'),null)
+  ui.get('#sheet').dispatchEvent(new window.Event('cancel',{cancelable:true}))
+  assert.equal(ui.get('#discardForm'),null)
+  assert.equal(ui.get('#sheet').open,true)
+  write.release()
+  await ui.advance()
+  assert.equal(ui.get('#sheet').open,false)
+  assert.equal(ui.api['shots/one'].annotations.espressoNotes,'Peach')
+})
+
+function captureBodies(path,method) {
+  const send = globalThis.fetch
+  const bodies = []
+  globalThis.fetch = async(url,options)=>{
+    if (url.pathname.endsWith('/'+path) && options.method===method) bodies.push(JSON.parse(options.body))
+    return send(url,options)
+  }
+  return bodies
+}
+
+test('a rating-only save leaves notes the operator did not touch, and a cleared note is sent empty',async t=>{
+  const ui=await page(t)
+  ui.brew('one')
+  await ui.advance()
+  const bodies = captureBodies('shots/one','PUT')
+  ui.get('#recap').click()
+  await tick()
+  edit(ui.get('#sheetBody input[type=number]'),'9')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.deepEqual(bodies,[{annotations:{enjoyment:9}}])
+  ui.api['shots/one'].annotations = {enjoyment:9,espressoNotes:'Peach'}
+  ui.get('#recap').click()
+  await tick()
+  typeNotes(ui.get,'')
+  ui.get('#sheetBody .emphasis').click()
+  await ui.advance()
+  assert.deepEqual(bodies[1],{annotations:{enjoyment:9,espressoNotes:''}})
+})
+
+test('hot water shows its requested target instead of the mixer reading',async t=>{
+  const {emit,get,advance}=await page(t)
+  emit('machine/snapshot',{timestamp:new Date(1710000099000).toISOString(),state:{state:'hotWater',substate:'pouring'},
+    pressure:0,flow:2,mixTemperature:35,targetMixTemperature:80,steamTemperature:150})
+  await advance()
+  assert.equal(get('#process').hidden,false)
+  assert.equal(get('#process h2').textContent,'热水 · 目标 80.0 °C')
+})
+
+test('hot water without a reported target shows the workflow target',async t=>{
+  const {emit,get,advance}=await page(t)
+  emit('machine/snapshot',{timestamp:new Date(1710000099000).toISOString(),state:{state:'hotWater',substate:'pouring'},
+    pressure:0,flow:2,mixTemperature:35,steamTemperature:150})
+  await advance()
+  assert.equal(get('#process h2').textContent,'热水 · 目标 80.0 °C')
+})
+
+test('a Bengle pressure stage can keep and edit a flow limiter above 12 mL/s',async t=>{
+  const {get,api,emit,advance,writes}=await page(t,{capabilities:['integratedScale']})
+  api['machine/state']={state:{state:'idle'}}
+  api.workflow.profile.steps[1].limiter={value:20,range:1}
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:1}})
+  await tick()
+  get('[data-phase="1"]').click()
+  get('#options').click()
+  const limit=get('#value-limit')
+  assert.equal(limit.value,'20')
+  assert.equal(limit.validity.valid,true)
+  editNumber(get,'limit',18)
+  assert.equal(limit.validity.valid,true)
+  get('#save').click()
+  get('#confirm').click()
+  await advance()
+  assert.deepEqual(writes,['workflow'])
+  assert.deepEqual(api.workflow.profile.steps[1].limiter,{value:18,range:1})
+})
+
+test('saving stages already kept in an archived or deleted profile says so instead of saved',async t=>{
+  const {get,api}=await page(t,{language:'en'})
+  api.profiles=[{id:'demo0',profile:api.workflow.profile,visibility:'visible'}]
+  const existing={id:'kept',profile:{...api.workflow.profile,title:'Old name'},visibility:'hidden',isDefault:false}
+  api['profiles/kept']=existing
+  api['profiles/kept/lineage']=[existing]
+  const send=globalThis.fetch
+  globalThis.fetch=async(url,options)=>{
+    if (url.pathname.endsWith('/profiles') && options.method==='POST') return Response.json(existing,{status:201})
+    return send(url,options)
+  }
+  const save=async()=>{
+    get('#library').click()
+    await tick()
+    sheetButton('Save a copy').click()
+    sheetButton('Save profile').click()
+    await tick()
+    await tick()
+  }
+  await save()
+  assert.equal(get('#sheet').open,true)
+  assert.match(get('#sheetBody .warning').textContent,/archived/)
+  assert.doesNotMatch(get('#hint').textContent,/Saved/)
+  sheetButton('View archived profile').click()
+  await tick()
+  assert.ok(sheetButton('Restore profile'))
+  existing.visibility='deleted'
+  await save()
+  assert.match(get('#sheetBody .warning').textContent,/deleted/)
+  assert.equal([...document.querySelectorAll('#sheetBody button')].some(node=>node.textContent==='View archived profile'),false)
+  assert.doesNotMatch(get('#hint').textContent,/Saved/)
 })

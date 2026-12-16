@@ -57,6 +57,9 @@ export class Recorder {
     this.active = false
     this.shotId = shotId
     this.gap = false
+    this.resumed = false
+    this.finished = false
+    this.superseded = false
     this.partial = false
     this.reason = ''
     this.scaleLost = false
@@ -66,6 +69,7 @@ export class Recorder {
     this.tailClosed = false
     this.verified = false
     this.upcoming = null
+    this.upcomingEvent = null
   }
 
   restore(record,plan) {
@@ -82,12 +86,20 @@ export class Recorder {
   }
 
   shotEvent(frame) {
+    if (frame.state === 'idle') this.upcoming = this.upcomingEvent = null
+    if (frame.shotId && frame.shotId !== this.shotId && this.active && this.shotId && (this.gap || this.resumed)) {
+      this.superseded = true
+      this.upcoming = frame.shotId
+      this.upcomingEvent = frame
+      return
+    }
     if (frame.shotId && frame.shotId !== this.shotId && ['pouring', 'preheating'].includes(frame.state)) {
-      if (this.active && this.shotId && this.gap) this.reset()
-      if (!this.active) { this.upcoming = frame.shotId; return }
+      if (!this.active || this.finished) { this.upcoming = frame.shotId; this.upcomingEvent = frame; return }
       this.shotId = frame.shotId
     }
     if (this.shotId && frame.shotId && frame.shotId !== this.shotId) return
+    if (frame.shotId) this.resumed = false
+    if (frame.state === 'finished' && this.shotId && frame.shotId === this.shotId) this.finished = true
     if (frame.scaleLost) this.scaleLost = true
     const decision = frame.decision
     if (['stop', 'abort', 'terminal'].includes(decision?.kind)) this.reason = decision.reason
@@ -96,7 +108,7 @@ export class Recorder {
 
   receive(frame, plan, scale) {
     const { state, substate } = frame.state
-    const isShot = state === 'espresso' || state === 'skipStep' && this.active
+    const isShot = state === 'espresso' || state === 'skipStep' && this.active && !this.superseded
     const timestamp = Date.parse(frame.timestamp)
     if (!Number.isFinite(timestamp)) return
     if (!isShot) {
@@ -108,10 +120,12 @@ export class Recorder {
       return
     }
     const prep = substate === 'preparingForShot'
-    if (!this.active || this.gap && prep && this.points.length) {
+    if (!this.active || this.superseded || this.gap && prep && this.points.length) {
+      const event = this.upcomingEvent
       this.reset(plan, this.upcoming)
       this.active = true
       this.partial = !prep && frame.profileFrame > 0
+      if (event?.shotId === this.shotId) this.shotEvent(event)
     }
     if (!this.plan && plan) this.plan = copy(plan)
     if (this.points.length && (substate === 'pouringDone' || substate === 'idle')) this.endedAt ??= timestamp
@@ -121,6 +135,7 @@ export class Recorder {
     if (previous && timestamp <= previous.timestamp) return
     const time = (timestamp - (this.points[0]?.timestamp ?? timestamp)) / 1000
     const gap = this.gap || Boolean(previous && timestamp - previous.timestamp > 850)
+    if (this.gap) this.resumed = true
     this.gap = false
     const sample = readSample(frame, this.plan, scale)
     this.points.push({ ...sample, time, gap })
@@ -181,12 +196,14 @@ function detectDrop(points) {
   let base = null
   let previous = null
   let missing = false
+  let stale = false
   let replaced = false
   let issue = ''
   let first = null
   let start = null
   let count = 0
   let lastScaleTime = -Infinity
+  let lastNet = null
   const stable = []
   const net = []
   for (const point of points) {
@@ -201,18 +218,21 @@ function detectDrop(points) {
     if (point.scaleTime != null) {
       if (point.scaleTime <= lastScaleTime) {
         if (!missing) net[net.length - 1] = net[net.length - 2] ?? null
+        stale = true
         continue
       }
       lastScaleTime = point.scaleTime
     }
     const dt = previous ? point.time - previous.time : 0
-    const maxRate = missing && dt > .85 ? 8 : 20
+    const lapse = missing || stale
+    const maxRate = lapse && dt > .85 ? 8 : 20
     const jump = previous && Math.abs(weight - previous.weight) > 2 + maxRate * dt
+    const fell = lapse && previous && previous.weight - weight > 2
     const zero = Math.abs(weight) < .5
     const tare = zero && base != null && Math.abs(base) >= .5
     previous = point
-    const resetDuringFlow = first != null && net[net.length - 2] > 2 && weight - base < .3
-    if (first != null && (jump || resetDuringFlow || weight < base - .5)) issue = 'changed'
+    const resetDuringFlow = first != null && lastNet > 2 && weight - base < .3
+    if (first != null && (jump || fell || resetDuringFlow || weight < base - .5)) issue = 'changed'
     if (issue === 'changed') continue
     if (first == null && (jump || tare || (missing && base != null && Math.abs(weight - base) > .25))) {
       replaced = Boolean(jump || tare)
@@ -220,7 +240,7 @@ function detectDrop(points) {
       stable.length = 0
       count = 0
     }
-    missing = false
+    missing = stale = false
     if (base == null) {
       if (zero) base = weight
       else if (replaced || (point.time <= 1 && !(point.phase > 0))) {
@@ -232,7 +252,7 @@ function detectDrop(points) {
       }
       if (base == null) continue
     }
-    net[net.length - 1] = Math.max(0,weight - (Math.abs(base) < .5 ? 0 : base))
+    net[net.length - 1] = lastNet = Math.max(0,weight - (Math.abs(base) < .5 ? 0 : base))
     if (first != null) continue
     if (weight < base + .3) { count = 0; continue }
     if (!count) start = point

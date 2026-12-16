@@ -89,16 +89,17 @@ export function journal(ui) {
     const processing = field(panel,t('处理方式'),bean?.processing)
     const notes = field(panel,t('风味笔记'),bean?.notes,'textarea')
     ui.protectForm(panel,'bean:'+(bean?.id || ''),[name,roaster,region,processing,notes],bean?.updatedAt)
-    submit(panel,t('保存咖啡豆'),async()=>{
+    submit(panel,t('保存咖啡豆'),async commit=>{
       if (!name.value.trim() || !roaster.value.trim()) throw Error(t('请填写豆名和烘焙商。'))
       const data = {name:name.value.trim(),roaster:roaster.value.trim(),region:region.value,processing:processing.value,notes:notes.value}
       let saved
       if (bean) {
         const path = 'beans/'+id(bean.id)
         const fresh = await request(path)
+        if (!commit()) return
         const patch = beanPatch(bean,fresh,data)
         saved = Object.keys(patch).length ? await request(path,'PUT',patch) : fresh
-      } else saved = await request('beans','POST',data)
+      } else if (commit()) saved = await request('beans','POST',data)
       if (panel.isConnected) saved?.id ? details(saved) : beans()
     })
   }
@@ -177,15 +178,16 @@ export function journal(ui) {
       }
     }
     ui.protectForm(panel,'batch:'+bean.id+':'+(batch?.id || ''),[roasted,level,weight],batch?.updatedAt)
-    submit(panel,t('保存批次'),async()=>{
+    submit(panel,t('保存批次'),async commit=>{
       if (!weight.value || !weight.checkValidity()) throw Error(t('请输入有效克数。'))
       const data = {roastDate:roasted.value ? roasted.value + 'T00:00:00Z' : null,roastLevel:level.value || null}
       if (batch) {
         const path = 'bean-batches/'+id(batch.id)
         const fresh = await request(path)
+        if (!commit()) return
         if (fresh.updatedAt !== batch.updatedAt || fresh.weightRemaining !== batch.weightRemaining) throw Error(t('库存有变，请重新打开批次。'))
         await request(path,'PUT',{...data,weightRemaining:+weight.value})
-      } else await request('beans/'+id(bean.id)+'/batches','POST',{...data,weight:+weight.value})
+      } else if (commit()) await request('beans/'+id(bean.id)+'/batches','POST',{...data,weight:+weight.value})
       if (panel.isConnected) details(bean)
     })
   }
@@ -212,9 +214,10 @@ export function journal(ui) {
       }
       ui.protectForm(panel,'grinder:'+(batch?.id || ''),[options,model,setting],context.grinderId)
       model.parentElement.hidden = options.value!=='new'
-      submit(panel,t('带入下一杯草稿'),async()=>{
+      submit(panel,t('带入下一杯草稿'),async commit=>{
         if (!gateway.workflowReady) throw Error(t('请先读取当前配方。'))
         if (options.value === 'new' && !model.value.trim()) throw Error(t('请填写磨豆机型号。'))
+        if (!commit()) return
         const grinder = options.value === 'new' ? await request('grinders','POST',{model:model.value.trim()}) : list.find(g=>g.id===options.value)
         if (!panel.isConnected) return
         const changes = {grinderSetting:setting.value.trim() || null}
@@ -583,15 +586,19 @@ export function journal(ui) {
       }
       const rating = field(panel,t('评分 · 0–10'),record.annotations?.enjoyment,'number',0,10,.1)
       const notes = field(panel,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
+      const written = notes.value
       ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
-      submit(panel,t('保存评分与笔记'),async()=>{
+      submit(panel,t('保存评分与笔记'),async commit=>{
         if (!rating.checkValidity()) throw Error(t('请填写 0 至 10 的分数。'))
         const fresh = await request(path)
+        if (!commit()) return
         if (fresh.updatedAt !== record.updatedAt || fresh.annotations?.enjoyment !== record.annotations?.enjoyment ||
             (fresh.annotations?.espressoNotes ?? fresh.shotNotes) !== (record.annotations?.espressoNotes ?? record.shotNotes)) {
           throw Error(t('记录已更新，请重新打开。'))
         }
-        await request(path,'PUT',{annotations:{enjoyment:rating.value ? +rating.value : null,espressoNotes:notes.value}})
+        const annotations = {enjoyment:rating.value ? +rating.value : null}
+        if (notes.value !== written) annotations.espressoNotes = notes.value
+        await request(path,'PUT',{annotations})
         invalidateUsage(gateway)
         if (panel.isConnected) {
           if (recap) close()
