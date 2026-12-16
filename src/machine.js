@@ -1,5 +1,5 @@
 import { t } from './i18n.js'
-import { operations } from './gateway.js'
+import { operations, steamCeiling } from './gateway.js'
 import { copy, one, pretty } from './recipe.js'
 
 const titles = { cleaning:'清洁', descaling:'除垢', steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam:'蒸汽', hotWater:'热水', flush:'冲洗', sleeping:'休眠', wake:'唤醒', tare:'秤归零' }
@@ -17,6 +17,7 @@ export function machineWarning(gateway) {
   if (!gateway.canStop) return ''
   if (gateway.machineDisconnected) return t('咖啡机已断开，请立即检查机身并手动停止，勿依赖按重停机。')
   if (!gateway.fresh) return t('机器数据中断，可尝试停止。请立即核对机器状态。')
+  if (gateway.unsettled) return t('启动请求可能仍会执行，请检查机器。')
   if (gateway.pending !== 'stop') return gateway.untracked ? t('Decaid 未跟踪本杯，不会自动停机。请手动停止。') : ''
   if (gateway.state === 'steam' && ['puffing','pausedSteam'].includes(gateway.snapshot?.state.substate)) {
     return t('蒸汽正在收尾，等待机器确认停机。')
@@ -42,7 +43,8 @@ export function machinePanel(ui,kind) {
   if (!gateway.workflowReady || !gateway.workflow[section]) return append('p',t('请等待读取机器参数。'),panel)
   const before = copy(gateway.workflow[section])
   const steam = kind === 'steam'
-  const ceiling = /bengle/i.test(gateway.info?.model) ? 165 : 160
+  const ceiling = steamCeiling(gateway.info)
+  const disabled = steam && !(before.targetTemperature >= 135 && before.targetTemperature <= ceiling)
   const fields = {
     targetTemperature: field(panel,steam ? t('蒸汽锅炉 °C') : t('目标温度 °C'),before.targetTemperature,'number',steam ? 135 : 1,steam ? ceiling : 100,1),
     duration: field(panel,t('最长时长 · 秒'),before.duration,'number',1,255,1)
@@ -70,11 +72,12 @@ export function machinePanel(ui,kind) {
   function refresh() {
     const dirty = Object.entries(fields).some(([key,input])=>+input.value !== before[key])
     save.disabled = !dirty
-    start.disabled = dirty || gateway.info?.GHC !== false || !(before.targetTemperature > 0 && before.duration > 0)
+    start.disabled = dirty || disabled || gateway.info?.GHC !== false || !(before.targetTemperature > 0 && before.duration > 0)
     if (gateway.settings?.gatewayMode !== 'tracking') {
       save.disabled = start.disabled = true
       message.textContent = t('请在设置 → 萃取与秤中选择跟踪模式。')
     } else if (dirty) message.textContent = t('先保存参数，再单独启动。更改会同步到 Decaid。')
+    else if (disabled) message.textContent = t('蒸汽温度须为 135–{max} °C，低于 135 °C 即关闭蒸汽。', {max:ceiling})
     else if (gateway.info?.GHC == null) message.textContent = t('未读到机头状态，请重新连接。')
     else if (gateway.info.GHC) message.textContent = t('请按机头的「')+name+t('」键启动。')
     else if (start.disabled) message.textContent = t('请先设置有效温度和时长。')

@@ -18,7 +18,7 @@ test('scheduled idle accepts verified settings and start but still enforces GHC 
     if (path==='settings') return Object.assign(settings,data)
     if (path==='machine/info') return host.info
     if (path==='workflow') return workflow
-    if (path==='machine/state') return {state:{state:host.state}}
+    if (path==='machine/state') return {state:{state:host.state},timestamp:new Date().toISOString()}
   }
   assert.equal(host.startBlock,'scale')
   host.latestScale=()=>({weight:0})

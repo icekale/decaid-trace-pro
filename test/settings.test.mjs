@@ -27,7 +27,7 @@ function mock() {
   const settings = { gatewayMode: 'disabled', keepAwake: false }
   const writes = []
   gateway.request = async (path, method, body) => {
-    if (path === 'machine/state') return { state: { state: gateway.state } }
+    if (path === 'machine/state') return { state: { state: gateway.state }, timestamp: new Date().toISOString() }
     assert.equal(path, 'settings')
     if (method === 'POST') {
       writes.push(body)

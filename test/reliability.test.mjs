@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Gateway } from '../src/gateway.js'
-import { patchOf, planOf } from '../src/recipe.js'
+import { Demo } from '../src/demo.js'
+import { localizedError } from '../src/i18n.js'
+import { fingerprint, patchOf, planOf } from '../src/recipe.js'
 import { Recorder, recordedPoints, recordedShot, summary } from '../src/session.js'
 import * as graph from '../src/graph.js'
 
@@ -59,6 +61,30 @@ test('validation and superseded writes are distinct from uncertain writes', asyn
     const error = await host.writeWorkflow({}).catch(e=>e)
     assert.equal(error.status,status)
     assert.equal(Boolean(error.writeUnconfirmed),status === 503)
+    fn.mock.restore()
+  }
+})
+
+test('a workflow write is confirmed only when the normalized response carries every requested value', async t => {
+  const host = connected('idle')
+  host.loadWorkflow = () => {}
+  const step = {name:'Hold',pump:'pressure',pressure:'9.0',seconds:30,temperature:93.5,sensor:'coffee',transition:'fast',volume:0}
+  const patch = {profile:{title:'Lever',beverage_type:'espresso',steps:[step]},context:{targetYield:42,beanBatchId:null}}
+  const saved = {id:'w',profile:{version:null,title:'Lever',notes:'',beverage_type:'espresso',steps:[{...step,pressure:9,exit:null,limiter:null,weight:null}]},context:{targetYield:42,targetDoseWeight:18}}
+  const respond = body => t.mock.method(globalThis,'fetch',async () => Response.json(body))
+  let fn = respond(saved)
+  assert.deepEqual(await host.writeWorkflow(patch),saved)
+  fn.mock.restore()
+  const variants = [
+    {...saved,context:{targetYield:36,targetDoseWeight:18}},
+    {...saved,context:{targetYield:42,beanBatchId:'old'}},
+    {...saved,profile:{...saved.profile,steps:[{...saved.profile.steps[0],pressure:6}]}},
+    {...saved,profile:{...saved.profile,steps:[saved.profile.steps[0],saved.profile.steps[0]]}}
+  ]
+  for (const variant of variants) {
+    fn = respond(variant)
+    const error = await host.writeWorkflow(patch).catch(e=>e)
+    assert.equal(error.writeUnconfirmed,true)
     fn.mock.restore()
   }
 })
@@ -171,17 +197,269 @@ test('stop confirmation waits for a subsequent idle snapshot and reports the fin
   host.notify = event => events.push(event)
   t.mock.property(globalThis,'WebSocket',class { close() {} })
   host.subscribe('machine','machine/snapshot')
-  const frame = state => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state},timestamp:stamp(1)})})
-  host.request = async () => frame('idle')
+  const frame = (state,index) => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state},timestamp:stamp(index)})})
+  host.request = async () => frame('idle',1)
   await host.stop()
   assert.equal(events.includes('stopped'),false)
-  frame('idle')
+  frame('idle',1)
+  assert.equal(events.includes('stopped'),false)
+  frame('idle',2)
   assert.equal(events.filter(event=>event === 'stopped').length,1)
   assert.equal(host.canStop,false)
   host.disconnect()
   const recorder = new Recorder()
   recorder.shotEvent({decision:{kind:'finalize',reason:'stoppingBackstop'}})
   assert.equal(recorder.reason,'stoppingBackstop')
+})
+
+test('an older idle snapshot delivered after Stop cannot confirm it or end the shot', async t => {
+  const host = connected()
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = () => {}
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  host.subscribe('machine','machine/snapshot')
+  const frame = (state,index) => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state,substate:'pouring'},timestamp:stamp(index)})})
+  frame('idle',0)
+  for (let i=1;i<=10;i++) frame('espresso',i)
+  host.request = async () => {}
+  await host.stop()
+  frame('idle',0)
+  assert.equal(host.state,'espresso')
+  assert.equal(host.pending,'stop')
+  frame('espresso',11)
+  assert.equal(host.canStop,true)
+  assert.equal(events.includes('stopped'),false)
+  frame('idle',12)
+  assert.equal(events.filter(event=>event === 'stopped').length,1)
+  host.disconnect()
+})
+
+const hostStamp = (ms,micro='417') => new Date(Date.UTC(2026,2,2,8) + ms).toISOString().slice(0,23) + micro
+
+test('a snapshot in the same millisecond that changes state is applied and an exact repeat is ignored', async t => {
+  const host = connected('idle')
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = () => {}
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  host.subscribe('machine','machine/snapshot')
+  const send = (state,timestamp) => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state,substate:'pouring'},timestamp})})
+  send('espresso',hostStamp(0,'100'))
+  send('espresso',hostStamp(120,'204'))
+  send('idle',hostStamp(120,'731'))
+  assert.equal(host.state,'idle')
+  send('espresso',hostStamp(120,'204'))
+  assert.equal(host.state,'idle')
+  send('espresso',hostStamp(500,''))
+  send('idle',hostStamp(500,''))
+  assert.equal(host.state,'idle')
+  const seen = events.length
+  send('idle',hostStamp(500,''))
+  assert.equal(events.length,seen)
+  host.disconnect()
+})
+
+test('a host clock that steps back costs one snapshot, not a machine or scale gap', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const host = new Gateway('http://localhost', () => {})
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = host.loadWorkflow = () => {}
+  host.connect()
+  const send = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  for (let i=0;i<4;i++) {
+    send('scale',{weight:10 + i,timestamp:hostStamp(i*250 - 100)})
+    send('machine',{state:{state:'espresso',substate:'pouring'},timestamp:hostStamp(i*250)})
+  }
+  assert.equal(host.latestScale().weight,13)
+  const back = -3600000
+  send('scale',{weight:20,timestamp:hostStamp(back + 1000)})
+  send('machine',{state:{state:'espresso',substate:'pouring'},timestamp:hostStamp(back + 1050)})
+  assert.equal(host.scale.weight,13)
+  send('scale',{weight:21,timestamp:hostStamp(back + 1100)})
+  send('machine',{state:{state:'idle',substate:'idle'},timestamp:hostStamp(back + 1300)})
+  assert.equal(host.state,'idle')
+  assert.equal(host.latestScale().weight,21)
+  t.mock.timers.tick(700)
+  assert.equal(events.includes('gap'),false)
+  assert.equal(host.fresh,true)
+  host.disconnect()
+})
+
+test('a machine snapshot replayed when the socket reconnects neither confirms Stop nor counts as fresh', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  const host = new Gateway('http://localhost', () => {})
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = host.loadWorkflow = () => {}
+  host.connect()
+  const send = state => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state,substate:'idle'},timestamp:stamp(index++)})})
+  let index = 1
+  send('idle')
+  for (let i=0;i<5;i++) send('espresso')
+  host.info = {serialNumber:'A'}
+  host.request = async () => {}
+  await host.stop()
+  host.links.get('machine').socket.onclose()
+  t.mock.timers.tick(650)
+  index = 1
+  send('idle')
+  assert.equal(events.includes('stopped'),false)
+  assert.equal(host.fresh,false)
+  index = 9
+  send('idle')
+  assert.equal(events.filter(event=>event === 'stopped').length,1)
+  host.disconnect()
+})
+
+test('fresh sleeping snapshots settle an unconfirmed start so Stop never sends a wake', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  for (const mode of ['expired','pending','checking']) {
+    const host = new Gateway('http://localhost', () => {})
+    host.loadInfo = host.loadWorkflow = () => {}
+    const writes = []
+    const info = Promise.withResolvers()
+    host.request = async (path,method) => {
+      if (method === 'PUT') writes.push(path)
+      if (mode === 'checking' && path === 'machine/info') return info.promise
+      return {serialNumber:'A'}
+    }
+    host.connect()
+    let index = 0
+    const frame = state => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state},timestamp:stamp(++index)})})
+    frame('idle')
+    host.info = {serialNumber:'A'}
+    Object.assign(host,{pending:'start',deadline:performance.now() + (mode === 'pending' ? 5000 : -1)})
+    if (mode !== 'pending') {
+      host.machineTime -= 3500
+      t.mock.timers.tick(350)
+      assert.equal(host.unconfirmedStart,true,mode)
+    }
+    const stopping = mode === 'checking' ? host.stop() : null
+    frame('sleeping')
+    frame('sleeping')
+    info.resolve({serialNumber:'A'})
+    if (stopping) await assert.rejects(stopping)
+    assert.equal(host.canStop,false,mode)
+    assert.equal(host.sleeping,true,mode)
+    await assert.rejects(host.stop())
+    assert.deepEqual(writes,[],mode)
+    host.disconnect()
+  }
+})
+
+test('a failed Stop that restores a pending start never lets a second Stop wake a sleeping machine', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  const host = connected('idle')
+  host.loadInfo = () => {}
+  host.subscribe('machine','machine/snapshot')
+  let index = 0
+  const frame = state => host.links.get('machine').socket.onmessage({data:JSON.stringify({state:{state},timestamp:stamp(++index)})})
+  frame('idle')
+  frame('idle')
+  Object.assign(host,{pending:'start',deadline:performance.now() + 5000})
+  const writes = []
+  host.request = async (path,method) => {
+    writes.push(path)
+    frame('sleeping')
+    frame('sleeping')
+    throw Object.assign(new Error('busy'),{status:503})
+  }
+  await assert.rejects(host.stop())
+  assert.equal(host.state,'sleeping')
+  assert.equal(host.pending,'start')
+  await assert.rejects(host.stop())
+  assert.deepEqual(writes,['machine/state/idle'])
+  host.disconnect()
+})
+
+test('an unanswered start keeps Stop and blocks another start until idle snapshots cover the settling time', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  t.mock.timers.enable({apis:['setInterval','setTimeout']})
+  let clock = 1000
+  t.mock.method(performance,'now',() => clock)
+  const host = new Gateway('http://localhost', () => {})
+  const events = []
+  host.notify = event => events.push(event)
+  host.loadInfo = host.loadWorkflow = () => {}
+  const workflow = new Demo(()=>{}).workflow
+  workflow.context.targetYield = 0
+  const key = fingerprint(workflow)
+  host.connect()
+  host.setWorkflow(workflow)
+  Object.assign(host,{info:{serialNumber:'A',GHC:false},settings:{gatewayMode:'tracking'}})
+  const writes = []
+  let latest, answer
+  host.request = async (path,method) => {
+    if (method === 'PUT') { writes.push(path); return answer() }
+    return {workflow,'machine/info':host.info,settings:host.settings,'machine/state':latest}[path]
+  }
+  let index = 0
+  const frame = state => {
+    clock += 250
+    latest = {state:{state,substate:'idle'},timestamp:stamp(++index)}
+    host.links.get('machine').socket.onmessage({data:JSON.stringify(latest)})
+    t.mock.timers.tick(250)
+  }
+  frame('idle')
+  frame('idle')
+  answer = () => Promise.reject(localizedError('等待 Decaid 超时'))
+  await assert.rejects(host.start(key))
+  await assert.rejects(host.start(key),/操作进行中/)
+  answer = () => null
+  await host.stop()
+  for (let i=0;i<36;i++) frame('idle')
+  assert.equal(events.includes('stopped'),false)
+  assert.equal(host.unsettled,true)
+  assert.equal(host.canStop,true)
+  assert.equal(host.busy,true)
+  await assert.rejects(host.start(key),/操作进行中/)
+  frame('flush')
+  for (let i=0;i<36;i++) frame('idle')
+  assert.equal(host.busy,true)
+  for (let i=0;i<8;i++) frame('idle')
+  assert.equal(host.busy,false)
+  assert.equal(host.canStop,false)
+  assert.equal(events.includes('stopped'),false)
+  await host.start(key)
+  assert.deepEqual(writes,['machine/state/espresso','machine/state/idle','machine/state/espresso'])
+  host.disconnect()
+})
+
+test('a scale reading outside the recorder window or older than the last one cannot satisfy start or tare', async t => {
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  const host = connected('idle')
+  const workflow = {profile:{title:'Lever',beverage_type:'espresso',tank_temperature:0,target_volume_count_start:1,
+    steps:[{name:'Hold',pump:'pressure',pressure:9,seconds:30,temperature:93,sensor:'coffee',transition:'fast',volume:0}]},context:{targetYield:36}}
+  Object.assign(host,{loadInfo:() => {},workflowReady:true,plan:planOf(workflow),info:{serialNumber:'A',GHC:false},settings:{gatewayMode:'tracking'}})
+  const writes = []
+  host.request = async (path,method) => {
+    if (method === 'PUT') writes.push(path)
+    return path === 'machine/state' ? {state:{state:'idle'},timestamp:stamp(36000)} : {serialNumber:'A',GHC:false}
+  }
+  host.subscribe('machine','machine/snapshot')
+  host.subscribe('scale','scale/snapshot')
+  const send = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  send('machine',{state:{state:'idle'},timestamp:stamp(35999)})
+  send('machine',{state:{state:'idle'},timestamp:stamp(36000)})
+  for (const index of [0,36030,35975]) {
+    send('scale',{weight:90,timestamp:stamp(index)})
+    assert.equal(host.latestScale(),null,index)
+    assert.equal(host.startBlock,'scale',index)
+    await assert.rejects(host.control('tare'),/主秤/)
+    host.clearScale()
+  }
+  send('scale',{weight:90,timestamp:stamp(36000)})
+  send('scale',{weight:12,timestamp:stamp(35999)})
+  assert.equal(host.latestScale().weight,90)
+  assert.equal(host.startBlock,'')
+  assert.deepEqual(writes,[])
+  await host.control('tare')
+  assert.deepEqual(writes,['scale/tare'])
 })
 
 test('a cup lift after the first drop leaves comparison cells blank even when the saved yield is zero', () => {
@@ -336,6 +614,7 @@ test('a device dropout preserves the current shot until another machine is ident
   const emit = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
   const device = (id,state) => emit('devices',{devices:[{id,state,type:'machine'}]})
   const frames = samples([0,0,0])
+  emit('machine',{...frames[0].machine,timestamp:stamp(-1)})
   emit('machine',frames[0].machine)
   device('machine-a','disconnected')
   assert.equal(host.machineId,'machine-a')
@@ -363,6 +642,7 @@ test('a shot that keeps pouring after host tracking ends asks for a manual stop 
   const { machineWarning } = await import('../src/machine.js')
   const host = connected('idle')
   const writes = []
+  t.after(() => host.disconnect())
   host.loadInfo = () => {}
   host.request = async (path,method = 'GET') => { if (method !== 'GET') writes.push(path) }
   t.mock.property(globalThis,'WebSocket',class { close() {} })
@@ -391,6 +671,7 @@ test('a shot that keeps pouring after host tracking ends asks for a manual stop 
   }
   host.disconnect()
   host.connect()
+  frame('espresso','pouring')
   frame('espresso','pouring')
   assert.equal(machineWarning(host),'')
   shot('idle',{shotId:null})
@@ -508,7 +789,7 @@ test('resume accepts fresh snapshots but checks identity before stopping without
   host.disconnect()
   host.connect()
   try {
-    host.links.get('machine').socket.onmessage({data:JSON.stringify(samples([0])[0].machine)})
+    for (const sample of samples([0,0])) host.links.get('machine').socket.onmessage({data:JSON.stringify(sample.machine)})
     assert.equal(host.fresh,true)
     assert.equal(host.lastSerial,'A')
     const writes = []

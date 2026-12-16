@@ -244,7 +244,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     }
     let before
     try {
-      before = await gateway.request('settings')
+      before = await gateway.loadSettings()
     } catch (error) {
       if (!title.isConnected) return
       message.textContent = error.message

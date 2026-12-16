@@ -3,6 +3,7 @@ import { checkPlan, fingerprint, metric, patchOf, planIssue, planOf, setFlowLimi
 
 export const idleState = state => state === 'idle' || state === 'schedIdle'
 export const operations = { steam: 'steamSettings', hotWater: 'hotWaterData', flush: 'rinseData' }
+export const steamCeiling = info => /bengle/i.test(info?.model) ? 165 : 160
 const maintenance = new Set(['cleaning','descaling','steamRinse','airPurge'])
 const sockets = { water: 'machine/waterLevels', machine: 'machine/snapshot', scale: 'scale/snapshot', shot: 'machine/shotState', workflow: 'app/events', devices: 'devices' }
 const unavailable = '连接已断开，请在机器上确认状态'
@@ -14,10 +15,11 @@ const timeouts = {
   wake: '唤醒状态未确认，请检查机器'
 }
 const recordDelays = [480, 1250, 3000, 6000]
+const settleTime = 10000
 const brightnessKey = 'trace-pro:pre-sleep-brightness'
 const startMessages = {
   offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
-  manual: '请按机头键', profile: '检查配方', scale: '等待电子秤'
+  manual: '请按机头键', profile: '检查配方', scale: '等待电子秤', upload: '配方未同步'
 }
 
 function savedBrightness() {
@@ -38,6 +40,28 @@ function unconfirmedWrite(error) {
 
 const stamp = info => JSON.stringify([info?.model, info?.serialNumber, info?.GHC])
 
+function hostTime(value) {
+  const parts = /^(.+T\d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$/.exec(value)
+  return parts ? Date.parse(parts[1] + parts[3]) + Number('0.' + (parts[2] || '0')) * 1000 : NaN
+}
+
+function advances(item, at, data, replays = false) {
+  if (!Number.isFinite(at)) return false
+  const next = item.mark == null ? !replays : at > item.mark || at === item.mark && data !== item.data
+  item.mark = at
+  item.data = data
+  return next
+}
+
+function reflects(value, patch) {
+  if (patch && typeof patch === 'object') {
+    return Boolean(value) && typeof value === 'object' && Array.isArray(value) === Array.isArray(patch) &&
+      (!Array.isArray(patch) || value.length === patch.length) && Object.keys(patch).every(key => reflects(value[key], patch[key]))
+  }
+  if (patch == null || value == null) return patch == value
+  return value === patch || typeof value !== typeof patch && value !== '' && patch !== '' && Number(value) === Number(patch)
+}
+
 export class Gateway {
   constructor(origin, notify) {
     this.origin = new URL(origin)
@@ -52,10 +76,14 @@ export class Gateway {
     this.workflowReady = false
     this.operation = ''
     this.pending = ''
+    this.attempt = 0
     this.unconfirmedStart = false
+    this.dispatch = null
+    this.preflight = null
     this.online = false
     this.machineId = null
     this.machineDisconnected = false
+    this.uploadFailure = null
     this.lastSerial = null
     this.stopInFlight = false
     this.records = new Map()
@@ -65,7 +93,9 @@ export class Gateway {
     this.displayRetry = null
     this.restoreBrightness = null
     this.machineTime = null
+    this.machineStamp = null
     this.scaleTime = null
+    this.scaleStamp = null
     this.scaleConnected = false
     this.state = ''
     this.sequence = ''
@@ -94,7 +124,12 @@ export class Gateway {
 
   get canStop() {
     return this.online && (this.dispensing || this.unconfirmedStart || this.pending === 'start' || this.pending === 'stop' ||
-      Object.prototype.hasOwnProperty.call(operations, this.pending))
+      Object.prototype.hasOwnProperty.call(operations, this.pending) || this.preflight === this.attempt ||
+      Boolean(this.dispatch) && !(this.fresh && this.state === 'sleeping'))
+  }
+
+  get unsettled() {
+    return Boolean(this.dispatch) && !this.dispensing && this.pending !== 'start' && !Object.prototype.hasOwnProperty.call(operations, this.pending)
   }
 
   get untracked() {
@@ -109,12 +144,19 @@ export class Gateway {
     return this.fresh && this.state === 'sleeping' && !this.canStop
   }
 
+  get profileUnsynced() {
+    const device = this.uploadFailure?.device
+    return Boolean(this.uploadFailure) && (device == null || device === this.machineId)
+  }
+
   latestScale() {
-    return this.online && this.scaleConnected && this.scaleTime != null && performance.now() - this.scaleTime < 1800 ? this.scale : null
+    const now = performance.now()
+    const age = this.machineStamp == null ? 0 : this.machineStamp + now - this.machineTime - this.scaleStamp
+    return this.online && this.scaleConnected && this.scaleTime != null && now - this.scaleTime < 1800 && age <= 1500 && age >= -750 ? this.scale : null
   }
 
   get busy() {
-    return Boolean(this.operation || this.pending || this.unconfirmedStart)
+    return Boolean(this.operation || this.pending || this.unconfirmedStart || this.dispatch)
   }
 
   get canWrite() {
@@ -128,6 +170,7 @@ export class Gateway {
   get startBlock() {
     if (!this.fresh || !this.info || !this.workflowReady || !this.settings) return 'offline'
     if (!this.idle) return 'busy'
+    if (this.profileUnsynced) return 'upload'
     if (this.settings.gatewayMode !== 'tracking') return 'tracking'
     if (this.info.GHC == null) return 'head'
     if (this.info.GHC) return 'manual'
@@ -184,6 +227,10 @@ export class Gateway {
         const message = timeouts[was] || '启动状态未确认，请检查机器，勿重复启动'
         this.notify('warning', t(message), () => t(message))
       }
+      if (this.dispatch?.lost != null && this.fresh && !this.dispensing && performance.now() - Math.max(this.since, this.dispatch.lost) > settleTime) {
+        this.dispatch = null
+        this.notify('status')
+      }
     }, 350)
     this.resync = setInterval(() => {
       if (!this.workflowReady) this.loadWorkflow()
@@ -214,6 +261,7 @@ export class Gateway {
   forgetMachine() {
     this.lastSerial = this.info?.serialNumber || this.lastSerial
     this.machineTime = null
+    this.machineStamp = null
     this.water = null
     this.generation++
     this.info = null
@@ -223,6 +271,7 @@ export class Gateway {
 
   clearScale() {
     this.scaleTime = null
+    this.scaleStamp = null
     this.scaleConnected = false
     this.scale = null
     this.notify('scale', null)
@@ -262,6 +311,17 @@ export class Gateway {
     } catch {}
   }
 
+  async loadSettings() {
+    const revision = this.settingsRevision
+    const generation = this.generation
+    const settings = await this.request('settings')
+    if (settings && typeof settings === 'object' && revision === this.settingsRevision && generation === this.generation) {
+      this.settings = settings
+      this.notify('status')
+    }
+    return settings
+  }
+
   subscribe(kind, route, delay = 650) {
     const epoch = this.epoch
     const url = new URL('/ws/v1/' + route, this.origin)
@@ -298,6 +358,14 @@ export class Gateway {
         item.revision = frame.data.revision
         this.setWorkflow(frame.data.workflow)
       } else if (kind === 'devices' && Array.isArray(frame.devices)) {
+        const status = frame.connectionStatus
+        if (status && typeof status === 'object') {
+          const failure = status.error?.kind === 'profileUploadFailed' ? { device: status.error.deviceId ?? null } : status.error ? this.uploadFailure : null
+          if (JSON.stringify(failure) !== JSON.stringify(this.uploadFailure)) {
+            this.uploadFailure = failure
+            this.notify('status')
+          }
+        }
         const scales = frame.devices.filter(device => device.type === 'scale' && device.state === 'connected')
         this.scaleName = scales.length === 1 ? scales[0].name : null
         const next = frame.devices.find(device => device.type === 'machine' && device.state === 'connected')?.id ?? null
@@ -323,24 +391,36 @@ export class Gateway {
         this.machineId = next
       } else if (kind === 'machine') {
         if (this.machineDisconnected) return
-        if (!frame.state?.state || !Number.isFinite(Date.parse(frame.timestamp))) return
+        const at = hostTime(frame.timestamp)
+        if (!frame.state?.state || !advances(item, at, message.data, true)) return
+        this.machineStamp = at
         const first = !this.fresh
         this.snapshot = frame
         this.machineTime = performance.now()
-        if (this.state !== frame.state.state || first) this.since = performance.now()
+        if (this.state !== frame.state.state || first) {
+          this.since = performance.now()
+          this.attempt++
+        }
+        const wasBrewing = this.brewing
         this.state = frame.state.state
         if (first) this.loadInfo()
-        if (this.dispensing || idleState(this.state)) this.unconfirmedStart = false
-        const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation
-        if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && this.state !== 'sleeping')) this.pending = ''
+        else if (this.brewing && !wasBrewing && this.pending !== 'start' && this.operation !== 'settings') this.loadSettings().catch(() => {})
+        const sleeping = this.state === 'sleeping'
+        if (first && !sleeping && savedBrightness()) this.setDisplayDimmed(false)
+        if (this.dispensing || idleState(this.state) || sleeping) this.unconfirmedStart = false
+        const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation && !this.dispatch
+        const starting = this.pending === 'start' || Object.prototype.hasOwnProperty.call(operations, this.pending)
+        if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && !sleeping) || (starting && sleeping)) this.pending = ''
         this.notify(kind, frame)
         if (stopped) this.notify('stopped')
       } else if (kind === 'scale') {
         if (frame.status === 'disconnected') { this.clearScale(); return }
         if (frame.status === 'connected') { this.scaleConnected = true; return }
-        if (metric(frame.weight) == null || !Number.isFinite(Date.parse(frame.timestamp))) return
+        const at = hostTime(frame.timestamp)
+        if (metric(frame.weight) == null || !advances(item, at, message.data)) return
         this.scaleConnected = true
         this.scaleTime = performance.now()
+        this.scaleStamp = at
         this.scale = frame
         this.notify(kind, frame)
       } else if (kind === 'shot') {
@@ -375,10 +455,23 @@ export class Gateway {
         this.restoreBrightness = level
         try { window.sessionStorage.setItem(brightnessKey, String(level)) } catch {}
         await this.request('display/brightness', 'PUT', {brightness:0}, 1500)
-      } else if (this.restoreBrightness) {
-        await this.request('display/brightness', 'PUT', {brightness:this.restoreBrightness}, 1500)
-        this.restoreBrightness = null
-        try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+      } else {
+        const saved = this.restoreBrightness ? null : savedBrightness()
+        if (saved) {
+          const display = await this.request('display', 'GET', undefined, 1500)
+          if (this.displayTask !== task) return
+          if (display?.platformSupported?.brightness && (display.requestedBrightness ?? display.brightness) === 0) this.restoreBrightness = saved
+          else {
+            try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+          }
+        }
+        if (this.restoreBrightness) {
+          const level = this.restoreBrightness
+          const display = await this.request('display/brightness', 'PUT', {brightness:level}, 1500)
+          if ((display?.requestedBrightness ?? display?.brightness) !== level) return
+          this.restoreBrightness = null
+          try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+        }
       }
     }).catch(() => {
       if (dimmed || this.displayTask !== task || !this.online) return
@@ -432,9 +525,10 @@ export class Gateway {
     if (!keys.length) return
     this.settingsRevision++
     this.operation = 'settings'
+    const mark = this.machineStamp
     try {
       const [current, snapshot] = await Promise.all([this.request('settings'), this.request('machine/state')])
-      if (generation !== this.generation || !this.idle || !idleState(snapshot?.state?.state)) throw localizedError(notIdle)
+      if (generation !== this.generation || !this.idle || !idleState(snapshot?.state?.state) || !(hostTime(snapshot.timestamp) >= mark)) throw localizedError(notIdle)
       this.settings = current
       if (keys.some(key => current[key] !== before[key])) throw localizedError('设置已在别处更改，请重新读取后再保存。')
       this.settings = null
@@ -458,8 +552,9 @@ export class Gateway {
     const generation = this.generation
     const identity = stamp(this.info)
     const serial = this.workflowSerial
+    const mark = this.machineStamp
     const [workflow, info, settings, snapshot] = await Promise.all(['workflow', 'machine/info', 'settings', 'machine/state'].map(path => this.request(path)))
-    if (generation !== this.generation || !this.idle || !this.workflowReady || !idleState(snapshot?.state?.state)) throw localizedError(notIdle)
+    if (generation !== this.generation || !this.idle || !this.workflowReady || !idleState(snapshot?.state?.state) || !(hostTime(snapshot.timestamp) >= mark)) throw localizedError(notIdle)
     if (identity !== stamp(info)) { this.loadInfo(); throw localizedError('机器状态已改变，请重新确认') }
     this.settings = settings
     if (!this.canWrite) throw localizedError('请先在 Decaid 开启 Tracking 模式')
@@ -476,12 +571,17 @@ export class Gateway {
     if (this.busy || !ready() || !this.info) throw localizedError(notIdle)
     const generation = this.generation
     const identity = stamp(this.info)
+    const attempt = this.attempt
+    const mark = this.machineStamp
     this.operation = 'control'
+    if (section && !update) this.preflight = attempt
     try {
       const paths = ['machine/state','machine/info']
       if (section) paths.push('settings','workflow')
       const [snapshot, info, settings, workflow] = await Promise.all(paths.map(path => this.request(path)))
-      if (generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || stamp(info) !== identity) throw localizedError('设备已改变，请重新确认')
+      if (attempt !== this.attempt && section && !update && this.preflight !== attempt) throw localizedError('已取消启动')
+      if (attempt !== this.attempt || generation !== this.generation || !ready() || snapshot?.state?.state !== this.state || !(hostTime(snapshot.timestamp) >= mark) ||
+          stamp(info) !== identity) throw localizedError('设备已改变，请重新确认')
       if (kind === 'tare') {
         if (!this.latestScale()) throw localizedError('请连接主秤')
         await this.request('scale/tare','PUT')
@@ -512,12 +612,43 @@ export class Gateway {
         }
         if (info.GHC !== false) throw localizedError('请核对机头控制状态')
         if (!(expected.duration > 0 && expected.targetTemperature > 0)) throw localizedError('请先设置温度与时长')
+        if (kind === 'steam' && !(expected.targetTemperature >= 135 && expected.targetTemperature <= steamCeiling(info))) {
+          throw localizedError('蒸汽温度须为 135–{max} °C，低于 135 °C 即关闭蒸汽。', {max:steamCeiling(info)})
+        }
       }
+      this.preflight = null
       this.pending = kind
       this.deadline = performance.now() + 6000
       this.notify('status')
-      await this.request('machine/state/' + (kind === 'wake' ? 'idle' : kind), 'PUT', undefined, 4000)
-    } finally { this.operation = '' }
+      if (section) await this.dispense(kind)
+      else await this.request('machine/state/' + (kind === 'wake' ? 'idle' : kind), 'PUT', undefined, 4000)
+    } finally {
+      this.operation = ''
+      this.preflight = null
+    }
+  }
+
+  async dispense(state) {
+    const job = { lost: null }
+    this.dispatch = job
+    let answered = false
+    try {
+      await this.request('machine/state/' + state, 'PUT', undefined, 30000)
+      answered = true
+      if (this.dispatch === job && this.pending === 'stop') {
+        this.pending = ''
+        this.notify('warning', t(timeouts.stop), () => t(timeouts.stop))
+      }
+    } catch (error) {
+      answered = error.status > 0
+      throw error
+    } finally {
+      if (this.dispatch === job) {
+        if (answered) this.dispatch = null
+        else job.lost = performance.now()
+      }
+      this.notify('status')
+    }
   }
 
   async loadSpecial(profile, key) {
@@ -555,7 +686,7 @@ export class Gateway {
       failure.status = error.status
       throw failure
     }
-    if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online) {
+    if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online || !reflects(result, patch)) {
       this.workflowReady = false
       this.loadWorkflow()
       throw unconfirmedWrite(localizedError('配方写入未确认，请在 Decaid 核对'))
@@ -569,23 +700,37 @@ export class Gateway {
     if (this.busy) throw localizedError('操作进行中')
     const block = this.startBlock
     if (block) throw localizedError(startMessages[block])
+    const attempt = this.attempt
     this.operation = 'start'
+    this.preflight = attempt
     try {
       await this.checkIdle(key)
       const refreshedBlock = this.startBlock
       if (refreshedBlock) throw localizedError(startMessages[refreshedBlock])
+      if (attempt !== this.attempt) throw localizedError(this.preflight === attempt ? '机器状态已改变，请重新确认' : '已取消启动')
+      this.preflight = null
       this.pending = 'start'
       this.deadline = performance.now() + 5000
       this.notify('status')
-      await this.request('machine/state/espresso', 'PUT', undefined, 4000)
+      await this.dispense('espresso')
     } catch (error) {
       if (this.pending === 'start' && error.status >= 400 && error.status < 500) this.pending = ''
       throw error
-    } finally { this.operation = '' }
+    } finally {
+      this.operation = ''
+      this.preflight = null
+    }
   }
 
   async stop() {
-    if (!this.canStop || this.stopInFlight || this.pending === 'stop') throw localizedError('请在机身检查并停止萃取')
+    if (!this.canStop || this.stopInFlight || this.pending === 'stop' || this.fresh && this.state === 'sleeping') throw localizedError('请在机身检查并停止萃取')
+    const preflight = this.preflight === this.attempt
+    this.attempt++
+    if (preflight) {
+      this.preflight = null
+      this.notify('status')
+      return
+    }
     const machineId = this.machineId
     const serial = this.info?.serialNumber || this.lastSerial
     const epoch = this.epoch
@@ -597,7 +742,8 @@ export class Gateway {
     try {
       if (!this.fresh || (!this.info && this.lastSerial)) {
         const info = await this.request('machine/info', 'GET', undefined, 1200)
-        if (!serial || info?.serialNumber !== serial || machineId !== this.machineId || epoch !== this.epoch || this.pending !== 'stop') {
+        if (!serial || info?.serialNumber !== serial || machineId !== this.machineId || epoch !== this.epoch || this.pending !== 'stop' ||
+            this.fresh && this.state === 'sleeping') {
           throw localizedError(unavailable)
         }
       }
