@@ -37,7 +37,7 @@ export function studio(options) {
   function button(parent,label,click,style='') {
     const node = append('button',label,parent,style)
     node.type = 'button'
-    node.onclick = click
+    node.onclick = event=>node.closest('.workspace')?.writing || click(event)
     return node
   }
   const drafts = new Map()
@@ -60,6 +60,8 @@ export function studio(options) {
     let revision = 0
     panel.remember = remember
     panel.revision = ()=>revision
+    panel.draft = ()=>JSON.stringify(drafts.get(key))
+    panel.saved = draft=>{if (panel.draft()===draft) drafts.delete(key)}
     panel.lock = locked=>{for (const input of inputs) input[input.tagName==='SELECT' ? 'disabled' : 'readOnly'] = locked}
     panel.discard = ()=>{revision++;drafts.delete(key)}
     panel.addEventListener('input',remember)
@@ -86,11 +88,12 @@ export function studio(options) {
       node.disabled = true
       const revision = panel.revision?.()
       const current = ()=>panel.revision?.()===revision
+      const draft = panel.draft?.()
       try {
         const saving = save(()=>current() && (panel.writing = true))
         panel.lock?.(true)
         await saving
-        if (current()) panel.discard?.()
+        if (current()) panel.saved?.(draft)
       }
       catch (err) { error(panel,err) }
       finally { panel.writing = false; panel.lock?.(false); node.disabled = false; draw() }
