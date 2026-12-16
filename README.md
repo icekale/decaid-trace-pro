@@ -1,14 +1,18 @@
 # Trace Pro for Decaid
 
-**[Download v0.7.2 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.2/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the 1080p demo](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.7.2 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.7.2/Decaid-Trace-Pro.zip)**　·　[简体中文说明](README.zh-CN.md)　·　[Watch the full demo (2 min 20 sec, 1080p with sound)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
 One Decaid skin includes **English and Simplified Chinese**, light and dark themes, and three layouts.
 
-![Live espresso chart, shot replay, profile selection, language switch and reference overlay in Trace Pro](media/trace-pro.gif)
+[![The handleless cup fills, then rewinds to first drop. Drag a pressure node and align two shots. Click for the full video with sound.](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-*The demo uses Decaid’s “Two spring lever machine to 9 bar” profile and simulated readings from MockDe1 and MockScale.*
+Click the animation to download the full video (MP4, 37 MB) with synthesized Mandarin narration, English and Chinese captions, and original music. Follow a Daybreak · Lever shot, then align it with another shot at first drop to compare their yields at the same flow time.
+
+**Chapters**　0:06 Profiles and beans · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Recap and inventory · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
+
+*Recorded in Trace Pro’s offline demo. The handleless cup is a preview. The v0.7.2 download shows a cup with a handle.*
 
 ## Changes in 0.7.2
 
@@ -87,11 +91,11 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-wid
 - **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
 - **Minimal**. The dot under the timer marks estimated first drop. The colored section shows flow time. Small charts track yield, pressure and cup flow. Short screens give priority to the large readings.
 
-[Watch the cup fill and replay a shot (10 seconds, offline demo, extraction at 3× speed)](media/trace-pro-cup.mp4)
+[Watch the cup fill at 3× speed, then replay first drop, peak pressure and decline (14 seconds with sound)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro-cup.mp4)
 
 | Classic · cup and chart | Minimal · time, yield, pressure and cup flow |
 | --- | --- |
-| ![Light Classic layout with the cup beside the pressure chart](media/en-classic-light.png) | ![Dark Minimal layout with four large readings](media/en-minimal-dark.png) |
+| ![Light Classic layout preview with the handleless cup beside the pressure chart](media/en-classic-light.png) | ![Dark Minimal layout with four large readings](media/en-minimal-dark.png) |
 
 - **Beans** tracks roast batches, roast date, grinder and setting. Select **Use batch** to prepare the next shot. Check remaining doses, reuse a grind setting and see the top-rated shot. The low-stock threshold defaults to 54 g. Use **Adjust stock** for corrections.
 - **Stock deduction** in Trace Pro is off by default. When DYE2 manages inventory, Trace Pro leaves deductions to DYE2. Otherwise confirm a deduction in the shot details or enable **Settings → Display → Deduct after a shot** on one device. Trace Pro uses the saved shot ID and the observed pouring stage, even without a scale. Keep the skin open through saving. Interrupted sessions or missing records can require a manual stock check. If a write is uncertain, check the batch balance. Decaid offers no atomic cross-device stock update.
