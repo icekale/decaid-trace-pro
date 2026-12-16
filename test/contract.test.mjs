@@ -412,3 +412,19 @@ test('a resumed stream keeps its own shot but never absorbs the next one in eith
     assert.ok(recorder.points.length && recorder.points.every(point=>point.time < 1),order)
   }
 })
+
+test('the next shot waits behind a finished cup until the machine closes its recording',()=>{
+  const recorder = new Recorder()
+  const plan=planOf(original)
+  recorder.receive(machine(0,2),plan,null)
+  recorder.shotEvent({shotId:'older',state:'pouring'})
+  recorder.shotEvent({shotId:'older',state:'finished'})
+  recorder.shotEvent({shotId:'next',state:'preheating'})
+  recorder.receive(machine(100,2),plan,null)
+  assert.equal(recorder.shotId,'older')
+  assert.equal(recorder.points.length,2)
+  recorder.receive(machine(200,0,{state:{state:'idle',substate:'idle'}}),plan,null)
+  recorder.receive(machine(60000,2),plan,null)
+  assert.equal(recorder.shotId,'next')
+  assert.equal(recorder.points.length,1)
+})

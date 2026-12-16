@@ -1382,6 +1382,34 @@ for (const delay of [0,1000,5000]) test('each shot saves independently with a de
   assert.equal(ui.writes.filter(path=>path.startsWith('bean-batches')).length,2)
 })
 
+test('a next shot preheating before the last idle frame keeps the finishing shot and both deductions',async t=>{
+  const ui=await page(t)
+  const shot=(state,id)=>ui.emit('machine/shotState',{state,shotId:id,event:'state'})
+  const pour=()=>{
+    ui.machine('espresso',0,'preparingForShot')
+    for (let i=0;i<30;i++) ui.machine('espresso',Math.max(i-10,0)*.3,'pouring')
+  }
+  const save=id=>{ui.api['shots/'+id]={id,workflow:ui.api.workflow,annotations:{actualDoseWeight:17.5,actualYield:5.7}}}
+  shot('preheating','one')
+  pour()
+  shot('finished','one')
+  shot('preheating','two')
+  ui.machine('idle',5.7)
+  save('one')
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,150.5)
+  assert.match(ui.get('#recap').textContent,/5.7 g/)
+  pour()
+  ui.machine('idle',5.7)
+  shot('finished','two')
+  save('two')
+  await ui.advance()
+  assert.equal(ui.stock.weightRemaining,133)
+  assert.equal(ui.rings(),2)
+  assert.deepEqual(ui.writes.filter(path=>path.startsWith('bean-batches')),['bean-batches/batch','bean-batches/batch'])
+  assert.doesNotMatch(ui.get('#recap').textContent,/核对库存/)
+})
+
 for (const mode of ['DYE2','no batch','no scale']) test('normal shot with '+mode+' avoids false warnings',async t=>{
   const ui=await page(t,{scale:mode!=='no scale',dye:mode==='DYE2',batch:mode!=='no batch'})
   for (const id of ['one','two','three']) {

@@ -58,6 +58,7 @@ export class Recorder {
     this.shotId = shotId
     this.gap = false
     this.resumed = false
+    this.finished = false
     this.partial = false
     this.reason = ''
     this.scaleLost = false
@@ -85,11 +86,12 @@ export class Recorder {
   shotEvent(frame) {
     if (frame.shotId && frame.shotId !== this.shotId && ['pouring', 'preheating'].includes(frame.state)) {
       if (this.active && this.shotId && (this.gap || this.resumed)) this.reset()
-      if (!this.active) { this.upcoming = frame.shotId; return }
+      if (!this.active || this.finished) { this.upcoming = frame.shotId; return }
       this.shotId = frame.shotId
     }
     if (this.shotId && frame.shotId && frame.shotId !== this.shotId) return
     if (frame.shotId) this.resumed = false
+    if (frame.state === 'finished' && this.shotId && frame.shotId === this.shotId) this.finished = true
     if (frame.scaleLost) this.scaleLost = true
     const decision = frame.decision
     if (['stop', 'abort', 'terminal'].includes(decision?.kind)) this.reason = decision.reason
