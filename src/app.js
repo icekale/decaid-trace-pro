@@ -299,7 +299,13 @@ function showReadings(view) {
   put(get('#yield'), yieldGoal > 0 ? t('目标 ') + pretty(yieldGoal) + ' g' : t('按重停机关闭'))
   const canWeigh = Number.isFinite(view.netYield)
   get('#weightBar').style.transform = 'scaleX(' + (canWeigh && yieldGoal > 0 ? clamp(weight / yieldGoal, 0, 1) : 0) + ')'
-  let status = canWeigh ? t('仅显示液重') : t('秤无数据')
+  let status = t('秤无数据')
+  if (canWeigh) status = t('仅显示液重')
+  else if (stale) status = t('信号中断')
+  else if (live && !inspector && scale) {
+    const starting = !point || (point.time <= 1 && !recorder.partial)
+    status = starting && !recorder.scaleLost && view.statsSummary.issue !== 'changed' ? t('等待出液') : t('液重待确认')
+  } else if (!missingCup && point?.weight != null) status = t('液重待确认')
   if (canWeigh && yieldGoal > 0) {
     const diff = yieldGoal - tenth(weight)
     const amount = Math.abs(diff) < .05 ? '<0.1' : one(Math.abs(diff))
@@ -1074,6 +1080,7 @@ get('#home').onclick = () => {
 get('#reconnect').onclick = reconnect
 function updatePreferences(patch) {
   Object.assign(preferences, patch)
+  if (patch.layout === 'simple') cursor = null
   if (patch.chime) void bell.prepare(true)
   if (Object.prototype.hasOwnProperty.call(patch, 'language') && resolveLanguage(preferences.language, navigator.language) !== language) {
     applyLanguage()

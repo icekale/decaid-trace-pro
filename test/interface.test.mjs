@@ -298,6 +298,45 @@ test('Classic follows net yield, stays beside the replay chart and clears on nex
   assert.equal(get('#cupPercent').textContent,'')
 })
 
+for (const language of ['zh','en']) test('online scale waits for net yield during preparation in '+language,async t=>{
+  const {get,machine}=await page(t,{language})
+  const waiting=language==='zh'?'等待出液':'Awaiting flow'
+  machine('idle',120)
+  await tick()
+  assert.equal(get('[data-read=weight]').textContent,'120.0')
+  machine('espresso',120,'preparingForShot')
+  await tick()
+  for (const layout of ['pro','classic','simple']) {
+    assert.equal(get('.screen').dataset.layout,layout)
+    assert.equal(get('#remaining').textContent,waiting)
+    assert.equal(get('[data-read=weight]').textContent,'—')
+    assert.equal(get('#weightBar').style.transform,'scaleX(0)')
+    if (layout==='classic') assert.equal(get('#cupMass').textContent,'—')
+    get('#layout').click()
+  }
+  machine('espresso',120,'pouring')
+  await tick()
+  assert.equal(get('#remaining').textContent,waiting)
+  for(let i=0;i<5;i++) machine('espresso',120,'pouring')
+  await tick()
+  assert.equal(get('[data-read=weight]').textContent,'0.0')
+  assert.equal(get('#remaining').textContent,language==='zh'?'还差 36.0 g':'Left 36.0 g')
+})
+
+test('a cup change with the scale online marks yield as uncertain',async t=>{
+  const {get,machine}=await page(t)
+  get('#layout').click()
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<20;i++) machine('espresso',i*.3,'pouring')
+  machine('espresso',120,'pouring')
+  await tick()
+  assert.equal(get('#remaining').textContent,'液重待确认')
+  assert.match(get('#hint').textContent,/换杯/)
+  assert.equal(get('#cupMass').textContent,'—')
+  assert.equal(get('#cupPercent').textContent,'')
+  assert.equal(get('#weightBar').style.transform,'scaleX(0)')
+})
+
 test('Classic uses net mass from an untared cup and drops stale data on scale loss',async t=>{
   const {get,emit,machine}=await page(t,{language:'en'})
   get('#layout').click()
@@ -315,6 +354,7 @@ test('Classic uses net mass from an untared cup and drops stale data on scale lo
   assert.equal(get('#cupMass').textContent,'—')
   assert.equal(get('#cupPercent').textContent,'')
   assert.equal(get('#cupRatio').textContent,'')
+  assert.equal(get('#remaining').textContent,'No scale')
   assert.equal(get('#action').disabled,false)
 })
 
@@ -350,6 +390,14 @@ test('Minimal opens the selected moment and restores the large readings on exit'
   get('#history').click()
   assert.equal(get('.screen').dataset.layout,'simple')
   assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'5.7')
+  drop.click()
+  get('#layout').click()
+  assert.equal(get('.screen').dataset.layout,'classic')
+  assert.equal(get('#cupMass').textContent,'0.3')
+  get('#layout').click()
+  assert.equal(get('.screen').dataset.layout,'simple')
+  assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'5.7')
+  assert.equal(drop.getAttribute('aria-pressed'),'false')
 })
 
 test('an event at the last frame stays pinned during flow until tapped again',async t=>{

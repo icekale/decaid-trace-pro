@@ -84,8 +84,8 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-width Pro chart. The sun or moon beside **Settings** changes the theme in one tap.
 
 - **Classic**. Tap the cup to enlarge it and tap again to shrink it. On tablets the chart stays beside the cup. On phones the enlarged cup uses the whole chart area. Net yield sets the level, the dashed line marks the goal and a check appears when you reach it. The stream follows cup flow and stays still with reduced motion enabled. Idle readings show scale weight. Each new shot starts with an empty cup.
-- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Tap the selected time again or choose **Exit replay** to return.
-- **Minimal**. The dot under the timer marks estimated first drop. The colored section shows flow time. Small charts track yield, pressure and cup flow when there is room below the readings.
+- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
+- **Minimal**. The dot under the timer marks estimated first drop. The colored section shows flow time. Small charts track yield, pressure and cup flow. Short screens give priority to the large readings.
 
 [Watch the cup fill and replay a shot (10 seconds, offline demo, extraction at 3× speed)](media/trace-pro-cup.mp4)
 

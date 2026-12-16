@@ -197,6 +197,8 @@ const english = {
   "目标 ": "Goal ",
   "按重停机关闭": "Weight stop off",
   "秤无数据": "No scale",
+  "等待出液": "Awaiting flow",
+  "液重待确认": "Yield uncertain",
   "还差 ": "Left ",
   "超出 ": "Over ",
   "仅显示液重": "Weight only",

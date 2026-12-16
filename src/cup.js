@@ -168,7 +168,8 @@ function paint(canvas, surface, goal, flow, time) {
   ctx.lineWidth = 2.5
   ctx.stroke()
   if (!(goal > 0)) return
-  const accent = getComputedStyle(canvas).getPropertyValue('--weight')
+  const colors = getComputedStyle(canvas)
+  const accent = colors.getPropertyValue('--weight').trim()
   ctx.lineWidth = Math.max(1.6,1/scale)
   ctx.strokeStyle = accent
   ctx.beginPath()
@@ -177,7 +178,7 @@ function paint(canvas, surface, goal, flow, time) {
   ctx.stroke()
   if (surface <= target) {
     oval(ctx,-106,target,9.5,9.5,accent)
-    ctx.strokeStyle = getComputedStyle(canvas).getPropertyValue('--paper')
+    ctx.strokeStyle = colors.getPropertyValue('--paper').trim()
     ctx.lineWidth = 2.2
     ctx.beginPath()
     ctx.moveTo(-110,target)
