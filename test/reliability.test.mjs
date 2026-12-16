@@ -225,13 +225,20 @@ test('a scale outage cannot hide a cup swap after first drop', () => {
 })
 
 test('a scale reset behind a few missing readings still invalidates yield', () => {
-  for (const missing of [0,1,3,9]) {
+  for (const [peak,resume] of [[5,0],[5,.3],[10,.5],[15,.9]]) for (const missing of [0,1,3,7,9]) {
+    const flow = Array.from({length:peak*10+1},(_,i)=>i/10)
+    const result = stats([...Array(50).fill(0),...flow,...Array(missing).fill(null),...[0,.1,.2,.3].map(value=>value+resume)])
+    const label = peak+' g, '+missing+' missing, resumed at '+resume
+    assert.equal(result.issue,'changed',label)
+    assert.equal(result.netWeight,null,label)
+    assert.equal(result.average,null,label)
+    if (missing) assert.equal(result.net[51+peak*10],null,label)
+  }
+  for (const resume of [4.6,5.4]) {
     const flow = Array.from({length:51},(_,i)=>i/10)
-    const result = stats([...Array(50).fill(0),...flow,...Array(missing).fill(null),0,.1,.2,.3])
-    assert.equal(result.issue,'changed',missing+' missing')
-    assert.equal(result.netWeight,null)
-    assert.equal(result.average,null)
-    if (missing) assert.equal(result.net[101],null)
+    const result = stats([...Array(50).fill(0),...flow,null,null,null,...[0,.1,.2,.3].map(value=>value+resume)])
+    assert.equal(result.issue,'',String(resume))
+    assert.equal(result.netWeight.toFixed(1),(resume+.3).toFixed(1))
   }
 })
 

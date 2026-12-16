@@ -214,11 +214,12 @@ function detectDrop(points) {
     const dt = previous ? point.time - previous.time : 0
     const maxRate = missing && dt > .85 ? 8 : 20
     const jump = previous && Math.abs(weight - previous.weight) > 2 + maxRate * dt
+    const fell = missing && previous && previous.weight - weight > 2
     const zero = Math.abs(weight) < .5
     const tare = zero && base != null && Math.abs(base) >= .5
     previous = point
     const resetDuringFlow = first != null && lastNet > 2 && weight - base < .3
-    if (first != null && (jump || resetDuringFlow || weight < base - .5)) issue = 'changed'
+    if (first != null && (jump || fell || resetDuringFlow || weight < base - .5)) issue = 'changed'
     if (issue === 'changed') continue
     if (first == null && (jump || tare || (missing && base != null && Math.abs(weight - base) > .25))) {
       replaced = Boolean(jump || tare)
