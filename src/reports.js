@@ -1,4 +1,4 @@
-import { countLabel, t } from './i18n.js'
+import { countLabel, dateLocale, t } from './i18n.js'
 import { clamp, one, pretty, shortName } from './recipe.js'
 import { analyze, detailsFor, deviation, exportCsv, metadata, seriesAt, statsFor } from './analysis.js'
 
@@ -99,7 +99,7 @@ export function compareShots(ui,a,b,comparison,back) {
   button(panel,t('返回历史'),back)
   const shots = [a,b]
   for (const [i,shot] of shots.entries()) {
-    const name = (i ? 'B · ' : 'A · ')+shortName(shot.title)+' · '+new Date(shot.record.timestamp).toLocaleString()
+    const name = (i ? 'B · ' : 'A · ')+shortName(shot.title)+' · '+new Date(shot.record.timestamp).toLocaleString(dateLocale())
     const line = append('div','',panel,'pair-key')
     append('strong',name,line)
     button(line,t('设为参考'),()=>{ui.setGhost(shot);ui.close()}).disabled = !shot.points.length
@@ -177,7 +177,7 @@ function shareImage(ui,panel,shot) {
   graph(plot,[shot],'pressure',false,null)
   pen.drawImage(plot,45,280)
   plot.remove()
-  pen.fillText(new Date(shot.record.timestamp).toLocaleString(),60,780)
+  pen.fillText(new Date(shot.record.timestamp).toLocaleString(dateLocale()),60,780)
   const url = image.toDataURL('image/png')
   const preview = ui.append('img','',panel,'share-card')
   preview.alt = t('萃取总结')
@@ -261,7 +261,7 @@ export async function trends(ui,back,days=7) {
       day.setDate(day.getDate()+i)
       const n = counts.get(day.toDateString()) || 0
       const bar = append('div','',chart)
-      bar.title = day.toLocaleDateString()+' · '+countLabel(n,'杯')
+      bar.title = day.toLocaleDateString(dateLocale())+' · '+countLabel(n,'杯')
       const fill = append('span',n || '',bar)
       fill.style.height = 74*n/max+'%'
       append('small',days===7 || i%5===0 || i===29 ? day.getDate() : '',bar)

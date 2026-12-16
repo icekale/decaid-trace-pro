@@ -4,7 +4,7 @@
 
 想复现上次最好喝的那杯？在 Decaid 里打开 Trace Pro，把那杯的曲线叠在本杯上。拖到压力开始下降的位置，就能看到当时的进水、杯流和液重。点选对应阶段，直接在图上改下一杯的目标。
 
-一个 ZIP 包含**简体中文和 English**，支持亮暗一键切换，提供专业、经典和极简三种布局。
+[0.7.5 试用版](downloads/Decaid-Trace-Pro.zip)包含**简体中文、繁體中文和 English**，支持亮暗一键切换，提供专业、经典和极简三种布局。v0.7.4 正式版提供简体中文和英文。
 
 [![无柄杯中的液面随出液升高，回看首滴、拖动保压节点，再对齐两杯曲线。点击获取有声演示](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
@@ -84,7 +84,11 @@
 
 ### 首次使用
 
-**切换语言**　右上角点 **设置 → 界面与读数 → 语言**。如果首次打开是英文，点 **Settings → Display → Language → 简体中文**。默认跟随设备语言，中文环境显示简体中文，其他环境显示英文。
+**切换语言**　右上角点 **设置 → 界面与读数 → 语言**。英文界面点 **Settings → Display → Language**。手动选择的语言会保存在当前设备上。
+
+**繁體中文**　安裝 0.7.5 試用版後，在 **設定 → 介面與讀數 → 語言** 選擇 **繁體中文**。曲線庫可用繁體中文、簡體中文、原名或作者搜尋。自訂曲線名稱、咖啡豆資料及筆記會保留原文。
+
+**跟随系统**　系统语言为繁体中文或粤语时，默认使用繁体中文。明确指定简体字时优先使用简体中文。其他中文环境使用简体中文，其余语言使用英文。
 
 **离线试用**　在 Decaid 断开咖啡机，再点 **设置 → 关于与帮助 → 进入离线演示**。选一条曲线，模拟萃取，再去历史里看这杯的记录。退出演示会清空示例数据，保留显示偏好。
 
@@ -176,4 +180,4 @@ npm test
 npm run build
 ```
 
-构建可复现，输出 [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip)，内含双语资源、本地字体及[字体与图标许可](src/FONT-LICENSES.txt)。
+构建可复现，输出 [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip)，内含三种语言的资源、本地字体及[字体与图标许可](src/FONT-LICENSES.txt)。

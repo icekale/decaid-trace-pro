@@ -1,6 +1,7 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Inter,'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif;line-height:1.35;-webkit-font-smoothing:antialiased;color:var(--foreground,#1b1e23);font-variant-numeric:tabular-nums}
 main{max-width:1680px;width:100%;margin:0 auto}
+body:lang(zh-Hant){font-family:-apple-system,BlinkMacSystemFont,Inter,'PingFang HK','Noto Sans CJK HK','Microsoft JhengHei','PingFang TC',sans-serif}
 button,input,select{color:inherit;font:inherit;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button{margin:0;padding:0;border:0;background:none;cursor:pointer;line-height:1.25;letter-spacing:inherit;white-space:nowrap;text-align:inherit;user-select:none}
 select{cursor:pointer}button:hover{filter:brightness(1.13)}button:active{opacity:.79}button:disabled{opacity:.35;cursor:default;filter:none}
@@ -628,6 +629,7 @@ textarea.entry { min-height:78px; resize:vertical }
 @container (min-width:600px) and (max-width:899px) {
   #workbar #demo { max-width:11cqw; white-space:normal; padding:1px 4px }
   #workbar #beans { max-width:12cqw }
+  :lang(zh-Hant) #workbar #beans { max-width:max(82px,12cqw) }
   #slots button { padding-inline:2px }
   .screen #workbar button { padding-inline:4px }
 }

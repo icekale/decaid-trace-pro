@@ -81,11 +81,12 @@ test('statistics exclude missing ratings and doses, preserve zero ratings and gr
 test('v2 backups round-trip display controls, keeping automatic deduction local',async()=>{
   let saved
   const host = {request:async(path,method,data)=>method==='POST' ? saved=data : saved}
-  const preferences = {...defaults('unified'),layout:'classic',hidden:['goal'],autoStock:true,focus:true,lowStock:72}
+  const preferences = {...defaults('unified'),language:'zh-Hant',layout:'classic',hidden:['goal'],autoStock:true,focus:true,lowStock:72}
   const library = {pins:Array(5).fill(null),stars:['profile'],recent:[]}
   await saveBookmarks(host,{preferences,library,best:[],reference:'id'})
   const loaded = await loadBookmarks(host)
   assert.equal(saved.version,2)
+  assert.equal(loaded.preferences.language,'zh-Hant')
   assert.equal(loaded.preferences.focus,true)
   assert.equal(loaded.preferences.autoStock,false)
   assert.equal(loaded.reference,'id')

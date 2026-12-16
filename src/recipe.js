@@ -1,4 +1,5 @@
 import { language, t } from './i18n.js'
+import { traditional } from './zh-Hant.js'
 import { titles } from './catalog.js'
 
 const contextKeys = ['beanBatchId', 'coffeeName', 'coffeeRoaster', 'grinderId', 'grinderModel', 'grinderSetting', 'grinderBurrs', 'grinderRpm']
@@ -319,13 +320,13 @@ export function segments(plan) {
   })
 }
 
-const demoTitles = { 'Daybreak · Lever':'晨光 · 杠杆', 'Light · Low pressure':'轻盈 · 低压', 'Gentle lungo':'柔和长萃' }
+const profileTitles = { ...titles, 'Daybreak · Lever':'晨光 · 杠杆', 'Light · Low pressure':'轻盈 · 低压', 'Gentle lungo':'柔和长萃' }
 
-export function shortName(value) {
+export function shortName(value, locale = language) {
   const title = String(value || '').trim()
-  if (language === 'en') return title
-  if (Object.prototype.hasOwnProperty.call(demoTitles, title)) return demoTitles[title]
-  return Object.prototype.hasOwnProperty.call(titles, title) ? titles[title] : title
+  if (locale === 'en' || !Object.prototype.hasOwnProperty.call(profileTitles, title)) return title
+  const name = profileTitles[title]
+  return locale === 'zh-Hant' ? traditional[name] : name
 }
 
 const stageNames = new Map([
@@ -360,11 +361,11 @@ export function stageName(value) {
   if (language === 'en') return name
   const key = name.toLowerCase()
   const numbered = key.match(/^(.+?) #?(\d+[ab]?)$/)
-  if (numbered && stageNames.has(numbered[1])) return stageNames.get(numbered[1]) + ' ' + numbered[2]
-  if (stageNames.has(key)) return stageNames.get(key)
-  return name.replace(/^scan ([\d.]+) ml\.s$/i, '扫描 $1 mL/s')
-    .replace(/^(\d+) bar hold$/i, '保压 $1 bar')
-    .replace(/^hold at ([\d.]+) ml\/s$/i, '恒流 $1 mL/s')
+  if (numbered && stageNames.has(numbered[1])) return t(stageNames.get(numbered[1])) + ' ' + numbered[2]
+  if (stageNames.has(key)) return t(stageNames.get(key))
+  return name.replace(/^scan ([\d.]+) ml\.s$/i, t('扫描') + ' $1 mL/s')
+    .replace(/^(\d+) bar hold$/i, t('保压') + ' $1 bar')
+    .replace(/^hold at ([\d.]+) ml\/s$/i, t('恒流') + ' $1 mL/s')
     .replace(/^(\d+) mlps$/i, '$1 mL/s')
     .replace(/^(\d+)c$/i, '$1 °C')
 }

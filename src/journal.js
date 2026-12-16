@@ -1,5 +1,5 @@
 import { dyeManagesStock, beanPatch, remaining, saveMark, shotDose, deduct } from './inventory.js'
-import { countLabel, language, t } from './i18n.js'
+import { countLabel, dateLocale, t } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
 import { analyze, detailsFor, invalidateUsage, metadata, statsFor } from './analysis.js'
 import { compareShots, exportActions, numbers, ratioText, trends } from './reports.js'
@@ -7,7 +7,7 @@ import { weightNotice } from './session.js'
 
 const id = encodeURIComponent
 const compact = items => items.filter(Boolean).join(' · ')
-const date = value => new Date(value).toLocaleString(language === 'en' ? 'en-GB' : 'zh-CN',{hour12:false})
+const date = value => new Date(value).toLocaleString(dateLocale(),{hour12:false})
 const contextLine = ctx => compact([ctx.coffeeName,ctx.grinderModel,ctx.grinderSetting && t('刻度 ') + ctx.grinderSetting])
 const doseLine = plan => pretty(plan.dose) + ' → ' + pretty(plan.weight) + ' g'
 const roastDay = batch => batch.roastDate?.slice(0,10) || ''

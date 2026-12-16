@@ -110,8 +110,8 @@ export function categoryIds(profile) {
   const ids = [Object.prototype.hasOwnProperty.call(uses, profile.beverage_type) ? profile.beverage_type : 'other']
   if (profile.beverage_type !== 'espresso') return ids
   const steps = profile.steps || []
-  if (/lever|leva|londonium|LRv|杠杆/i.test(profile.title)) ids.push('lever')
-  if (/allong|lungo|长萃/i.test(profile.title)) ids.push('lungo')
+  if (/lever|leva|londonium|LRv|杠杆|槓桿/i.test(profile.title)) ids.push('lever')
+  if (/allong|lungo|长萃|長萃/i.test(profile.title)) ids.push('lungo')
   const start = Number(profile.target_volume_count_start) || 0
   const extraction = start < steps.length ? steps.slice(start) : steps
   const hasFlow = extraction.some(step => step.pump === 'flow' && +step.flow > 0)

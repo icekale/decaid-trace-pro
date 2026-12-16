@@ -4,7 +4,7 @@
 
 Trace Pro puts the target, the shot you just pulled and a reference shot on one chart. Find where pressure fell away, check the cup flow at that moment, then edit the next shot directly on the curve.
 
-One Decaid skin includes **English and Simplified Chinese**, light and dark themes, and three layouts.
+The [0.7.5 preview](downloads/Decaid-Trace-Pro.zip) includes **English, Simplified Chinese and Traditional Chinese**, light and dark themes, and three layouts. The v0.7.4 release includes English and Simplified Chinese.
 
 [![The handleless cup fills, then rewinds to first drop. Drag a pressure node and align two shots. Click for the full video with sound.](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
@@ -84,7 +84,9 @@ When you see **Skin installed from GitHub**, select **Trace Pro · 全景调压*
 
 ### First use
 
-**Language**　Choose **Settings → Display → Language**. If the screen opens in Chinese, use **设置 → 界面与读数 → 语言 → English**. The default follows the device, with English for languages other than Chinese.
+**Language**　Choose **Settings → Display → Language → 繁體中文** for Traditional Chinese. To switch to English, use **設定 → 介面與讀數 → 語言 → English** or **设置 → 界面与读数 → 语言 → English**.
+
+**System default**　Traditional Chinese and Cantonese locales use Traditional Chinese. An explicit Simplified Chinese script takes priority. Other Chinese locales use Simplified Chinese, and other languages use English. Your manual choice is saved on this device.
 
 **Offline demo**　Disconnect the machine in Decaid and select **Settings → About → Enter demo**. Try a profile, pull a simulated shot and open History. Exiting clears the sample data and keeps your display preferences.
 
@@ -176,4 +178,4 @@ npm test
 npm run build
 ```
 
-The reproducible build writes [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip) with both languages, local fonts and [font and icon licenses](src/FONT-LICENSES.txt).
+The reproducible build writes [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip) with all three languages, local fonts and [font and icon licenses](src/FONT-LICENSES.txt).
