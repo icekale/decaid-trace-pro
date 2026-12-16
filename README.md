@@ -159,7 +159,9 @@ Apply any filters first, then open **History → Manage**. Choose shots individu
 
 You can also export a page, a pair or a reporting period as CSV or JSON. Open a single shot for a PNG pressure chart. In a WebView that blocks downloads, select the text or save the image from the preview.
 
-**History → Auto-cleanup** can keep the last 7, 30, 90, 180 or 365 days. Cleanup starts as soon as the machine is idle and checks every 24 hours. Keep Trace Pro in the foreground. A missed check runs when the idle dashboard is next visible. Open the same menu to see the last result or turn cleanup off.
+**History → Auto-cleanup** can keep the last 7, 30, 90, 180 or 365 days. Review the preview, tap **Enable auto-cleanup**, then **Allow auto-cleanup** in Trace Pro. No system file permission is needed. You can save a rule even if no shots have expired or the machine is asleep or heating. After a connection change, tap **Reload** to review a fresh preview. Select a new period if you switched machines.
+
+Cleanup runs only while Trace Pro is in the foreground and the machine is idle. It checks every 24 hours after the first run. A missed check runs when the idle dashboard is next visible. Open the same menu to see the active rule and last result or turn cleanup off.
 
 Cleanup permanently deletes expired espresso records, samples, ratings and notes for the selected machine from Decaid, including shots outside the current filters. Stock deductions stay in effect. It keeps the latest shot, the dashboard replay, best shots and the reference on this device. It skips records without a valid timestamp or matching machine serial number. Cleanup settings stay in this browser and protection uses local marks. Unconfirmed deletions are retried at the next check.
 
