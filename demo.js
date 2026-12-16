@@ -105,6 +105,7 @@ export class Demo extends Gateway {
     this.origin = Date.now()
     this.state = state
     this.pending = ''
+    this.sequence = state === 'espresso' ? 'pouring' : 'idle'
     if (state === 'espresso') {
       this.mass = 0
       this.shot = {id:String(this.origin),timestamp:new Date(this.origin).toISOString(),workflow:copy(this.workflow),measurements:[],annotations:{}}

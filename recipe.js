@@ -9,6 +9,7 @@ export const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 export const tenth = value => Math.round(value * 10) / 10
 export const one = value => Number.isFinite(value) ? tenth(value).toFixed(1) : '—'
 export const pretty = value => Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '—'
+export const reachedGoal = (mass, goal) => goal > 0 && mass / goal * 100 + 1e-9 >= 100
 export const units = { flow: 'mL/s', pressure: 'bar' }
 export const control = { flow: '控流', pressure: '控压' }
 export const exits = { time: '仅时间', 'pressure-over': '压力 >', 'pressure-under': '压力 <', 'flow-over': '进水 >', 'flow-under': '进水 <' }
@@ -17,6 +18,9 @@ export const exitKey = step => step.exit ? step.exit.type + '-' + step.exit.cond
 export const metric = value => typeof value === 'number' && Number.isFinite(value) ? value : null
 const numeric = value => value == null || value === '' ? null : metric(Number(value))
 const within = (value, min, max) => numeric(value) !== null && +value >= min && +value <= max
+let flowLimit = 12
+export const setFlowLimit = value => { flowLimit = value }
+export const limitCeiling = step => step.pump === 'pressure' ? flowLimit : 12
 const modes = ['pressure', 'flow']
 const equal = (first, second) => JSON.stringify(first) === JSON.stringify(second)
 
@@ -92,7 +96,7 @@ export function planIssue(plan) {
     if (!within(step.volume, 0, 1023) || step.weight != null && !within(step.weight, 0, 500)) return stageIssue(index, '体积或阶段液重无效')
     if (step.exit && (!modes.includes(step.exit.type) || !['over', 'under'].includes(step.exit.condition) ||
         !within(step.exit.value, 0, 12))) return stageIssue(index, '退出条件无效')
-    if (step.limiter && (!within(step.limiter.value, 0, 12) || !within(step.limiter.range, 0, 15.9))) return stageIssue(index, '上限无效')
+    if (step.limiter && (!within(step.limiter.value, 0, limitCeiling(step)) || !within(step.limiter.range, 0, 15.9))) return stageIssue(index, '上限无效')
   }
   if (!profile.steps.some(step => +step.seconds > 0)) return () => t('至少一段需要有效时长')
   return null
@@ -105,7 +109,8 @@ export function baseline(plan) {
 export function temperatureRange(plan) {
   const degrees = plan.profile.steps.map(step => +step.temperature).filter(value => value >= 50)
   const anchor = baseline(plan)
-  return degrees.length ? [Math.max(50, 50 + anchor - Math.min(...degrees)), Math.min(100, 100 + anchor - Math.max(...degrees))] : [50, 100]
+  const half = (value, round) => Math[round](Math.round(value * 100) / 50) / 2
+  return degrees.length ? [Math.min(anchor, Math.max(50, half(50 + anchor - Math.min(...degrees), 'ceil'))), Math.max(anchor, Math.min(100, half(100 + anchor - Math.max(...degrees), 'floor')))] : [50, 100]
 }
 
 export function changeTemp(plan, value) {

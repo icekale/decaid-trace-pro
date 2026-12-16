@@ -59,6 +59,10 @@ const dosePath = 'store/trace-pro/dose-'
 const otherDevice = '库存由另一台设备管理。'
 const uncertain = '扣减结果待核对，请在批次中检查余量。'
 const token = () => Date.now() + '-' + Math.random().toString(36).slice(2)
+const read = (host, path) => host.request(path).catch(error => {
+  if (error.status === 404) return null
+  throw error
+})
 
 function deviceId(host) {
   if (host.stockDevice) return host.stockDevice
@@ -71,7 +75,7 @@ function deviceId(host) {
 }
 
 export async function stockOwner(host) {
-  const owner = await host.request(ownerPath)
+  const owner = await read(host,ownerPath)
   if (!owner) return 'none'
   if (!owner.device) return 'disabled'
   return owner.device === deviceId(host) ? 'local' : 'remote'
@@ -93,7 +97,7 @@ async function archived(host,id) {
   for (const block of blocks) {
     if (!block.startsWith('archive-')) continue
     if (!host.stockArchive.has(block)) {
-      const ids = await host.request(archivePath+'/'+encodeURIComponent(block))
+      const ids = await read(host,archivePath+'/'+encodeURIComponent(block))
       if (!Array.isArray(ids)) throw localizedError(uncertain)
       host.stockArchive.set(block,new Set(ids))
     }
@@ -118,11 +122,11 @@ export async function compactStock(host, now = Date.now()) {
   if (!ids.length) return
   const path = archivePath+'/archive-'+token()
   await host.request(path,'POST',ids)
-  const stored = await host.request(path)
+  const stored = await read(host,path)
   if (JSON.stringify(stored)!==JSON.stringify(ids)) throw localizedError(uncertain)
   for (const id of ids) {
     const key = dosePath+encodeURIComponent(id)
-    if ((await host.request(key))?.done) await host.request(key,'DELETE')
+    if ((await read(host,key))?.done) await host.request(key,'DELETE')
   }
 }
 
@@ -137,7 +141,7 @@ async function applyDose(host,record,automatic) {
   const key = dosePath + encodeURIComponent(record.id)
   const path = 'bean-batches/' + encodeURIComponent(batch)
   async function alreadyDone() {
-    const marker = await host.request(key)
+    const marker = await read(host,key)
     if (marker?.done) return true
     if (marker) throw localizedError(uncertain)
     return archived(host,record.id)
@@ -164,7 +168,7 @@ async function applyDose(host,record,automatic) {
       const owner = await stockOwner(host)
       if (owner==='remote' || automatic && owner!=='local') throw localizedError(uncertain)
     }
-    if ((await host.request(key))?.token !== entry.token) throw localizedError(uncertain)
+    if ((await read(host,key))?.token !== entry.token) throw localizedError(uncertain)
     const result = await host.request(path,'PUT',{weightRemaining})
     if (result?.weightRemaining !== weightRemaining) throw localizedError(uncertain)
     await host.request(key,'POST',{...entry,done:true})
