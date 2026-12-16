@@ -261,6 +261,17 @@ export class Gateway {
     } catch {}
   }
 
+  async loadSettings() {
+    const revision = this.settingsRevision
+    const generation = this.generation
+    const settings = await this.request('settings')
+    if (settings && typeof settings === 'object' && revision === this.settingsRevision && generation === this.generation) {
+      this.settings = settings
+      this.notify('status')
+    }
+    return settings
+  }
+
   subscribe(kind, route, delay = 650) {
     const epoch = this.epoch
     const url = new URL('/ws/v1/' + route, this.origin)

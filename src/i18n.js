@@ -328,6 +328,7 @@ const english = {
   "机器数据中断。请立即在机身确认并按需停机。": "Machine signal lost. Check the machine now and stop it if needed.",
   "秤数据中断，请勿依赖按重停机。请观察液重，必要时手动停止。": "Scale signal lost. Watch the yield and stop manually if needed.",
   "完整网关模式：请手动停止，不要依赖按重停机。": "Full mode. Stop manually. Weight-based stopping is unreliable.",
+  "未读到网关模式：必要时请手动停止，不要依赖按重停机。": "Gateway mode unknown. Be ready to stop manually. Weight-based stopping is unreliable.",
   "未确认写入结果。请检查机器与配方，核对后在「说明」中重新读取。": "Write unconfirmed. Check the machine and recipe, then reload under Help.",
   "请关注机器实际状态，点停止可提前结束。": "Watch the machine. Tap Stop to finish early.",
   "Decaid 配方已改变，草稿未覆盖它。点「还原」读取新配方。": "The recipe changed in Decaid. Tap Revert to load the new recipe.",

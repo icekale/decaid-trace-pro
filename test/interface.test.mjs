@@ -1172,6 +1172,61 @@ test('a scale reading an hour older than the machine cannot enable or send a sta
   assert.deepEqual(writes,[])
 })
 
+test('Full mode read in the settings panel warns to stop manually during an external shot',async t=>{
+  const {get,api,machine,advance}=await page(t)
+  api.settings={gatewayMode:'full'}
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  assert.equal(get('select[name=gatewayMode]').value,'full')
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/完整网关模式/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+})
+
+test('Tracking read in the settings panel re-enables Brew after Full was set elsewhere',async t=>{
+  const {get,api,emit,machine,advance}=await page(t,{GHC:false})
+  api.settings={gatewayMode:'full'}
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  machine('idle')
+  await advance()
+  assert.match(get('#action').textContent,/请开启跟踪/)
+  api.settings={gatewayMode:'tracking'}
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  assert.equal(get('select[name=gatewayMode]').value,'tracking')
+  get('#close').click()
+  await advance()
+  assert.equal(get('#action').disabled,false)
+})
+
+test('an unconfirmed gateway mode after a saved switch keeps a manual-stop warning during a shot',async t=>{
+  const {get,api,machine,writes,advance}=await page(t)
+  api['machine/state']={state:{state:'idle'}}
+  get('#settings').click()
+  sheetButton('萃取与秤').click()
+  await advance()
+  const mode=get('select[name=gatewayMode]')
+  mode.value='full'
+  mode.dispatchEvent(new window.Event('change'))
+  let reads=0
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>url.pathname==='/api/v1/settings' && options.method==='GET' && ++reads===2 ? new Response('{}',{status:503}) : request(url,options))
+  sheetButton('保存到 Decaid').click()
+  await advance()
+  assert.deepEqual(writes,['settings'])
+  get('#close').click()
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+  await advance()
+  assert.match(get('#hint').textContent,/手动停止/)
+  assert.equal(get('.support').classList.contains('warn'),true)
+})
+
 test('manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
   const {get,api,machine,writes,advance}=await page(t)
   api.display={platformSupported:{brightness:true},requestedBrightness:80}
