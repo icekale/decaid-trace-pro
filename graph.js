@@ -12,25 +12,68 @@ export function canvasContext(canvas,width,height){
  return context
 }
 
+export function drawDial(canvas, view, key) {
+  const {width,height} = canvas.getBoundingClientRect()
+  if (!width || !height) return
+  const {context,color,segment,dot,label} = makePen(canvas,width,height)
+  const timer = key === 'time'
+  const {duration,first} = view.statsSummary
+  const maximum = timer ? Math.max(60,Math.ceil((duration ?? 0)/60)*60) : view.plan?.weight
+  const amount = timer ? duration : view.netYield
+  const level = maximum > 0 && amount != null ? clamp(amount/maximum,0,1) : null
+  const tint = color(timer ? 'accentBlue' : 'weight')
+  const center = width/2
+  const radius = width*.425
+  const angle = fraction => Math.PI*(.75+fraction*1.5)
+  const position = (fraction,r) => [center+r*Math.cos(angle(fraction)),center+r*Math.sin(angle(fraction))]
+  const stroke = clamp(width*.014,3,7)
+  function arc(fraction,ink) {
+    context.beginPath()
+    context.arc(center,center,radius,angle(0),angle(fraction))
+    context.strokeStyle = ink
+    context.lineWidth = stroke
+    context.stroke()
+  }
+  arc(1,color('line'))
+  const steps = timer ? 60 : 50
+  const faint = color('faint')
+  for (let i=0;i<=steps;i++) {
+    const major = i%5 === 0
+    const fraction = i/steps
+    const lit = level != null && fraction <= level
+    const opacity = lit ? .7 : .46
+    context.globalAlpha = major ? 1 : opacity
+    segment(...position(fraction,width*.455),...position(fraction,width*(major ? .49 : .472)),
+      lit ? tint : faint,major ? Math.max(1.5,width*.005) : 1)
+  }
+  context.globalAlpha = 1
+  if (maximum > 0 && width >= 210) {
+    const size = clamp(width*.038,11,17)
+    label('0',width*.2,width*.74,color('muted'),'left',size)
+    label(pretty(maximum),width*.8,width*.74,color('muted'),'right',size)
+  }
+  if (level == null) return
+  if (level > 0) arc(level,tint)
+  if (timer && first != null && duration > 0) {
+    dot(...position(first/maximum,radius),color('outlet'),stroke*.84,color('paper'),1.6)
+  }
+  dot(...position(level,radius),color('paper'),stroke*.95,tint,stroke*.6)
+}
+
 export function drawTrend(canvas, view, key) {
   const {width,height} = canvas.getBoundingClientRect()
   if (!width || !height) return
-  const ctx = canvasContext(canvas,width,height)
+  const {context:ctx,color,dot,segment} = makePen(canvas,width,height)
   const {points,statsSummary} = view
   if (!statsSummary.duration || points.length < 2) return
   const x = time => 6 + time / statsSummary.duration * (width - 12)
-  const style = getComputedStyle(canvas)
   if (key === 'time') {
     const first = statsSummary.first
     if (first == null) return
     const y = height * .55
-    ctx.fillStyle = style.getPropertyValue('--line')
-    ctx.fillRect(6,y-1.5,width-12,3)
-    ctx.fillStyle = style.getPropertyValue('--outlet')
-    ctx.fillRect(x(first),y-1.5,width-6-x(first),3)
-    ctx.beginPath()
-    ctx.arc(x(first),y,4,0,Math.PI*2)
-    ctx.fill()
+    segment(6,y,width-6,y,color('line'),3)
+    segment(x(first),y,width-6,y,color('outlet'),3)
+    dot(x(first),y,color('outlet'),4,color('paper'),1.5)
     return
   }
   const sample = (point,i) => key === 'weight' ? statsSummary.net[i] : point[key]
@@ -42,16 +85,16 @@ export function drawTrend(canvas, view, key) {
     high = Math.max(high,value)
     low = Math.min(low,value)
   }
-  const color = style.getPropertyValue('--'+key).trim()
+  const tint = color(key)
   const shade = ctx.createLinearGradient(0,0,0,height)
-  shade.addColorStop(0,color+'30')
-  shade.addColorStop(1,color+'00')
+  shade.addColorStop(0,tint+'38')
+  shade.addColorStop(1,tint+'00')
   ctx.fillStyle = shade
-  ctx.strokeStyle = color
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = 1.65
+  ctx.strokeStyle = tint
+  ctx.lineWidth = Math.min(2.35,1.5+width/450) * view.stroke
   let start = null
   let end = null
+  let lastY = null
   function finish() {
     ctx.stroke()
     ctx.lineTo(end,height)
@@ -63,7 +106,8 @@ export function drawTrend(canvas, view, key) {
     const value = sample(point,index)
     if (start != null && (point.gap || value == null)) finish()
     if (value == null) continue
-    const y = 3 + (high - value) / (high - low) * (height - 7)
+    const y = 6 + (high - value) / (high - low) * (height - 12)
+    lastY = y
     end = x(point.time)
     if (start == null) {
       start = end
@@ -71,7 +115,12 @@ export function drawTrend(canvas, view, key) {
       ctx.moveTo(start,y)
     } else ctx.lineTo(end,y)
   }
-  if (start != null) finish()
+  if (start != null) {
+    finish()
+    if (!view.stale && (key === 'pressure' || !view.missingCup)) {
+      dot(end,lastY,tint,width>180 ? 4 : 3,color('paper'),1.5)
+    }
+  }
 }
 
 function makePen(canvas,width,height){
