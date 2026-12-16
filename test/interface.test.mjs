@@ -2353,6 +2353,28 @@ test('a new batch or grinder that is already being written cannot be discarded',
   assert.match(ui.get('#hint').textContent,/已带入草稿/)
 })
 
+test('the grinder choice and setting cannot change while a new grinder is being saved',async t=>{
+  const ui=await page(t)
+  await openGrinders(ui)
+  const select = ui.get('#sheetBody select')
+  choose(select,'new')
+  const [model,setting] = ui.get('#sheetBody').querySelectorAll('input')
+  edit(model,'EK43')
+  edit(setting,'12')
+  const write = holdRequest('grinders','POST')
+  ui.get('#sheetBody .emphasis').click()
+  await tick()
+  assert.ok(write.release)
+  choose(select,'niche')
+  write.release()
+  await ui.advance()
+  assert.match(ui.get('#hint').textContent,/已带入草稿/)
+  await openGrinders(ui)
+  assert.equal(ui.get('#sheetBody select option').textContent,'EK43')
+  assert.equal(ui.get('#sheetBody').querySelectorAll('input')[1].value,'12')
+  assert.equal(ui.get('#sheetBody select').disabled,false)
+})
+
 test('a fractional stage temperature stays valid while editing another recipe value', async t=>{
   const {get,api,emit,writes,advance} = await page(t,{language:'en'})
   api['machine/state'] = {state:{state:'idle'}}

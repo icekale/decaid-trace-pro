@@ -60,7 +60,7 @@ export function studio(options) {
     let revision = 0
     panel.remember = remember
     panel.revision = ()=>revision
-    panel.lock = locked=>{for (const input of inputs) input.readOnly = locked}
+    panel.lock = locked=>{for (const input of inputs) input[input.tagName==='SELECT' ? 'disabled' : 'readOnly'] = locked}
     panel.discard = ()=>{revision++;drafts.delete(key)}
     panel.addEventListener('input',remember)
     panel.addEventListener('change',remember)
