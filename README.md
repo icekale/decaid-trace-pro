@@ -2,19 +2,47 @@
 
 **[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.100.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
+Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
-Trace Pro v0.100.0 includes all three layouts, light and dark themes, and six languages in one ZIP — **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
+One ZIP includes all three layouts, light and dark themes, and **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
 
 ## Minimal
 
-Choose **Settings → Display → Home layout → Minimal**.
+![Minimal at 15.5 seconds. The left dial marks first drop at 4.3 seconds and the right shows 19.0 g in the cup with 17.0 g left.](media/en-minimal-live.png)
 
-![Minimal in the offline demo: the timer reads 25.8 s, the saved yield is 36.1 g against a 36 g goal, and pressure and cup flow are plotted below the dials.](media/en-minimal-dark.png)
+After **15.5 s**, the shot is **17.0 g** short of its **36 g** goal. The orange dot marks the estimated first drop. The traces below show pressure holding near **9 bar** and cup flow steady at **1.65 g/s**.
 
-This **Daybreak · Lever** shot in the offline demo took **25.8 s**. The orange dot marks the estimated first drop at **4.2 s**. The check mark on the right dial shows that the saved yield of **36.1 g** reached the **36 g** target. With the recipe’s **18 g** dose, the brew ratio was **1:2.01**. The green pressure curve falls near the end while the orange cup flow curve stays flat.
+## Classic and Pro
 
-To see when pressure peaked, tap **Peak 16.5s** below the charts. The full trace opens at that moment. Choose **Exit replay** to return to the dials.
+| Classic · Watch the pour | Pro · Check the pressure hold |
+| --- | --- |
+| ![Classic in light mode. The glass is 71% of the way to the target, with a dashed line above the crema.](media/en-classic-light.png) | ![Pro in dark mode. The highlighted hold stage shows 9.05 bar against a 9 bar target, 12 seconds into a 15-second stage.](media/en-pro-live.png) |
+| Tap the glass to enlarge it. Scrub the chart after brewing to see the fill level at any point. | Compare the solid trace with the dashed target. Drag a handle up or down to adjust pressure or flow, and sideways to change the stage duration. |
+
+These screenshots follow one **Daybreak · Lever** shot in the v0.100.0 offline demo. Tap the layout button to cycle through **Pro → Classic → Minimal**, or choose **Settings → Display → Home layout**.
+
+<details>
+<summary>Minimal on a phone · Portrait and landscape</summary>
+
+<table>
+<tr>
+<td width="26%"><img src="media/en-minimal-phone.png" alt="Portrait view with the timer beside pressure and the yield dial beside cup flow"></td>
+<td width="74%"><img src="media/en-minimal-landscape.png" alt="Landscape view with both dials, stacked pressure and cup flow traces, and the red Stop shot button"></td>
+</tr>
+</table>
+
+Tall phones pair each dial with its trace. Rotate the phone to see the dials side by side. **Stop shot** stays within reach in either orientation.
+
+</details>
+
+<details>
+<summary>After the shot · Check the yield and replay peak pressure</summary>
+
+![The finished shot took 25.8 seconds. The saved yield of 36.1 g reached the goal.](media/en-minimal-dark.png)
+
+With **Replay after brewing** enabled, the dials keep the final readings. The check mark shows that the shot reached its goal. Set a dose to see the brew ratio. Tap **Peak 7.1s** to open the full trace at peak pressure, then **Exit replay** to return to the dials.
+
+</details>
 
 ## Classic and Pro in action
 
@@ -272,7 +300,7 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-wid
 - **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
 - **[Minimal](#minimal)**. At rest, check the scale weight, maximum profile time and target yield. During a shot the timer marks the estimated first drop and flow time, extending its range in one-minute increments. The yield dial shows progress, grams left or over, and a check mark at the goal. After the shot it shows the brew ratio when the recipe includes a dose. With reduced motion enabled, the arcs update directly with each sample. Tall phones pair time with pressure above yield and cup flow. Scroll down for shortcuts on very short landscape screens.
 
-![Light Classic layout with a graduated arc around the glass, time and net yield on the left, and the shot chart and stages on the right](media/en-classic-light.png)
+[Compare Classic and Pro during the shot](#classic-and-pro)
 
 [Watch the cup fill at 3× speed, then replay first drop, peak pressure and decline (14 seconds with sound)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro-cup.mp4)
 
