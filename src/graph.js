@@ -12,52 +12,56 @@ export function canvasContext(canvas,width,height){
  return context
 }
 
-export function drawDial(canvas, view, key) {
+export function drawDial(canvas, view, key, amount = key === 'time' ? view.statsSummary.duration : view.netYield) {
   const {width,height} = canvas.getBoundingClientRect()
   if (!width || !height) return
   const {context,color,segment,dot,label} = makePen(canvas,width,height)
   const timer = key === 'time'
   const {duration,first} = view.statsSummary
   const maximum = timer ? Math.max(60,Math.ceil((duration ?? 0)/60)*60) : view.plan?.weight
-  const amount = timer ? duration : view.netYield
   const level = maximum > 0 && amount != null ? clamp(amount/maximum,0,1) : null
   const tint = color(timer ? 'accentBlue' : 'weight')
   const center = width/2
-  const radius = width*.425
+  const radius = width*.438
   const angle = fraction => Math.PI*(.75+fraction*1.5)
   const position = (fraction,r) => [center+r*Math.cos(angle(fraction)),center+r*Math.sin(angle(fraction))]
-  const stroke = clamp(width*.014,3,7)
-  function arc(fraction,ink) {
+  const stroke = clamp(width*.021,3.5,11)
+  function arc(fraction,ink,thickness) {
     context.beginPath()
     context.arc(center,center,radius,angle(0),angle(fraction))
     context.strokeStyle = ink
-    context.lineWidth = stroke
+    context.lineWidth = thickness
     context.stroke()
   }
-  arc(1,color('line'))
-  const steps = timer ? 60 : 50
+  arc(1,color('track') || color('line'),stroke*.72)
+  const divisions = width >= 300 ? 5 : width >= 185 ? 2 : 1
+  const steps = (timer ? 12 : 10)*divisions
   const faint = color('faint')
   for (let i=0;i<=steps;i++) {
-    const major = i%5 === 0
+    const major = i%divisions === 0
     const fraction = i/steps
-    const lit = level != null && fraction <= level
-    const opacity = lit ? .7 : .46
-    context.globalAlpha = major ? 1 : opacity
-    segment(...position(fraction,width*.455),...position(fraction,width*(major ? .49 : .472)),
-      lit ? tint : faint,major ? Math.max(1.5,width*.005) : 1)
+    const lit = level > 0 && fraction <= level
+    context.globalAlpha = major ? .94 : .42
+    segment(...position(fraction,width*.464),...position(fraction,width*(major ? .491 : .477)),
+      lit ? tint : faint,major ? Math.max(1.5,width*.0055) : 1)
   }
   context.globalAlpha = 1
   if (maximum > 0 && width >= 210) {
-    const size = clamp(width*.038,11,17)
-    label('0',width*.2,width*.74,color('muted'),'left',size)
-    label(pretty(maximum),width*.8,width*.74,color('muted'),'right',size)
+    const size = clamp(width*.037,11,18)
+    label('0',width*.19,width*.755,color('muted'),'left',size)
+    label(pretty(maximum),width*.81,width*.755,color('muted'),'right',size)
   }
   if (level == null) return
-  if (level > 0) arc(level,tint)
-  if (timer && first != null && duration > 0) {
-    dot(...position(first/maximum,radius),color('outlet'),stroke*.84,color('paper'),1.6)
+  if (level > 0) {
+    const sweep = context.createLinearGradient(0,height,width,0)
+    sweep.addColorStop(0,tint+'96')
+    sweep.addColorStop(.64,tint)
+    arc(level,sweep,stroke)
   }
-  dot(...position(level,radius),color('paper'),stroke*.95,tint,stroke*.6)
+  if (timer && first != null && duration > 0) {
+    dot(...position(first/maximum,radius),color('outlet'),stroke*.8,color('paper'),1.6)
+  }
+  dot(...position(level,radius),tint,stroke*.88,color('paper'),stroke*.32)
 }
 
 export function drawTrend(canvas, view, key) {
@@ -87,11 +91,11 @@ export function drawTrend(canvas, view, key) {
   }
   const tint = color(key)
   const shade = ctx.createLinearGradient(0,0,0,height)
-  shade.addColorStop(0,tint+'38')
+  shade.addColorStop(0,tint + (key === 'weight' ? '24' : '1c'))
   shade.addColorStop(1,tint+'00')
   ctx.fillStyle = shade
   ctx.strokeStyle = tint
-  ctx.lineWidth = Math.min(2.35,1.5+width/450) * view.stroke
+  ctx.lineWidth = Math.min(2.1,1.36+width/530) * view.stroke
   let start = null
   let end = null
   let lastY = null
@@ -118,7 +122,8 @@ export function drawTrend(canvas, view, key) {
   }
   if (start != null) {
     finish()
-    if (!view.stale && (key === 'pressure' || !view.missingCup)) {
+    const missing = key === 'weight' ? view.netYield == null : key === 'outlet' && view.missingCup
+    if (!view.stale && !missing) {
       dot(end,lastY,tint,width>180 ? 4 : 3,color('paper'),1.5)
     }
   }

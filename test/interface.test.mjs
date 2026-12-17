@@ -11,7 +11,7 @@ const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 async function page(t, {
   scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true,
   storage={}, session={}, endpoints={}, serialNumber='A', GHC=true, capabilities=[],
-  platform, initialState='idle', resumedView=false
+  platform, initialState='idle', resumedView=false, reducedMotion=true
 }={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   if (platform) window.__DECENT_HOST__={platform}
@@ -22,7 +22,7 @@ async function page(t, {
   const {document} = window
   for (const key of ['window','document','localStorage','location','NodeFilter','getComputedStyle']) globalThis[key]=window[key]
   Object.assign(globalThis,{
-    CSS:{supports:()=>containerQueries},matchMedia:()=>({matches:true,addEventListener(){}}),ResizeObserver:class {observe(){}},
+    CSS:{supports:()=>containerQueries},matchMedia:query=>({matches:query.includes('reduced-motion')?reducedMotion:true,addEventListener(){}}),ResizeObserver:class {observe(){}},
     requestAnimationFrame:fn=>setImmediate(()=>{if(window.document) fn()}),
     AudioContext:class {
       state='running'
@@ -3175,7 +3175,8 @@ test('no goal shows net yield without a target or percentage, including after sw
   assert.equal(get('.screen').dataset.layout,'simple')
   assert.equal(get('#cup').getAttribute('aria-pressed'),'false')
   assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'5.7')
-  assert.equal(get('#bigReadings [data-metric=weight] .detail').textContent,'')
+  assert.equal(get('#bigReadings [data-metric=weight] .detail').textContent,'粉液比 1:0.32')
+  assert.equal(get('[data-metric=weight]').classList.contains('reached'),false)
   assert.deepEqual(get('[data-metric=weight] .graduations').labels,[])
 })
 
@@ -3196,6 +3197,138 @@ test('Minimal labels the timer range and scales first drop and elapsed time toge
   assert.ok(Math.abs((angle-track.start)/(track.end-track.start)-.8/120)<.0001)
 })
 
+test('Minimal puts grams left on the dial and distinguishes reaching the goal from rounding up',async t=>{
+  const {get,machine,emit}=await page(t)
+  get('#layout').click()
+  get('#layout').click()
+  const weight=get('[data-metric=weight]')
+  const detail=()=>weight.querySelector('.detail').textContent
+  machine('espresso',100.2,'preparingForShot')
+  await tick()
+  assert.equal(detail(),'')
+  assert.equal(get('#remaining').textContent,'等待出液')
+  for(let i=0;i<=109;i++) machine('espresso',100.2+Math.max(0,i-10)*.36,'pouring',3.6)
+  await tick()
+  assert.equal(detail(),'还差 0.4 g')
+  assert.equal(get('[data-metric=time]').classList.contains('has-drop'),true)
+  machine('espresso',136.19,'pouring',.1)
+  await tick()
+  assert.equal(detail(),'还差 <0.1 g')
+  assert.equal(weight.classList.contains('reached'),false)
+  machine('espresso',136.2,'pouring',.1)
+  await tick()
+  assert.equal(detail(),'达到目标液重')
+  assert.equal(weight.classList.contains('reached'),true)
+  machine('espresso',136.5,'pouring',.1)
+  await tick()
+  assert.equal(detail(),'超出 0.3 g')
+  emit('scale/snapshot',{status:'disconnected'})
+  await tick()
+  assert.equal(detail(),'')
+  assert.equal(weight.hasAttribute('aria-label'),false)
+  assert.equal(weight.classList.contains('reached'),false)
+  assert.equal(get('#remaining').textContent,'秤无数据')
+  assert.equal(get('#action').disabled,false)
+})
+
+test('Minimal exposes the completion mark alongside the ratio and clears it on the next shot',async t=>{
+  const {get,machine}=await page(t)
+  get('#layout').click()
+  get('#layout').click()
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<=110;i++) machine('espresso',Math.max(0,i-10)*.36,'pouring',3.6)
+  machine('idle',36)
+  await tick()
+  const weight=get('[data-metric=weight]')
+  assert.equal(weight.getAttribute('aria-label'),'达到目标液重')
+  assert.equal(weight.querySelector('.detail').textContent,'粉液比 1:2.00')
+  machine('espresso',0,'preparingForShot')
+  await tick()
+  assert.equal(weight.hasAttribute('aria-label'),false)
+  assert.equal(weight.classList.contains('reached'),false)
+})
+
+test('Minimal interpolates only continuous samples and cancels the pending frame on scale loss and replay',async t=>{
+  const {get,machine,emit}=await page(t,{reducedMotion:false})
+  get('#layout').click()
+  get('#layout').click()
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<=30;i++) machine('espresso',Math.max(0,i-10)*.3,'pouring',3)
+  await tick()
+  const frames=new Map()
+  let id=0
+  t.mock.method(globalThis,'requestAnimationFrame',fn=>{frames.set(++id,fn);return id})
+  const cancel=globalThis.cancelAnimationFrame
+  globalThis.cancelAnimationFrame=key=>frames.delete(key)
+  t.after(()=>{globalThis.cancelAnimationFrame=cancel})
+  const flush=()=>{
+    const pending=[...frames.values()]
+    frames.clear()
+    for(const paint of pending) paint(performance.now()+120)
+  }
+  const dial=get('[data-metric=weight] .graduations')
+  const before=dial.arcs[1].end
+  machine('espresso',6.3,'pouring',3)
+  flush()
+  assert.equal(get('[data-metric=weight] strong').textContent,'6.3')
+  assert.equal(dial.arcs[1].end,before)
+  assert.equal(frames.size,1)
+  flush()
+  assert.ok(dial.arcs[1].end>before)
+  machine('espresso',6.6,'pouring',3)
+  flush()
+  emit('scale/snapshot',{status:'disconnected'})
+  flush()
+  assert.equal(dial.arcs.length,1)
+  assert.equal(frames.size,0)
+  machine('espresso',6.9,'pouring',3)
+  flush()
+  assert.equal(frames.size,0)
+  machine('espresso',7.2,'pouring',3)
+  flush()
+  assert.equal(frames.size,1)
+  get('#events [data-event=first]').click()
+  assert.equal(get('.screen').dataset.layout,'pro')
+  assert.equal(frames.size,0)
+})
+
+test('Minimal pairs the two dials with their signals on a tall phone and adapts after rotation',async t=>{
+  const {get}=await page(t)
+  get('#layout').click()
+  const panel=get('#bigReadings')
+  panel.getBoundingClientRect=()=>({width:364,height:559})
+  get('#layout').click()
+  assert.ok(panel.classList.contains('tall'))
+  assert.ok(parseFloat(panel.style.getPropertyValue('--dial'))>225)
+  panel.getBoundingClientRect=()=>({width:700,height:190})
+  get('#mode').click()
+  assert.equal(panel.classList.contains('tall'),false)
+  assert.ok(panel.classList.contains('wide'))
+  assert.ok(parseFloat(panel.style.getPropertyValue('--dial'))<=200)
+  panel.getBoundingClientRect=()=>({width:432,height:138})
+  get('#mode').click()
+  assert.ok(panel.classList.contains('wide'))
+  assert.ok(parseFloat(panel.style.getPropertyValue('--dial'))>=135)
+})
+
+test('Minimal reduces fine ticks on phones and marks the scale endpoints when there is room',async t=>{
+  const {get}=await page(t)
+  get('#layout').click()
+  get('#layout').click()
+  const dial=get('[data-metric=time] .graduations')
+  dial.lines=0
+  get('#mode').click()
+  const large=dial.lines
+  dial.lines=0
+  dial.getBoundingClientRect=()=>({width:150,height:133})
+  get('#mode').click()
+  assert.ok(dial.lines>=13 && dial.lines<large)
+  assert.deepEqual(dial.labels,[])
+  dial.getBoundingClientRect=()=>({width:350,height:310})
+  get('#mode').click()
+  assert.deepEqual(dial.labels,['0','60'])
+})
+
 test('Minimal uses net yield for progress and clears stale details for a new cup',async t=>{
   const {get,machine,emit,brew,advance}=await page(t,{language:'en'})
   get('#layout').click()
@@ -3211,7 +3344,9 @@ test('Minimal uses net yield for progress and clears stale details for a new cup
   brew('one')
   await advance()
   assert.match(read('time'),/Drop ≈ 1.1 s/)
-  assert.match(read('weight'),/15%/)
+  assert.equal(read('weight'),'Ratio 1:0.32')
+  assert.doesNotMatch(get('#durations').textContent,/Total/)
+  assert.match(get('#durations').textContent,/Flow time/)
   assert.match(read('pressure'),/Peak 1.00 bar/)
   assert.match(read('outlet'),/Avg 3.17 g\/s/)
   for (const key of ['pressure','outlet','weight']) {
@@ -3221,17 +3356,25 @@ test('Minimal uses net yield for progress and clears stale details for a new cup
   await tick()
   assert.equal(read('time'),'')
   assert.equal(read('outlet'),'')
-  assert.doesNotMatch(read('weight'),/%/)
+  assert.equal(read('weight'),'')
+  assert.equal(get('[data-metric=time]').classList.contains('has-drop'),false)
   for (let i=0;i<=100;i++) machine('espresso',120+Math.max(i-10,0)*.36,'pouring',3.6)
   await tick()
   assert.equal(read('weight','strong'),'32.4')
-  assert.match(read('weight'),/90%/)
+  assert.equal(read('weight'),'Left 3.6 g')
+  assert.equal(get('#remaining').hidden,true)
+  get('#layout').click()
+  assert.equal(get('#remaining').hidden,false)
+  assert.equal(get('#remaining').textContent,'Left 3.6 g')
+  get('#layout').click()
+  get('#layout').click()
   assert.equal(get('[data-metric=weight] .graduations').arcs.length,3)
   emit('scale/snapshot',{status:'disconnected'})
   await tick()
   assert.equal(read('weight','strong'),'—')
   assert.equal(get('[data-metric=weight] .graduations').arcs.length,1)
-  assert.doesNotMatch(read('weight'),/%/)
+  assert.equal(read('weight'),'')
+  assert.equal(get('#remaining').hidden,false)
   assert.equal(read('outlet'),'')
   assert.equal(get('#action').disabled,false)
 })
