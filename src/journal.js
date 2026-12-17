@@ -8,7 +8,18 @@ import { historyCleanup } from './cleanup.js'
 
 const id = encodeURIComponent
 const compact = items => items.filter(Boolean).join(' · ')
-const date = value => new Date(value).toLocaleString(dateLocale(),{hour12:false})
+const dateFormats = new Map()
+function date(value) {
+  const locale = dateLocale()
+  const stamp = new Date(value)
+  if (!Number.isFinite(stamp.getTime())) return stamp.toLocaleString(locale)
+  if (!dateFormats.has(locale)) {
+    dateFormats.set(locale,new Intl.DateTimeFormat(locale,{
+      year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hour12:false
+    }))
+  }
+  return dateFormats.get(locale).format(stamp)
+}
 const contextLine = ctx => compact([ctx.coffeeName,ctx.grinderModel,ctx.grinderSetting && t('刻度 ') + ctx.grinderSetting])
 const doseLine = plan => pretty(plan.dose) + ' → ' + pretty(plan.weight) + ' g'
 const roastDay = batch => batch.roastDate?.slice(0,10) || ''
@@ -65,11 +76,17 @@ export function journal(ui) {
       const [all,batches] = await Promise.all([request('beans'),request('bean-batches')])
       if (!panel.isConnected) return
       wait.textContent = all.length ? t('选择咖啡豆查看批次、库存和上次参数。') : t('先添加咖啡豆，再登记烘焙批次。')
+      const byBean = new Map()
+      for (const batch of batches) {
+        if (!byBean.has(batch.beanId)) byBean.set(batch.beanId,[])
+        byBean.get(batch.beanId).push(batch)
+      }
+      const currentBatch = draftContext().beanBatchId
       for (const bean of all) {
-        const stock = batches.filter(batch=>batch.beanId === bean.id)
+        const stock = byBean.get(bean.id) || []
         const total = stock.reduce((sum,batch)=>sum+(batch.weightRemaining || 0),0)
         const left = stock.length && stock.every(batch=>batch.weightRemaining != null) ? pretty(total) + ' g' : ''
-        const active = stock.some(batch=>batch.id === draftContext().beanBatchId)
+        const active = stock.some(batch=>batch.id === currentBatch)
         const row = item(panel, bean.name, compact([bean.roaster,bean.processing]),
           () => details(bean), left, countLabel(stock.length,'批'))
         if (active) {
@@ -245,7 +262,7 @@ export function journal(ui) {
     const actions = append('div','',panel,'filters')
     const open = button(actions,t('筛选'),()=>{
       form.hidden = controls.hidden = !form.hidden
-      if (!form.hidden) loadTitles()
+      if (!form.hidden) loadFilters()
     })
     const favorites = button(actions,t('★ 最佳'),()=>{
       filters.best = !filters.best
@@ -315,12 +332,20 @@ export function journal(ui) {
     const filtered = Object.keys(filters).some(key=>key!=='best')
     open.setAttribute('aria-pressed',filtered)
     form.hidden = controls.hidden = !filtered
-    if (filtered) void loadTitles()
+    let requestedChoices = false
+    function loadFilters() {
+      void loadTitles()
+      if (requestedChoices) return
+      requestedChoices = true
+      apply.disabled = Boolean(filters.beanId || filters.beanBatchId || filters.grinderId)
+      choices().catch(err=>error(panel,err)).finally(()=>{apply.disabled=false})
+    }
     async function choices() {
       const [beans,batches,mills] = await Promise.all(['beans','bean-batches','grinders'].map(path=>request(path).catch(()=>[])))
       if (!active()) return
-      const bean = options('beanId',t('全部豆子'),beans.map(row=>[row.id,row.name]))
-      const batch = options('beanBatchId',t('烘焙批次'),batches.map(row=>[row.id,compact([beans.find(b=>b.id===row.beanId)?.name,roastDay(row),row.roastLevel]) || row.id]))
+      const names = new Map(beans.map(row=>[row.id,row.name]))
+      const bean = options('beanId',t('全部豆子'),[...names])
+      const batch = options('beanBatchId',t('烘焙批次'),batches.map(row=>[row.id,compact([names.get(row.beanId),roastDay(row),row.roastLevel]) || row.id]))
       options('grinderId',t('磨豆机'),mills.map(row=>[row.id,row.model]))
       bean.onchange = ()=>{
         for (const [i,item] of batches.entries()) batch.options[i+1].hidden = !!bean.value && item.beanId!==bean.value
@@ -328,8 +353,7 @@ export function journal(ui) {
       }
       bean.onchange()
     }
-    apply.disabled = true
-    choices().catch(err=>error(panel,err)).finally(()=>{apply.disabled=false})
+    if (filtered) loadFilters()
   }
 
   function selectionBar(panel,selected) {
@@ -477,9 +501,9 @@ export function journal(ui) {
       wait.textContent = page.items.length ? (offset+1)+'–'+(offset+page.items.length)+' / '+countLabel(page.total,'杯') : t('暂无记录。')
       const stats = []
       for (const record of page.items) {
-        const plan = planOf(record.workflow)
+        const {profile,context} = record.workflow || {}
         const rating = record.annotations?.enjoyment
-        const row = item(rows,shortName(plan.profile.title),contextLine(gateway.displayContext(plan.context)),
+        const row = item(rows,shortName(profile?.title),contextLine(gateway.displayContext(context || {})),
           ()=>shot(record.id),rating!=null ? rating+t(' 分') : '',pretty(shotDose(record))+' g → …')
         if (pick?.record.id===record.id) row.disabled = true
         append('small',date(record.timestamp),row.firstElementChild,'journal-date')
@@ -492,10 +516,12 @@ export function journal(ui) {
       if (offset) button(panel,t('上一页'),()=>{offset-=size;showHistory(selected)})
       if (offset+size < page.total) button(panel,t('下一页'),()=>{offset+=size;showHistory(selected)})
       const results = []
+      const styles = selection ? null : getComputedStyle(rows)
+      const colors = styles && {pressure:styles.getPropertyValue('--pressure'),inlet:styles.getPropertyValue('--inlet'),outlet:styles.getPropertyValue('--outlet')}
       await detailsFor(gateway,page.items,active,(value,i)=>{
         const local = value && value.stats.duration==null && value.record.id===ui.recorder.shotId && ui.recorder.points.length
         const display = local ? analyze(value.record,ui.recorder,true) : value
-        if (!selection) shotPreview(ui,rows.children[i],display)
+        if (!selection) shotPreview(ui,rows.children[i],display,colors)
         stats[i].textContent = display ? pretty(display.dose)+' → '+pretty(display.stats.netWeight)+' g · '+ratioText(display)+' · '+pretty(display.stats.duration)+' s' : '—'
         results[i] = value
       })

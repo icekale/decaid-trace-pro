@@ -300,6 +300,26 @@ test('shot uses the actual timestamps and profile frames; no preheat time, no id
   assert.equal(recorder.points[0].time,0)
 })
 
+test('incremental summaries match full replay through scale gaps, settling, thinning and reset',()=>{
+  const recorder=new Recorder()
+  const plan=planOf(original)
+  const weights=[120,120,120,120,120.4,120.6,121,null,121.5,122,123,123,124,110,111]
+  for (const [i,weight] of weights.entries()) {
+    const frame=machine(i*100,i<5?0:2,{pressure:9-Math.abs(i-6)})
+    recorder.receive(frame,plan,weight==null?null:{weight,timestamp:frame.timestamp})
+    assert.deepEqual(recorder.summary(),summary(recorder.points))
+    assert.deepEqual(recorder.statsAt(i),statsAt(recorder.points,i))
+    assert.deepEqual(recorder.statsAt(0),statsAt(recorder.points,0))
+  }
+  recorder.finalMass=4.2
+  assert.deepEqual(recorder.summary(),summary(recorder.points,4.2))
+  recorder.points=recorder.points.filter((_,i)=>i%2===0)
+  assert.deepEqual(recorder.summary(),summary(recorder.points,4.2))
+  assert.deepEqual(recorder.statsAt(recorder.points.length-1),statsAt(recorder.points,recorder.points.length-1))
+  recorder.reset()
+  assert.deepEqual(recorder.summary(),summary([]))
+})
+
 test('a delayed scale tare replaces the cup baseline before first drop', () => {
   const recorder = new Recorder()
   const plan = planOf(original)

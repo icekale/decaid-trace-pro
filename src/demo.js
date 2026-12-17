@@ -195,6 +195,10 @@ export class Demo extends Gateway {
     }
     if (type === 'shots' && !key) {
       const filters = url.searchParams
+      if (filters.has('ids')) {
+        const ids = new Set(filters.getAll('ids'))
+        return copy(this.shots.filter(row=>ids.has(row.id)))
+      }
       const offset = +filters.get('offset')
       const rows = this.shots.filter(row=>{
         const ctx = row.workflow.context

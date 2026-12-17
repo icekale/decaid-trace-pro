@@ -5,7 +5,6 @@ import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
 import { analyze } from './analysis.js'
 import { deduct, stockSkipReason } from './inventory.js'
-import { summary } from './session.js'
 import { one, shortName } from './recipe.js'
 import { cupLevel, renderCup } from './cup.js'
 import { drawDial, drawTrend } from './graph.js'
@@ -26,10 +25,10 @@ export function milestones(stats, ending, times = shotEvents(stats)) {
 }
 
 export function studio(options) {
-  const { get, put, gateway, openSheet, append, preferences, update, recorder, close, demo, draw } = options
+  const { get, put, attribute, gateway, openSheet, append, preferences, update, recorder, close, demo, draw } = options
   const slots = get('#slots')
   let ghost = null
-  const current = () => summary(recorder.points,recorder.finalMass)
+  const current = () => recorder.summary()
   function sheet(type,title,label,confirm) {
     if (!openSheet(type,title,label,confirm)) return null
     return append('section','',get('#sheetBody'),'workspace')
@@ -286,7 +285,7 @@ export function studio(options) {
   function renderEvents(view, ending, hidden) {
     const times = shotEvents(view.statsSummary)
     const [description,durations] = milestones(view.statsSummary,ending,times)
-    get('#milestones').hidden = hidden || (!description && !durations)
+    get('#milestones').toggleAttribute('hidden',hidden || (!description && !durations))
     put(get('#durations'),durations)
     for (const [index,[time,label,key]] of times.entries()) {
       let node = events.children[index]
@@ -295,11 +294,11 @@ export function studio(options) {
         append('small','',node)
         append('b','',node)
       }
-      node.dataset.event = key
-      node.dataset.time = time
+      attribute(node,'data-event',key)
+      attribute(node,'data-time',time)
       const selected = view.inspector && view.point.time === time
-      node.title = selected ? t('退出回看') : t('回看{event}',{event:label})
-      node.setAttribute('aria-pressed',selected)
+      attribute(node,'title',selected ? t('退出回看') : t('回看{event}',{event:label}))
+      attribute(node,'aria-pressed',selected)
       put(node.firstElementChild,label)
       put(node.lastElementChild,one(time)+'s')
     }
@@ -338,6 +337,14 @@ export function studio(options) {
     big.style.setProperty('--dial',Math.floor(Math.min(maxWidth,maxHeight,560))+'px')
   }
 
+  function showLargeReadings() {
+    for (const {value,reading} of meters) {
+      const text = reading.textContent
+      put(value,text)
+      value.style.fontSize = text.length > 4 ? 4/text.length+'em' : ''
+    }
+  }
+
   function renderMeters(view) {
     const {first,peak,average} = view.statsSummary
     const preview = !view.live && !view.points.length && view.plan && !view.proposal
@@ -352,11 +359,9 @@ export function studio(options) {
     ]
     sizeMeters()
     big.classList.toggle('has-shot',view.points.length > 1)
+    showLargeReadings()
     for (const [i,meter] of meters.entries()) {
-      const text = meter.reading.textContent
       put(meter.label,labels[i])
-      put(meter.value,text)
-      meter.value.style.fontSize = text.length > 4 ? 4/text.length+'em' : ''
       put(meter.detail,details[i])
     }
     for (const {key,scale,trend} of meters) {
@@ -365,42 +370,44 @@ export function studio(options) {
     }
   }
 
+
   function render(view,editing) {
     const busy = gateway.dispensing || gateway.busy
     const screen = get('.screen')
     const aux = gateway.dispensing && !gateway.brewing
     const layout = editing || view.inspector && preferences.layout === 'simple' ? 'pro' : preferences.layout
-    screen.dataset.layout = layout
+    attribute(screen,'data-layout',layout)
     if (layout !== 'classic' || aux) expanded = false
     screen.classList.toggle('cup-expanded',expanded)
-    cup.setAttribute('aria-pressed',expanded)
+    attribute(cup,'aria-pressed',expanded)
     screen.classList.toggle('focused',preferences.focus && view.live && !editing)
     screen.classList.toggle('inspecting',view.inspector)
     const recap = get('#recap')
-    recap.hidden = (!recapId() && !stockMessage && !issues.size) || editing || busy || gateway.canStop
+    recap.toggleAttribute('hidden',(!recapId() && !stockMessage && !issues.size) || editing || busy || gateway.canStop)
     if (recapId()) {
       const mass = view.points.length ? view.statsSummary.netWeight : current().netWeight
       put(recap,t('萃取总结')+' · '+(issues.size ? t('核对库存') : one(mass)+' g'))
     } else if (issues.size || stockMessage) put(recap,issues.size ? t('核对库存') : stockMessage())
     screen.classList.toggle('aux',aux)
     screen.classList.toggle('demoing',!!gateway.demo)
-    slots.hidden = editing || busy
+    slots.toggleAttribute('hidden',editing || busy)
     get('.dock').classList.toggle('dispensing', gateway.canStop)
-    get('#tools').hidden = editing || gateway.canStop
-    get('#shortcuts').hidden = gateway.dispensing && !gateway.demo && !ghost
+    get('#tools').toggleAttribute('hidden',editing || gateway.canStop)
+    get('#shortcuts').toggleAttribute('hidden',gateway.dispensing && !gateway.demo && !ghost)
     get('#shortcuts').classList.toggle('solo',slots.hidden)
-    get('#demo').hidden = !gateway.demo && gateway.fresh
+    get('#demo').toggleAttribute('hidden',!gateway.demo && gateway.fresh)
     put(get('#demo'),gateway.demo ? t('演示 · 退出') : t('离线演示'))
-    get('#demo').disabled = busy
-    get('#layout').disabled = editing
-    get('#ghost').hidden = !ghost
-    get('#ghost').disabled = busy
-    get('#beans').disabled = get('#shots').disabled = busy
+    get('#demo').toggleAttribute('disabled',busy)
+    get('#layout').toggleAttribute('disabled',editing)
+    get('#ghost').toggleAttribute('hidden',!ghost)
+    get('#ghost').toggleAttribute('disabled',busy)
+    get('#beans').toggleAttribute('disabled',busy)
+    get('#shots').toggleAttribute('disabled',busy)
     put(get('#layout'),t(layouts[layout]))
     const coffee = options.draftContext().coffeeName
     get('#beans').classList.toggle('selected-bean', Boolean(coffee))
     put(get('#beans'), coffee || t('咖啡豆'))
-    get('#beans').setAttribute('aria-label', coffee ? t('咖啡豆 · ') + coffee : t('咖啡豆'))
+    attribute(get('#beans'),'aria-label', coffee ? t('咖啡豆 · ') + coffee : t('咖啡豆'))
     renderMachine(gateway,preferences,get,put)
     renderEvents(view,view.points.length && !view.live,editing || aux)
     if (layout==='classic' && !aux) {
@@ -448,5 +455,5 @@ export function studio(options) {
       }
     })
   }
-  return {curves,render,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,saved,ghost:()=>ghost,checkCleanup:book.checkCleanup}
+  return {curves,render,showLargeReadings,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,saved,ghost:()=>ghost,checkCleanup:book.checkCleanup}
 }

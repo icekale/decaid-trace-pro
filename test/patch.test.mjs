@@ -185,6 +185,50 @@ test('summary cache excludes curves, invalidates by updatedAt and stays scoped t
   assert.equal(calls,3)
 })
 
+test('batched shot summaries match IDs in any order, retry omissions and reuse fresh summaries',async()=>{
+  const sample=new Demo(()=>{}).shots[0]
+  const rows=['a+b','b/c','deleted','missing','e'].map(id=>({id,updatedAt:'1'}))
+  const calls=[]
+  const record=id=>({...sample,id,updatedAt:'1'})
+  const host={request:async path=>{
+    calls.push(path)
+    if (path==='shots/deleted') throw Error('deleted')
+    if (path==='shots/missing') return record('missing')
+    const ids=new URL(path,'http://host/').searchParams.getAll('ids')
+    return ids.filter(id=>!['deleted','missing'].includes(id)).reverse().map(record)
+  }}
+  const results=[]
+  const read=()=>detailsFor(host,rows,()=>true,(value,i)=>{results[i]=value?.record.id ?? null})
+  await read()
+  assert.deepEqual(results,['a+b','b/c',null,'missing','e'])
+  assert.equal(calls.length,3)
+  calls.length=0
+  await read()
+  assert.deepEqual(calls,['shots/deleted'])
+})
+
+test('old hosts fall back to single shots and closing the panel cancels queued work',async()=>{
+  const sample=new Demo(()=>{}).shots[0]
+  const rows=Array.from({length:30},(_,i)=>({id:String(i)}))
+  const calls=[]
+  const host={request:async path=>{
+    calls.push(path)
+    if (path.startsWith('shots?')) return {items:rows}
+    return {...sample,id:path.slice(6)}
+  }}
+  const results=[]
+  await detailsFor(host,rows,()=>true,(shot,i)=>{results[i]=shot.record.id})
+  assert.deepEqual(results,rows.map(row=>row.id))
+  calls.length=0
+  await detailsFor(host,rows.slice(0,5),()=>true,()=>{})
+  assert.equal(calls.length,5)
+  let active=true
+  calls.length=0
+  const panel={request:async path=>{active=false;return host.request(path)}}
+  await detailsFor(panel,rows,()=>active,()=>assert.fail('closed panel'))
+  assert.equal(calls.length,1)
+})
+
 test('profile counts reuse old pages and include a newly saved shot',async()=>{
   const rows=Array.from({length:201},(_,i)=>({id:String(i),workflow:{profileHash:'p'}}))
   let reads=0
