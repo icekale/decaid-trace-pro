@@ -1,6 +1,6 @@
 import { traditional } from './zh-Hant.js'
 import spanish from './es.js'
-import japanese from './ja.js'
+import japanese, { pourOverStages } from './ja.js'
 import korean from './ko.js'
 
 const english = {
@@ -348,7 +348,7 @@ const english = {
   "水温以首个冲煮段为准，保留各段温差。液重设为 0 会关闭按重停机。": "Temperature follows the first brew stage and preserves offsets. Zero yield turns off weight-based stopping.",
   "未自定进水上限，Decaid 默认 8 mL/s。点「段温 / 重量」设阶段液重。": "Decaid defaults to 8 mL/s. Set stage weight under Temp / yield.",
   "压力或流量阈值、阶段液重、最长时长可同时设置。": "Set a pressure or flow threshold, stage weight and maximum time together.",
-  "段液重是跳到下一段的阈值，不是整杯停机重量。段液重和段水量设为 0 可关闭。": "Stage weight advances to the next stage. Set stage weight or water volume to zero to disable it.",
+  "段液重是跳到下一段的阈值。整杯按重停机由配方中的目标液重单独控制。段液重和段水量可分别设为 0 关闭。": "Stage weight is the threshold for advancing to the next stage. Set the shot’s stop weight separately in the recipe. Set stage weight or water volume to 0 to disable that threshold.",
   "紫色为草稿。上下拖动调目标，左右改时长。实际阶段可能提前结束。": "Purple shows your draft. Drag vertically for target and horizontally for time. Stages may end early.",
   "当前有未应用的草稿。点「调压」继续。": "Unapplied draft. Tap Edit to continue.",
   "仅记录接入后的片段。": "Recording began mid-shot.",
@@ -471,13 +471,13 @@ const english = {
   "确认秤上只有空杯或空容器。": "Place only the empty cup or container on the scale.",
   "请确认咖啡机状态。": "Check the machine status.",
   "请等待读取机器参数。": "Waiting for machine settings.",
-  "蒸汽锅炉 °C": "Steam boiler °C",
+  "蒸汽温度 °C": "Steam temperature °C",
   "目标温度 °C": "Target temperature °C",
   "最长时长 · 秒": "Max duration · s",
   "目标水量 · mL": "Water target · mL",
   "设为 3 秒": "Set to 3 s",
   "保存参数": "Save settings",
-  "参数已保存并回读。请再次打开面板启动。": " settings saved and verified. Open the panel again to start.",
+  "{op}参数已保存并回读。请再次打开面板启动。": "{op} settings saved and verified. Open the panel again to start.",
   "启动{op}": "Start {op}",
   " °C · 最长 ": " °C · Max ",
   "。请确认出水口下的容器已就位。": ". Position a container under the outlet before starting.",
@@ -523,6 +523,7 @@ const english = {
   "首滴≈": "Drop ≈",
   "主萃": "Brew",
   "峰压": "Peak",
+  "流量渐降": "Flow decline",
   "降压": "Decline",
   "总时长": "Total",
   "出液时长": "Flow time",
@@ -875,6 +876,11 @@ export function t(source, values) {
 
 export function translateExample(value, source) {
   return value === source || Object.values(translations).some(dict => value === dict[source]) ? t(source) : value
+}
+
+export function translateStage(source, beverageType) {
+  if (language === 'ja' && beverageType === 'pourover') return pourOverStages[source] ?? t(source)
+  return t(source)
 }
 
 export function operationName(name) {

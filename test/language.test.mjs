@@ -41,7 +41,7 @@ test('regional locales use local espresso terms, counters and dates without chan
   const plan=planOf(workflow)
   for (const [lang,locale,dose,yieldLabel,preinfusion,lever,unit] of [
     ['es','es-MX','Dosis','Peso en taza','Preinfusión','Palanca tradicional','2 perfiles'],
-    ['ja','ja_JP','粉量','抽出量','蒸らし','クラシックレバー','2件'],
+    ['ja','ja_JP','粉量','抽出量','プレインフュージョン','クラシックレバー','2件'],
     ['ko','KO-kr','도징량','추출량','프리인퓨전','전통 레버','2개']
   ]) {
     setLanguage('auto',locale)
@@ -64,6 +64,46 @@ test('regional locales use local espresso terms, counters and dates without chan
   for (const title of ['Palanca lungo','レバー・ルンゴ','레버 룽고']) {
     assert.deepEqual(categoryIds({title,beverage_type:'espresso'}),['espresso','lever','lungo'])
   }
+  setLanguage('zh')
+})
+
+test('coffee stages follow the pump and distinguish Japanese pour-over bloom from espresso',()=>{
+  for (const [lang,flow,pressure] of [['es','Reducción de caudal','Descenso de presión'],['ja','流量低下','減圧'],['ko','유량 감소','감압'],['zh','流量渐降','降压'],['zh-Hant','流量漸降','降壓']]) {
+    setLanguage(lang)
+    assert.equal(stageName({name:'Decline',pump:'flow'}),flow)
+    assert.equal(stageName({name:'Decline #2',pump:'flow'}),flow+' 2')
+    assert.equal(stageName({name:'Decline',pump:'pressure'}),pressure)
+    assert.equal(stageName({name:'Pressure decline',pump:'flow'}),pressure)
+    assert.equal(stageName({name:'My decline',pump:'flow'}),'My decline')
+  }
+  setLanguage('ja')
+  assert.equal(stageName('Bloom','pourover'),'蒸らし')
+  assert.equal(stageName('Bloom*','pourover'),'蒸らし*')
+  assert.equal(stageName('0.1 mL/s bloom','pourover'),'蒸らし 0.1 mL/s')
+  assert.equal(stageName('Preinfusion','pourover'),'プレインフュージョン')
+  assert.equal(stageName('Bloom','espresso'),'ブルーミング')
+  assert.equal(stageName('My Bloom','pourover'),'My Bloom')
+  assert.equal(shortName('Blooming Espresso'),'ブルーミング・エスプレッソ')
+  setLanguage('zh')
+})
+
+test('coffee labels distinguish measurements, maintenance, roasts and stage counts',()=>{
+  setLanguage('ko')
+  assert.equal(countLabel(5,'段'),'5개 단계')
+  assert.equal(t('第 {n} 段',{n:5}),'5단계')
+  assert.ok(t('超过 20 段，当前配方仅供查看').includes(countLabel(20,'段')))
+  assert.equal(shortName('Test/temperature calibration'),'온도 교정')
+  assert.equal(stageName('temp comp'),'온도 보상')
+  assert.equal(shortName('A-Flow / default-very-dark'),'A-Flow · 베리 다크 로스트')
+  setLanguage('ja')
+  assert.equal(t('蒸汽冲洗'),'スチームパージ')
+  assert.equal(t('除垢'),'デスケーリング')
+  setLanguage('es')
+  assert.equal(t('条件'),'Condiciones')
+  assert.equal(t('杯流'),'Flujo en taza')
+  assert.equal(t('杯流 g/s'),t('杯中流速')+' (g/s)')
+  assert.equal(stageName('Drawdown'),'Drenado final')
+  assert.match(shortName('Gentle flat 2.5 ml per second'),/2[.]5 mL/)
   setLanguage('zh')
 })
 

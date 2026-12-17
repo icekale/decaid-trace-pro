@@ -52,7 +52,7 @@ export function machinePanel(ui,kind) {
   const ceiling = steamCeiling(gateway.info)
   const disabled = steam && !(before.targetTemperature >= 135 && before.targetTemperature <= ceiling)
   const fields = {
-    targetTemperature: field(panel,steam ? t('蒸汽锅炉 °C') : t('目标温度 °C'),before.targetTemperature,'number',steam ? 135 : 1,steam ? ceiling : 100,1),
+    targetTemperature: field(panel,steam ? t('蒸汽温度 °C') : t('目标温度 °C'),before.targetTemperature,'number',steam ? 135 : 1,steam ? ceiling : 100,1),
     duration: field(panel,t('最长时长 · 秒'),before.duration,'number',1,255,1)
   }
   if (kind === 'hotWater') fields.volume = field(panel,t('目标水量 · mL'),before.volume,'number',1,255,1)
@@ -68,7 +68,7 @@ export function machinePanel(ui,kind) {
     await gateway.control(kind,before,patch)
     if (panel.isConnected) {
       close()
-      notice(name+t('参数已保存并回读。请再次打开面板启动。'))
+      notice(t('{op}参数已保存并回读。请再次打开面板启动。',{op:operationName(name)}))
     }
   })
   const start = button(panel,t('启动{op}',{op:operationName(name)}),()=>{

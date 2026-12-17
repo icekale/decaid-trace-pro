@@ -1,10 +1,10 @@
 # Trace Pro · 全景调压
 
-**[通过 GitHub Release 安装](#安装与首次使用)**　·　[下载 v0.98.0 六语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[通过 GitHub Release 安装](#安装与首次使用)**　·　[下载 v0.98.1 六语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.1/Decaid-Trace-Pro.zip)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极简**双表盘看时间和液重，或在**经典**布局里对照动态杯和曲线。想复现上次最好喝的那杯？切到**专业**布局，叠加参考杯的曲线，直接拖动节点调整下一杯的压力和进水流量。
 
-v0.98.0 正式版包含三种布局和亮暗两套主题。一个安装包支持六种语言，分别为**简体中文、繁體中文、English、Español、日本語和 한국어**。
+v0.98.1 正式版包含三种布局和亮暗两套主题。一个安装包支持六种语言，分别为**简体中文、繁體中文、English、Español、日本語和 한국어**。
 
 ## 极简布局
 
@@ -28,14 +28,20 @@ v0.98.0 正式版包含三种布局和亮暗两套主题。一个安装包支持
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.98.1 更新
+
+- 日语区分意式预浸和手冲闷蒸。韩语区分深烘与极深烘、温度校准与补偿、阶段序号与总数。西班牙语统一杯流和转段条件的用词。
+- 根据控流或控压模式区分流量渐降与降压。手冲等专用曲线的预览会标明每段目标的单位 mL/s 或 bar。
+- 编辑器说明了段液重如何触发转段，以及在哪里设置整杯按重停机。保存机器参数后的提示会明确写出操作名称。
+
+<details>
+<summary>查看往期更新 · 0.98.0 至 0.7.1</summary>
+
 ## 0.98.0 更新
 
 - 新增**西班牙语、日语和韩语**。在 **设置 → 界面与读数 → 语言** 中选择，或跟随系统自动识别地区变体。
 - Decaid 0.9.5 的 94 条内置曲线可按六种语言的名称或作者搜索。用西班牙语搜索时可以省略重音符号。
 - 安装包内附 [MIT 许可证](LICENSE)。图文教程推荐新用户通过 **GitHub Release** 安装。
-
-<details>
-<summary>查看往期更新 · 0.9.7 至 0.7.1</summary>
 
 ## 0.9.7 更新
 
@@ -159,7 +165,7 @@ v0.98.0 正式版包含三种布局和亮暗两套主题。一个安装包支持
 
 </details>
 
-**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
+**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.1/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 

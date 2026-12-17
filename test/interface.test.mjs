@@ -167,6 +167,25 @@ test('library defers offscreen previews, reuses rows and releases pending previe
   assert.equal(observed.size,0)
 })
 
+test('Japanese pour-over preview shows bloom and the correct units for both pumps',async t=>{
+  const {get,api,advance,writes}=await page(t,{language:'ja'})
+  const item=new Demo(()=>{}).library[0]
+  const [fill,hold]=item.profile.steps
+  Object.assign(item.profile,{title:'Filter3',beverage_type:'pourover',steps:[
+    {...fill,name:'Bloom',pump:'flow',flow:2.5},
+    {...hold,name:'Hold',pump:'pressure',pressure:1}
+  ]})
+  api.profiles=[item]
+  get('#library').click()
+  await advance()
+  get('[data-category=pourover]').click()
+  get('.profile-row button').click()
+  assert.equal(get('#sheet').dataset.type,'special')
+  assert.match(get('#sheetBody').textContent,/蒸らし · [^·]+ 2[.]5 mL\/s/)
+  assert.match(get('#sheetBody').textContent,/ 1 bar/)
+  assert.deepEqual(writes,[])
+})
+
 test('pinned profiles fetch only their current version and still offer rebinding when archived',async t=>{
   const {get,api,advance,writes}=await page(t)
   const pin={...new Demo(()=>{}).library[0],id:'profile:pin',visibility:'visible'}
@@ -2778,6 +2797,35 @@ for (const [lang,start,stop] of [['es','Iniciar vapor','Parar extracción'],['ja
     await advance()
     assert.equal(get('#action').getAttribute('aria-label'),stop)
     assert.deepEqual(writes,[])
+  })
+}
+
+for (const [language,save,notice,flow,help] of [
+  ['es','Guardar ajustes','Se han guardado y verificado los ajustes de vapor.','Reducción de caudal','La parada por peso se configura por separado'],
+  ['ja','設定を保存','スチームの設定を保存し、読み戻して確認しました。','流量低下','重量による自動停止はレシピの目標抽出量で別途設定します'],
+  ['ko','설정 저장','스팀 설정을 저장하고 다시 읽어 확인했습니다.','유량 감소','무게 자동 정지는 레시피의 목표 추출량으로 따로 설정합니다']
+]) {
+  test(language+' shows contextual stage names, independent weight settings and complete save notices',async t=>{
+    const workflow=new Demo(()=>{}).workflow
+    workflow.context.targetYield=0
+    Object.assign(workflow.profile.steps[2],{pump:'flow',flow:1})
+    const {get,advance,writes}=await page(t,{language,GHC:false,endpoints:{workflow,'machine/state':{state:{state:'idle'}}}})
+    const card=get('[data-phase="2"]')
+    assert.equal(card.querySelector('.stage-name').textContent,flow)
+    assert.ok(card.getAttribute('aria-label').includes(flow))
+    get('#tune').click()
+    get('#options').click()
+    get('#options').click()
+    assert.ok(get('#hint').textContent.includes(help),get('#hint').textContent)
+    get('#cancel').click()
+    get('[data-command=steam]').click()
+    const temperature=get('#sheetBody input')
+    temperature.value='145'
+    temperature.dispatchEvent(new window.Event('input'))
+    sheetButton(save).click()
+    await advance()
+    assert.ok(get('#hint').textContent.startsWith(notice),get('#hint').textContent)
+    assert.deepEqual(writes,['workflow'])
   })
 }
 
