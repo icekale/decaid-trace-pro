@@ -100,6 +100,7 @@ export class Gateway {
     this.state = ''
     this.sequence = ''
     this.trackingEnded = false
+    this.hostStop = null
     this.info = null
     this.settings = null
     this.workflow = null
@@ -132,8 +133,12 @@ export class Gateway {
     return Boolean(this.dispatch) && !this.dispensing && this.pending !== 'start' && !Object.prototype.hasOwnProperty.call(operations, this.pending)
   }
 
+  get hostStopping() {
+    return this.hostStop != null && performance.now() - this.hostStop < 4000
+  }
+
   get untracked() {
-    return this.brewing && ['preinfusion', 'pouring'].includes(this.snapshot?.state.substate) && (this.sequence === 'idle' || this.trackingEnded)
+    return this.brewing && ['preinfusion', 'pouring'].includes(this.snapshot?.state.substate) && (this.sequence === 'idle' || this.trackingEnded) && !this.hostStopping
   }
 
   get idle() {
@@ -254,6 +259,7 @@ export class Gateway {
     this.workflowReady = false
     this.sequence = ''
     this.trackingEnded = false
+    this.hostStop = null
     this.forgetMachine()
     this.clearScale()
   }
@@ -360,7 +366,7 @@ export class Gateway {
       } else if (kind === 'devices' && Array.isArray(frame.devices)) {
         const status = frame.connectionStatus
         if (status && typeof status === 'object') {
-          const failure = status.error?.kind === 'profileUploadFailed' ? { device: status.error.deviceId ?? null } : status.error ? this.uploadFailure : null
+          const failure = status.error?.kind === 'profileUploadFailed' ? { device: status.error.deviceId ?? null } : null
           if (JSON.stringify(failure) !== JSON.stringify(this.uploadFailure)) {
             this.uploadFailure = failure
             this.notify('status')
@@ -426,6 +432,7 @@ export class Gateway {
       } else if (kind === 'shot') {
         this.sequence = frame.state
         this.trackingEnded = frame.decision?.kind === 'terminal'
+        if (frame.decision?.kind === 'stop' || frame.decision?.kind === 'abort') this.hostStop = performance.now()
         this.notify(kind, frame)
         if (frame.state === 'finished' && frame.shotId && (!frame.event || frame.event === 'state')) this.loadRecord(epoch, frame.shotId)
       }
