@@ -582,18 +582,18 @@ textarea.entry { min-height:78px; resize:vertical }
 #cup,#bigReadings { display:none }
 .screen[data-layout=simple] :is(#chart,.numbers,.workflow),.screen.aux :is(.numbers,.chart-shell,.workflow,#milestones) { display:none }
 .screen[data-layout=simple]:not(.aux) :is(.weight,.status-time time) { display:none }
-.screen:not([data-layout=pro]) .foot .summary { max-width:none }
+.screen .foot .summary { max-width:none }
 .screen[data-layout=simple] #plot { min-height:185px; max-height:none }
 #slots button .bind { display:none }
-.screen:not([data-layout=pro]) #shortcuts.unbound #slots { display:block; flex:none; width:auto }
-.screen:not([data-layout=pro]) .unbound #slots button:not(:first-child),.screen:not([data-layout=pro]) .unbound #slots span:first-child { display:none }
-.screen:not([data-layout=pro]) .unbound #slots .bind { display:block }
-.screen:not([data-layout=pro]) #shortcuts.unbound #workbar { flex:auto; max-width:none }
-.screen:not([data-layout=pro]) #slots .empty:not(:hover) { background:transparent; color:var(--muted) }
-.screen:not([data-layout=pro]) #tools button:not(:hover) { background:transparent }
-.screen:not([data-layout=pro]) #tools button + button { position:relative }
-.screen:not([data-layout=pro]) #tools button + button:before { content:''; position:absolute; left:-3px; top:32%; height:36%; width:1px; background:var(--line) }
-.screen:not([data-layout=pro]) #about { color:var(--muted) }
+.screen #shortcuts.unbound #slots { display:block; flex:none; width:auto }
+.screen #shortcuts.unbound #slots button:not(:first-child),.screen #shortcuts.unbound #slots span:first-child { display:none }
+.screen .unbound #slots .bind { display:block }
+.screen #shortcuts.unbound #workbar { flex:auto; max-width:none }
+.screen #slots .empty:not(:hover) { background:transparent; color:var(--muted) }
+.screen #tools button:not(:hover) { background:transparent }
+.screen #tools button + button { position:relative }
+.screen #tools button + button:before { content:''; position:absolute; left:-3px; top:32%; height:36%; width:1px; background:var(--line) }
+.screen #about { color:var(--muted) }
 .screen[data-layout=simple] #layout { color:var(--ink); box-shadow:inset 0 0 0 1px var(--line) }
 .screen[data-layout=simple] #bigReadings { display:grid }
 #bigReadings {
@@ -660,8 +660,8 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen[data-layout=simple] #shortcuts:not(.solo) { order:3 }
 }
 @container (max-width:599px) {
-  .screen:not([data-layout=pro]) #shortcuts.unbound { flex-direction:row; align-items:center; gap:6px; overflow-x:auto; scrollbar-width:none }
-  .screen:not([data-layout=pro]) #shortcuts.unbound #workbar { flex:none; width:max-content; min-width:100%; overflow:visible }
+  .screen #shortcuts.unbound { flex-direction:row; align-items:center; gap:6px; overflow-x:auto; scrollbar-width:none }
+  .screen #shortcuts.unbound #workbar { flex:none; width:max-content; min-width:100%; overflow:visible }
 }
 .screen #process { flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:12px; padding:20px; white-space:normal; font-size:clamp(14px,1.4cqw,20px) }
 #process strong { color:var(--pressure); font-size:clamp(52px,7cqw,100px); font-weight:500 }
@@ -738,7 +738,7 @@ textarea.entry { min-height:78px; resize:vertical }
   .phase.current:after { height:2px }
   .screen .foot { height:clamp(58px,6.55cqw,92px); gap:2cqw }
   .screen .foot .weight .value { font-size:clamp(27px,3.13cqw,46px); letter-spacing:-.04em }
-  .foot .summary { gap:.6cqw; max-width:38cqw }
+  .foot .summary { gap:.6cqw }
   .foot .scale { height:clamp(4px,.36cqw,6px) }
   .foot .weight-hint { font-size:var(--label) }
   .foot .tune,.foot .primary { height:clamp(44px,4.7cqw,68px); border-radius:clamp(12px,1.2cqw,18px); gap:.65em }
@@ -1283,11 +1283,11 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen[data-layout=classic].cup-expanded .workflow { grid-area:3/1 }
 }
 @media (max-height:455px) and (orientation:landscape) {
-  .screen[data-layout=classic] .dock { position:sticky }
-  .screen[data-layout=classic] .dock .foot { grid-row:1 }
-  .screen[data-layout=classic] .dock .support { grid-row:2 }
-  .screen[data-layout=classic] #tools,.screen[data-layout=classic] #about { grid-row:3 }
-  .screen[data-layout=classic] .dock:not(.dispensing) { bottom:calc(-48px - env(safe-area-inset-bottom)) }
+  .screen:not([data-layout=simple]):not(.editing) .dock { position:sticky }
+  .screen:not([data-layout=simple]):not(.editing) .dock .foot { grid-row:1 }
+  .screen:not([data-layout=simple]):not(.editing) .dock .support { grid-row:2 }
+  .screen:not([data-layout=simple]):not(.editing) .dock :is(#tools,#about) { grid-row:3 }
+  .screen:not([data-layout=simple]):not(.editing) .dock:not(.dispensing) { bottom:calc(-48px - env(safe-area-inset-bottom)) }
   .screen[data-layout=classic] #cup { grid-row:1/4; --digits:clamp(22px,3.65cqw,30px) }
   .screen[data-layout=classic] .workflow { grid-area:4/1/5/3 }
   .screen[data-layout=classic] .numbers { grid-template-columns:repeat(var(--metrics,6),minmax(max-content,1fr)); gap:8px; overflow-x:auto; scrollbar-width:none }
@@ -1310,4 +1310,113 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen[data-layout=classic] #milestones #durations { display:inline-block; padding-inline-start:.6em }
   .screen[data-layout=classic] #milestones { white-space:nowrap }
   .screen[data-layout=classic] #milestones #durations:empty { display:none }
+}
+
+.screen[data-layout=pro] {
+  --radius:clamp(6px,.62cqw,10px);
+  --field:#10161e; --quiet:#151d27; --surface:#202c3a; --line:#283544;
+  --soft:#c2cfe0; --muted:#a0b0c4; --faint:#8798af;
+  --blueBg:#102b43; --active:#102e2a; --draftBg:#28223e;
+}
+#instrument[data-theme=day] .screen[data-layout=pro] {
+  --quiet:#edf2f8; --surface:#e3ebf4; --line:#d9e2ec; --ink:#10213b;
+  --soft:#344863; --muted:#52647c; --faint:#60718a;
+}
+.screen[data-layout=pro] :is(.nav-action,.chip,.round,#action,#tune,.editor-controls button,#options,.stepper,.mode-pair) { border-radius:var(--radius) }
+.screen[data-layout=pro] #library,.screen[data-layout=pro] #workbar #layout { background:var(--blueBg); color:var(--accentBlue) }
+.screen[data-layout=pro] #library .signature { stroke:currentColor }
+.screen[data-layout=pro] #shortcuts { border:0 }
+.screen[data-layout=pro] #workbar :is(#beans,#shots):not(:hover) { background:transparent }
+.screen[data-layout=pro] .status-time time b { font-weight:600 }
+.screen[data-layout=pro].inspecting .status-time time { color:var(--accentBlue) }
+.screen[data-layout=pro] .numbers {
+  column-gap:0; background:var(--quiet); border-block:1px solid var(--line); overflow:hidden;
+}
+.screen[data-layout=pro] .numbers .kpi {
+  position:relative; padding:0; gap:clamp(3px,.37cqw,6px); align-items:center; outline-offset:-2px;
+}
+.screen[data-layout=pro] .numbers .kpi:before {
+  content:''; position:absolute; top:8%; bottom:8%; left:-1px; width:1px; background:var(--line);
+}
+.screen[data-layout=pro] .numbers .value { gap:.17em; letter-spacing:-.035em }
+.screen[data-layout=pro] .numbers .value b { font-weight:570 }
+.screen[data-layout=pro] .numbers .label,.screen[data-layout=pro] #tempDelta { color:var(--soft); line-height:1.2 }
+.screen[data-layout=pro] .numbers .temperature.has-target .label { display:none }
+.screen[data-layout=pro] #tempDelta { order:-1; font-size:var(--label) }
+.screen[data-layout=pro] #tempDelta:before { content:''; display:inline-block; width:1em; height:3px; margin-right:.5em; background:var(--temperature); vertical-align:middle }
+.screen[data-layout=pro] .temperature[aria-pressed=false] #tempDelta { text-decoration:line-through; color:var(--faint) }
+.screen[data-layout=pro] .temperature[aria-pressed=false] #tempDelta:before { background:var(--faint) }
+.screen[data-layout=pro] #plot { background:var(--field); box-shadow:inset 0 -1px var(--line) }
+.screen[data-layout=pro] #chart { outline-offset:-2px }
+.screen[data-layout=pro] #events button[aria-pressed=true] { box-shadow:inset 0 -2px var(--dot); border-radius:3px }
+.screen[data-layout=pro] #phaseHint { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis }
+.screen[data-layout=pro]:not(.editing) #phases .phase { min-width:180px; border-radius:var(--radius) }
+.screen[data-layout=pro] .phase .ordinal { color:var(--step); font-weight:580 }
+.screen[data-layout=pro] .phase .phase-info .value { color:var(--step); flex:none }
+.screen[data-layout=pro] .phase .phase-info .value b { font-weight:580 }
+.screen[data-layout=pro] .phase .estimate { color:var(--muted) }
+.screen[data-layout=pro] .phase-info { flex-wrap:wrap; row-gap:2px }
+.screen[data-layout=pro] .phase .elapsed { color:var(--ink); font-weight:560 }
+.screen[data-layout=pro] .phase.current .elapsed { color:var(--step) }
+.screen[data-layout=pro] .phase.current:after { height:3px }
+.screen[data-layout=pro] .phase-foot.bad { color:var(--outlet) }
+.screen[data-layout=pro] #tune { background:var(--quiet); box-shadow:inset 0 0 0 1px var(--line) }
+.screen[data-layout=pro] #action:enabled { box-shadow:inset 0 1px #ffffff30, inset 0 -2px #0002 }
+.screen[data-layout=pro] #action:enabled:active { box-shadow:inset 0 2px 5px #0003; opacity:1 }
+.screen[data-layout=pro] .node { width:var(--touch); height:var(--touch) }
+.screen[data-layout=pro] .node:after { width:11px; height:11px; border-width:3px; box-shadow:0 0 0 2px var(--field) }
+.screen[data-layout=pro] .node[aria-pressed=true]:after { width:14px; height:14px; box-shadow:0 0 0 2px var(--draft) }
+.screen[data-layout=pro] #nodeTip { white-space:normal; background:var(--draftBg); border-radius:var(--radius); font-weight:540; text-align:center }
+#nodeTip span { white-space:nowrap }
+#nodeTip .stage-name { display:inline-block; max-width:12em; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; color:var(--draft) }
+.screen[data-layout=pro].editing #phases .phase[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--draft),inset 0 -3px var(--draft) }
+.screen[data-layout=pro].editing .phase .ordinal { color:inherit }
+.screen[data-layout=pro] #fields :is(.stepper,.mode-pair) button { border-radius:calc(var(--radius) - 2px) }
+.screen[data-layout=pro] #fields .mode-pair [aria-pressed=true] { background:var(--field); box-shadow:0 1px 3px #0002 }
+.screen[data-layout=pro] .stepper:focus-within:not(.invalid) { outline:2px solid var(--draft) }
+@container (min-width:1150px) {
+  .screen[data-layout=pro] .numbers .temperature.has-target {
+    display:grid; grid-template-columns:auto auto; justify-content:center; justify-items:center; column-gap:.45em;
+  }
+  .screen[data-layout=pro] .numbers .temperature.has-target .label { display:flex }
+  .screen[data-layout=pro] .temperature.has-target .value { grid-area:2/1/3/3 }
+  .screen[data-layout=pro] #tempDelta { order:0; font-size:var(--caption); color:var(--muted) }
+  .screen[data-layout=pro] #tempDelta:before { display:none }
+}
+@container (min-width:600px) {
+  .screen[data-layout=pro]:not(.editing) #phases { height:auto; min-height:clamp(72px,7.7cqw,110px) }
+}
+@container (max-width:599px) {
+  .screen[data-layout=pro]:not(.editing) .workflow { height:auto; padding-bottom:6px }
+  .screen[data-layout=pro]:not(.editing) .phases { display:flex; height:auto; gap:6px }
+  .screen[data-layout=pro]:not(.editing) #phases .phase { min-width:110px; padding:7px; gap:5px }
+  .screen[data-layout=pro] .phase-info { flex-direction:column; gap:3px }
+  .screen[data-layout=pro] .phase-foot:not(.bad) .err-dot,.screen[data-layout=pro] .stage-kind span { display:none }
+  .screen[data-layout=pro] .numbers .value { gap:2px }
+  .screen[data-layout=pro] .numbers .label:before { width:10px }
+  .screen[data-layout=pro] #tempDelta { font-size:clamp(11px,2.95cqw,13px) }
+  .screen[data-layout=pro] #tempDelta:before { display:none }
+}
+@container (max-width:349px) {
+  :lang(es) .screen[data-layout=pro] #tools button { padding-inline:0; font-size:11px }
+  .screen[data-layout=pro]:not(.editing) #phases .phase { min-width:calc(50% - 3px) }
+}
+@media (max-height:640px) and (orientation:portrait) {
+  .screen[data-layout=pro]:not(.editing) #phases .phase { gap:2px; padding:5px 7px }
+  .screen[data-layout=pro] .phase-info { gap:1px }
+}
+@media (max-height:550px) and (orientation:landscape) {
+  .screen[data-layout=pro] .numbers .kpi { gap:2px }
+  .screen[data-layout=pro] .numbers .value { font-size:clamp(15px,2.5cqw,22px) }
+  .screen[data-layout=pro] #tempDelta:before { display:none }
+}
+@media (max-height:455px) and (orientation:landscape) {
+  .screen[data-layout=pro]:is([data-status=pour],[data-status=inspect],[data-status=stopped]) { --event-height:34px }
+  .screen[data-layout=pro]:not(.editing) #plot {
+    min-height:max(92px,calc(var(--visible) - 174px - var(--event-height,0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+  .screen[data-layout=pro]:not(.editing) #shortcuts { margin-top:16px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .screen[data-layout=pro] :is(#action,#tune,.phase,.mode-pair button) { transition:background-color .15s,box-shadow .15s }
 }

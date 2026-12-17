@@ -1,10 +1,10 @@
 # Trace Pro for Decaid
 
-**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.98.1 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.1/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.99.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.99.0/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
-Trace Pro v0.98.1 includes all three layouts, light and dark themes, and six languages in one ZIP — **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
+Trace Pro v0.99.0 includes all three layouts, light and dark themes, and six languages in one ZIP — **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
 
 ## Minimal
 
@@ -28,14 +28,20 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.99.0
+
+- **Classic** pairs a glass with brass graduations and large readings for shot time, net yield and brew ratio. Tap the glass to enlarge it or scrub the chart to see the fill level at an earlier point.
+- **Pro** labels stage targets before a shot and highlights the current stage on the chart and on its card during extraction. In replay, the crosshair shows measured pressure or inlet flow at the selected time.
+- Drag a stage handle to see how much the target and duration have changed. On phones in landscape, the chart and the start or stop button share the available height.
+
+<details>
+<summary>Earlier releases · 0.98.1 to 0.7.1</summary>
+
 ## Changes in 0.98.1
 
 - Japanese distinguishes espresso preinfusion from pour-over bloom. Korean labels distinguish dark and very dark roasts, calibration and compensation, and stage numbers and totals. Spanish distinguishes flow into the cup from stage conditions.
 - Stage names now follow the pump mode for flow and pressure declines. Specialty profile previews include mL/s or bar for each target.
 - The editor explains how stage weight advances the recipe and where to set the final stop weight. Save confirmations now name the operation in a complete sentence.
-
-<details>
-<summary>Earlier releases · 0.98.0 to 0.7.1</summary>
 
 ## Changes in 0.98.0
 
@@ -165,7 +171,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.99.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -199,10 +205,10 @@ For a connected machine, pair it and the primary scale in Decaid. While idle, ch
 
 | Choose a profile | Edit a stage |
 | --- | --- |
-| ![Profiles with filter tabs, previews and peak values](media/en-profiles-dark.png) | ![A purple draft changes the pressure and duration of the fourth stage](media/en-editor-dark.png) |
+| ![Profiles with filter tabs, previews and peak values](media/en-profiles-dark.png) | ![Dragging the pressure hold node shows changes in pressure and duration](media/en-editor-dark.png) |
 | Tap **Profiles** or the profile name. Search by original name, translated name or author, then select **Load draft**. | Tap a stage. Drag its purple node vertically for pressure or flow, horizontally for duration. Use the stepper buttons for fine adjustments. |
 
-On smaller screens, tap **Expand** to give the chart more room. Hold a purple handle to see the stage, target, duration and target change. Where handles overlap, the closest center wins. You can also select the exact stage from its card.
+On smaller screens, tap **Expand** to give the chart more room. Hold a purple handle to see the stage, target and duration. As you drag, the numbers in parentheses show how much each value has changed since you started dragging. Where handles overlap, the closest center wins. You can also select the exact stage from its card.
 
 **Set the whole recipe** by tapping the dose, yield and temperature at the top. Check the stage limits, then choose **Apply → Apply recipe** to update the Decaid workflow. **Brew → Start** is a separate confirmation. To keep a variation, use **Profiles → Save a copy**.
 
@@ -255,6 +261,7 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 
 Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-width Pro chart. The sun or moon beside **Settings** changes the theme in one tap.
 
+- **Pro**. Before brewing, the chart labels pressure and inlet flow targets where space allows. During a shot, the strip above the chart and the stage card highlight the same stage. A reading of **4.9 / 5 s** means that 4.9 seconds separate the first and latest samples in a stage with a 5-second limit. In replay the stage times follow the cursor. The crosshair shows measured pressure or inlet flow for the selected sample. When the channel is hidden or the sample is missing, the cursor shows time alone.
 - **Classic**. Before brewing, check the recipe’s maximum time and target yield by the glass and the scale weight in the footer. During a shot, the large digits show elapsed time and net yield. Set a dose to see the brew ratio. The brass arc and percentage track progress toward the dashed line. A check appears at the goal. Turning off stop by weight hides the target markings. The stream and ripples in the crema follow cup flow and stay still with reduced motion enabled. Tap the glass to enlarge it and tap again to shrink it. Tablets keep the chart in view. On phones the glass fills the chart area. Custom colors in **Chart** take precedence over the Classic palette.
 - **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
 - **[Minimal](#minimal)**. At rest the dials show the maximum profile time and target yield. During a shot the timer expands its range in one-minute increments. A dot marks estimated first drop and the colored strip shows flow time. The yield dial tracks net weight against the target. The pressure and cup flow charts include peak pressure and average cup flow. Swipe the toolbar on narrow screens or scroll down for shortcuts on very short landscape screens.

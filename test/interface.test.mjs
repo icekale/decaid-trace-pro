@@ -53,7 +53,7 @@ async function page(t, {
       beginPath(){lines=0},moveTo(){},lineTo(){lines++;plot.lines=(plot.lines||0)+1},
       stroke(){if(lines>1) plot.strokes.push({lines,dashes})},setLineDash(value){dashes=value},
       fillText(text){plot.labels.push(text)},measureText(text){return {width:text.length*7}},
-      createLinearGradient(){return {addColorStop(){}}},fill(){},fillRect(){},
+      createLinearGradient(){return {addColorStop(){}}},fill(){},fillRect(){},drawImage(){},
       arc(x,y,r,start,end){plot.arcs.push({x,y,start,end})},
       setTransform(){},clearRect(){},save(){},restore(){},rect(){},clip(){},closePath(){}
     }
@@ -2905,6 +2905,80 @@ test('a prior shot reports a stock handover even after the next shot begins',asy
   ui.get('#recap').click()
   assert.match(ui.get('#sheetBody').textContent,/另一台设备/)
   assert.match(ui.get('#sheetBody').textContent,/first/)
+})
+
+test('Pro labels planned targets and follows stage time and inlet readings through replay',async t=>{
+  const {get,advance,brew}=await page(t)
+  const chart=get('#chart')
+  chart.getBoundingClientRect=()=>({left:0,width:1200,height:380})
+  get('#mode').click()
+  assert.ok(chart.labels.includes('4 mL/s'))
+  assert.ok(chart.labels.includes('9 bar'))
+  const estimate=()=>get('[data-phase="0"] .estimate').textContent
+  assert.equal(estimate(),'5 s')
+  brew('pro')
+  await advance()
+  assert.equal(estimate(),'2.9 / 5 s')
+  assert.equal(get('[data-phase="1"] .estimate').textContent,'15 s')
+  get('#events [data-event=first]').click()
+  const time=chart.getAttribute('aria-valuenow')
+  assert.equal(estimate(),time+' / 5 s')
+  assert.ok(chart.labels.includes(time+' s · 1.00 mL/s'))
+  assert.ok(chart.getAttribute('aria-valuetext').includes('1.00 mL/s'))
+  get('.numbers [data-layer=inlet]').click()
+  assert.ok(chart.labels.includes(time+' s'))
+  assert.ok(!chart.labels.includes(time+' s · 1.00 mL/s'))
+  assert.ok(!chart.getAttribute('aria-valuetext').includes('mL/s'))
+  get('#layout').click()
+  assert.equal(estimate(),'5 s')
+  get('#layout').click()
+  get('#layout').click()
+  assert.equal(estimate(),'2.9 / 5 s')
+  get('#history').click()
+  assert.equal(estimate(),'5 s')
+})
+
+test('Pro inspection uses recorded pressure and does not invent a missing reading',async t=>{
+  const {get,emit,machine}=await page(t)
+  const chart=get('#chart')
+  chart.getBoundingClientRect=()=>({left:0,width:600,height:280})
+  machine('espresso',0,'preparingForShot')
+  for (const [i,pressure] of [null,8.74,9].entries()) {
+    emit('machine/snapshot',{timestamp:new Date(1710000000400+i*100).toISOString(),state:{state:'espresso',substate:'pouring'},profileFrame:1,pressure,targetPressure:9,flow:2})
+  }
+  await tick()
+  const press=key=>chart.dispatchEvent(new window.KeyboardEvent('keydown',{key}))
+  press('Home')
+  assert.ok(chart.labels.includes('0.0 s'))
+  press('ArrowRight')
+  assert.ok(chart.labels.includes('0.1 s · 8.74 bar'))
+  assert.equal(get('[data-read=time]').textContent,'0.2')
+  assert.equal(get('#action').disabled,false)
+})
+
+test('dragging a Pro node reports both draft changes and clears its tip on release',async t=>{
+  const {get,writes}=await page(t)
+  get('#chart').getBoundingClientRect=()=>({left:0,width:800,height:300})
+  get('#tune').click()
+  const input=get('#value-goal')
+  input.value='4.05'
+  input.dispatchEvent(new window.Event('input',{bubbles:true}))
+  const node=get('[data-node="0"]')
+  const pointer={target:node,pointerId:1,button:0,clientX:0,clientY:0,preventDefault(){}}
+  const handles=get('#handles')
+  handles.onpointerdown(pointer)
+  handles.onpointermove({...pointer,clientX:30,clientY:-20})
+  await tick()
+  const change=Number(input.value)-4.05
+  assert.ok(get('#nodeTip').textContent.includes('+'+change.toFixed(2)+' mL/s'))
+  assert.match(get('#nodeTip').textContent,/[+][0-9.]+ s/)
+  handles.onpointermove({...pointer,clientX:-40})
+  await tick()
+  assert.match(get('#nodeTip').textContent,/−[0-9.]+ s/)
+  assert.doesNotMatch(get('#nodeTip').textContent,/[+−][0-9.]+ mL\/s/)
+  node.dispatchEvent(Object.assign(new window.Event('pointerup',{bubbles:true}),{pointerId:1}))
+  assert.equal(get('#nodeTip').hidden,true)
+  assert.deepEqual(writes,[])
 })
 
 test('Classic pairs the recipe limits with an empty glass, then tracks the selected sample',async t=>{
