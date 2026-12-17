@@ -205,7 +205,10 @@ function theme(mode) {
   const night = mode === 'night'
   instrument.dataset.theme = mode
   document.documentElement.dataset.base = mode
-  get('meta[name=theme-color]').content = standby.open ? '#000000' : night ? '#0c0e11' : '#f9fafc'
+  const classic = preferences.layout === 'classic' && !editing
+  const background = classic ? (night ? '#191714' : '#faf8f1') : (night ? '#0c0e11' : '#f9fafc')
+  document.documentElement.style.setProperty('--app-bg',background)
+  get('meta[name=theme-color]').content = standby.open ? '#000000' : background
   put(get('#mode i'), night ? 'light_mode' : 'dark_mode')
   get('#mode').setAttribute('aria-label', night ? t('切换亮色') : t('切换暗色'))
 }
@@ -467,13 +470,17 @@ function scene() {
   const hasChanges = changed()
   const proposal = editing || hasChanges && comparing ? working : null
   const inspector = cursor != null && Boolean(point)
+  const layout = editing || inspector && preferences.layout === 'simple' ? 'pro' : preferences.layout
+  const channel = point?.flow ? 'inlet' : 'pressure'
+  const inspectedReading = inspector && layout === 'pro' && layers.has(channel) && Number.isFinite(point[channel])
+    ? reading(point[channel]) + (point.flow ? ' mL/s' : ' bar') : ''
   const statsSummary = recorded ? recorder.summary() : emptySummary
   const stale = live && !inspector && !gateway.fresh
   const missingCup = live && !inspector && !gateway.latestScale()
   const selectedMass = inspector ? statsSummary.net[index] : statsSummary.netWeight
   const netYield = stale || missingCup ? null : selectedMass
   return { plan, points, index, point, inspector, proposal, hasChanges, hasConflict: conflict(), selected: isEditingStage() ? selected : -1,
-    statsSummary, stale, missingCup, netYield, ghost: workspace?.ghost()?.points, stroke: preferences.stroke,
+    layout, channel, inspectedReading, statsSummary, stale, missingCup, netYield, ghost: workspace?.ghost()?.points, stroke: preferences.stroke,
     live, layers, drag, threshold: preferences.threshold, stats: recorded ? recorder.statsAt(index) : [] }
 }
 
@@ -577,11 +584,14 @@ function showReadings(view, sensorsOnly = false) {
     if (reached && tenth(diff) === 0) status = t('达到目标液重')
   }
   if (preview && scale) status = plan?.dose > 0 ? t('粉量') + ' ' + pretty(plan.dose) + ' g' : ''
-  if (ended && canWeigh && plan?.dose > 0) status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)
+  if (ended && canWeigh && plan?.dose > 0 && preferences.layout !== 'classic') {
+    status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)
+  }
   put(get('#remaining'), status)
   attribute(chart,'aria-valuenow', point?.time ?? 0)
   attribute(chart,'aria-valuemax', points[points.length - 1]?.time ?? 0)
-  attribute(chart,'aria-valuetext', preview ? t('配方预览') : one(point?.time ?? 0) + t(' 秒，压力 ') + display.pressure + ' bar')
+  const inletReading = flow && view.inspectedReading ? ' · ' + t('进水') + ' ' + view.inspectedReading : ''
+  attribute(chart,'aria-valuetext', preview ? t('配方预览') : one(point?.time ?? 0) + t(' 秒，压力 ') + display.pressure + ' bar' + inletReading)
   attribute(chart,'aria-disabled', !points.length)
 }
 
@@ -645,7 +655,7 @@ function phaseDetails(button, step, index, beverageType) {
   put(button.querySelector('.stage-kind span'), t(control[step.pump]))
   put(button.querySelector('.value b'), value)
   put(button.querySelector('.value small'), units[step.pump])
-  put(button.querySelector('.estimate'), pretty(+step.seconds) + ' s')
+  put(button.querySelector('.limit'), pretty(+step.seconds) + ' s')
 }
 
 function showPhases(view) {
@@ -659,7 +669,7 @@ function showPhases(view) {
     phases.classList.toggle('long', steps.length > 5)
     phases.innerHTML = steps.map((step, index) => '<button class="phase" data-phase="' + index + '">' +
       '<span class="phase-line"><strong><span class="ordinal">' + String(index + 1).padStart(2, '0') + '</span><span class="stage-name"></span></strong><span class="stage-kind"><span></span><i>chevron_right</i></span><span class="edit-value"></span></span>' +
-      '<span class="phase-info"><span class="value"><b></b><small></small></span><span class="estimate"></span></span>' +
+      '<span class="phase-info"><span class="value"><b></b><small></small></span><span class="estimate"><span class="elapsed"></span><span class="limit"></span></span></span>' +
       '<span class="phase-foot"><span class="err-dot"></span><span class="phase-error"></span></span></button>').join('')
     phaseKey = hash
     focusKey = ''
@@ -683,6 +693,7 @@ function showPhases(view) {
     const stats = !isDraft && view.stats[index]
     const avg = stats?.average
     const elapsed = stats ? stats.finish - stats.start : 0
+    put(button.querySelector('.elapsed'), stats && view.layout === 'pro' ? one(elapsed) + ' / ' : '')
     button.style.setProperty('--progress', clamp(elapsed / Math.max(.1, +step.seconds), 0, 1) * 100 + '%')
     const dot = button.querySelector('.err-dot')
     if (refresh || avg != null || !dot.hidden) {
@@ -956,6 +967,12 @@ fields.onclick = event => {
   draw()
 }
 
+function dragReading(value, original, unit) {
+  const diff = Math.round((value - original) * 100) / 100
+  const delta = diff ? ' (' + (diff > 0 ? '+' : '−') + pretty(Math.abs(diff)) + ' ' + unit + ')' : ''
+  return pretty(value) + ' ' + unit + delta
+}
+
 function drawNodes() {
   const bubble = get('#nodeTip')
   bubble.toggleAttribute('hidden',true)
@@ -975,9 +992,9 @@ function drawNodes() {
     button.style.top = plotted.levelAt(marker.to) + 'px'
     attribute(button,'aria-pressed', marker.index === selected)
     if (marker.index === selected && drag?.kind === 'node') {
-      const diff = tenth(marker.to - drag.goal)
-      const delta = diff ? ' · ' + (diff > 0 ? '+' : '−') + pretty(Math.abs(diff)) + ' ' + marker.unit : ''
-      put(bubble, title + ' · ' + pretty(marker.to) + ' ' + marker.unit + ' · ' + pretty(+step.seconds) + ' s' + delta)
+      put(bubble.querySelector('.stage-name'),title)
+      put(bubble.querySelector('.goal-reading'),dragReading(marker.to,drag.goal,marker.unit))
+      put(bubble.querySelector('.duration-reading'),dragReading(+step.seconds,drag.duration,'s'))
       bubble.hidden = false
       const half = bubble.offsetWidth / 2
       const y = plotted.levelAt(marker.to)
@@ -1135,7 +1152,10 @@ function showHelp(view) {
 function draw() {
   if (standby.open) return
   const view = scene()
-  screenPanel.classList.toggle('editing', editing)
+  if (screenPanel.classList.contains('editing') !== editing) {
+    screenPanel.classList.toggle('editing',editing)
+    theme(preferences.theme)
+  }
   const zoom = get('#enlarge')
   zoom.toggleAttribute('hidden',!isEditingStage())
   if (zoom.hidden) screenPanel.classList.remove('enlarged')
@@ -1661,6 +1681,7 @@ const observer = new ResizeObserver(() => {
   requestDraw()
 })
 observer.observe(chart)
+observer.observe(get('#cup canvas'))
 observer.observe(get('#plot'))
 new ResizeObserver(()=>body.querySelector('.workspace')?.redraw?.()).observe(body)
 for (const node of [phases, workbar, shortcuts]) {

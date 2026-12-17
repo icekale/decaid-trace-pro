@@ -375,7 +375,7 @@ export function studio(options) {
     const busy = gateway.dispensing || gateway.busy
     const screen = get('.screen')
     const aux = gateway.dispensing && !gateway.brewing
-    const layout = editing || view.inspector && preferences.layout === 'simple' ? 'pro' : preferences.layout
+    const {layout} = view
     attribute(screen,'data-layout',layout)
     if (layout !== 'classic' || aux) expanded = false
     screen.classList.toggle('cup-expanded',expanded)

@@ -229,15 +229,19 @@ export function drawGraph(canvas, scene) {
   const { context, color, segment, label, dot, fontFamily } = makePen(canvas, width, height)
   const { points, plan, proposal, layers, index, inspector, selected, live } = scene
   const { extent, levelMax, tempLow, tempHigh, weightMax, timeline, markers, tick } = scales(scene)
+  const pro = scene.layout === 'pro'
   const compact = width < 550
   const size = compact ? 12 : clamp(width / 76, 13.4, 15)
   const annotation = Math.max(11, size * .9)
   const unit = size / 15
-  const left = size * (layers.has('temperature') ? 4.95 : 1.9)
-  const right = width - size * (layers.has('weight') ? weightMax >= 100 ? 3.1 : 2.5 : 1.55)
-  const top = size * 2.14
-  const bottom = Math.max(top + 30, height - size * 1.85)
-  const baseline = height - size * .52
+  const inset = pro ? size * (compact ? .34 : .7) : 0
+  const left = inset + size * (layers.has('temperature') ? 4.95 : 1.9)
+  const right = width - inset - size * (layers.has('weight') ? weightMax >= 100 ? 3.1 : 2.5 : 1.55)
+  if (right <= left) return null
+  const spacious = pro && height >= 170
+  const top = size * (spacious ? 2.65 : 2.14)
+  const bottom = Math.max(top + 30, height - size * (spacious ? 2.35 : 1.85))
+  const baseline = height - size * (spacious ? .94 : .52)
   const edge = top - size * .62
   const timeAt = seconds => left + seconds / extent * (right - left)
   const levelAt = level => bottom - level / levelMax * (bottom - top)
@@ -245,6 +249,7 @@ export function drawGraph(canvas, scene) {
   const tempAt = degrees => bottom - (degrees - tempLow) / (tempHigh - tempLow) * (bottom - top)
   const muted = color('muted')
   const grid = color('line')
+  const axis = color('axis')
   const stroke = scene.stroke || 1
   const draft = color('draft')
   const focus = points[index]
@@ -252,10 +257,18 @@ export function drawGraph(canvas, scene) {
   const cursor = timeAt(cursorTime ?? 0)
   const tuning = selected >= 0 && Boolean(proposal)
   const final = latest(points)
-  const capX = clamp(cursor, left + size * 2.15, right - size * 2.15)
+  const {channel, inspectedReading} = scene
+  let cursorLabel = one(cursorTime) + ' s'
+  if (inspectedReading) {
+    const reading = cursorLabel + ' · ' + inspectedReading
+    if (bubbleWidth(reading,annotation) <= right - left) cursorLabel = reading
+  }
+  const halfLabel = pro && inspector ? bubbleWidth(cursorLabel,annotation)/2 : size*2.15
+  const capX = clamp(cursor, left + halfLabel, right - halfLabel)
+  const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
   const stagePlan = proposal || plan
   const backgroundKey = live && !inspector && !proposal ? JSON.stringify([
-    width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,
+    width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,axis,pro,
     color('weight'),color('temperature'),color('inlet'),color('pressure'),left,right,focus?.phase,
     document.documentElement.lang,document.fonts?.status,stagePlan?.profile.beverage_type,timeline.map(marker=>[
       marker.index,marker.start,marker.finish,marker.mode,stagePlan.profile.steps[marker.index].name
@@ -265,6 +278,13 @@ export function drawGraph(canvas, scene) {
   if (backgroundKey && previous?.key===backgroundKey) {
     context.drawImage(previous.image,0,0,width,height)
   } else {
+    if (pro) {
+      for (let moment=0; moment<=extent; moment+=stepSize) {
+        const x = timeAt(moment)
+        segment(x,top,x,bottom,grid+'a6',unit)
+        segment(x,bottom,x,bottom+4*unit,muted,unit)
+      }
+    }
     for (const marker of proposal ? markers : timeline) {
       const first = timeAt(marker.start)
       const finish = timeAt(marker.finish)
@@ -272,15 +292,18 @@ export function drawGraph(canvas, scene) {
       if (room <= 0) continue
       const active = proposal ? selected === marker.index : focus?.phase === marker.index
       const tint = proposal ? draft : marker.mode === 'flow' ? color('inlet') : color('pressure')
+      if (pro && room > 4) {
+        segment(first+1.5,edge,finish-1.5,edge,active ? tint : tint+'62',unit*(active ? 3 : 2))
+      }
       if (active) {
         const haze = context.createLinearGradient(0, edge, 0, bottom)
         haze.addColorStop(0, tint + '13')
         haze.addColorStop(1, tint + '00')
         context.fillStyle = haze
         context.fillRect(first, edge, room, bottom - edge)
-        segment(first, edge, finish, edge, tint, unit * 1.92)
+        if (!pro) segment(first, edge, finish, edge, tint, unit * 1.92)
       }
-      if (marker.start > 0) segment(first, edge + 2 * unit, first, bottom, grid, unit, [2.5 * unit, 4 * unit])
+      if (marker.start > 0) segment(first, edge + 2 * unit, first, bottom, pro ? muted+'85' : grid, unit, [2.5 * unit, 4 * unit])
       const step = stagePlan.profile.steps[marker.index]
       const title = stageName(step,stagePlan.profile.beverage_type)
       const fontSize = size * .97
@@ -288,14 +311,16 @@ export function drawGraph(canvas, scene) {
       context.font = weight + ' ' + fontSize + 'px ' + fontFamily
       const fits = text => context.measureText(text).width <= room - size * .3
       const caption = [title, shortStage(step.name)].find(text => text && fits(text))
-      if (caption) label(caption, (first + finish) / 2, size * .62, active ? tint : muted, 'center', fontSize, weight)
+      if (caption) label(caption, (first + finish) / 2, spacious ? size : size * .62, active ? tint : muted, 'center', fontSize, weight)
     }
     const fullRows = levelMax === 12 ? 6 : 5
     const rows = bottom - top < size * 5.5 ? Math.floor(fullRows / 2) : fullRows
     for (let row = 0; row <= rows; row++) {
       const fraction = row / rows
       const ordinate = levelAt(fraction * levelMax)
-      segment(left, ordinate, right, ordinate, grid, Math.max(.8, unit * .9))
+      const ruled = axis && row > 0
+      segment(left, ordinate, right, ordinate, grid, Math.max(.8, unit * .9), ruled ? [2*unit,4*unit] : [])
+      if (axis) segment(left,ordinate,left+5*unit,ordinate,axis,1.25*unit)
       label(pretty(fraction * levelMax), left - size * .52, ordinate, muted, 'right', size * .94)
       if (layers.has('weight')) label(pretty(tenthMass(fraction * weightMax)) + (row === rows ? 'g' : ''), right + size * .48, ordinate, color('weight'), 'left', annotation)
     }
@@ -310,10 +335,17 @@ export function drawGraph(canvas, scene) {
         segment(labelX + size * .15, y, labelX + size * .55, y, tint, 1.4 * unit)
       }
     }
-    const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
+    if (axis) {
+      const subdivisions = timeAt(stepSize) - left >= size*5 ? 5 : 2
+      for (let i=0; i*stepSize<=extent*subdivisions; i++) {
+        const x = timeAt(i*stepSize/subdivisions)
+        const major = i%subdivisions === 0
+        segment(x,bottom,x,bottom+(major ? 5 : 2.5)*unit,axis,major ? 1.3*unit : unit)
+      }
+    }
     for (let moment = 0; moment <= extent; moment += stepSize) {
       const tickX = timeAt(moment)
-      if (inspector && Math.abs(tickX - capX) < size * 3.3) continue
+      if (inspector && Math.abs(tickX - capX) < halfLabel + size * (pro ? 1.65 : 1.15)) continue
       label(moment + (moment + stepSize > extent ? ' s' : ''), tickX, baseline, muted, 'center', size * .93)
     }
     if (backgroundKey) {
@@ -326,9 +358,12 @@ export function drawGraph(canvas, scene) {
       backgrounds.set(canvas,{key:backgroundKey,image})
     } else backgrounds.delete(canvas)
   }
-  function bubble(text, center, ordinate, background, ink, labelSize) {
+  function bubbleWidth(text, labelSize) {
     context.font = '600 ' + labelSize + 'px ' + fontFamily
-    const width = context.measureText(text).width + size * 1.18
+    return context.measureText(text).width + size * 1.18
+  }
+  function bubble(text, center, ordinate, background, ink, labelSize) {
+    const width = bubbleWidth(text,labelSize)
     const position = clamp(center, left + width / 2, right - width / 2)
     context.beginPath()
     if (context.roundRect) context.roundRect(position - width / 2, ordinate - size * .76, width, size * 1.52, .46 * size)
@@ -338,8 +373,12 @@ export function drawGraph(canvas, scene) {
     label(text, position, ordinate, ink, 'center', labelSize, 600)
   }
   if (cursorTime != null && !tuning) {
+    if (inspectedReading) {
+      const y = levelAt(focus[channel])
+      segment(left,y,right,y,color(channel)+'99',unit,[4*unit,4*unit])
+    }
     segment(cursor, edge + size * .3, cursor, bottom, color(inspector ? 'ink' : 'soft') + '91', (inspector ? 1.9 : 1.24) * unit, [3 * unit, 3 * unit])
-    if (inspector) bubble(one(cursorTime) + ' s', capX, baseline - size * .27, color('ink'), color('paper'), annotation)
+    if (inspector) bubble(cursorLabel,capX,spacious ? baseline : baseline-size*.27,color('ink'),color('paper'),annotation)
   }
   context.save()
   context.beginPath()
@@ -353,7 +392,7 @@ export function drawGraph(canvas, scene) {
     let start = null
     const shade = key === 'pressure' ? context.createLinearGradient(0, top, 0, bottom) : null
     if (shade) {
-      shade.addColorStop(0, tint + '21')
+      shade.addColorStop(0, tint + (axis ? '18' : '21'))
       shade.addColorStop(1, tint + '02')
     }
     function finish(last) {
@@ -385,6 +424,9 @@ export function drawGraph(canvas, scene) {
     if (start != null) finish(final)
     if (focus && (mode === null || focus.flow === mode) && value(focus,index) != null) {
       const size = field === 'target' ? 3.05 : shade ? 4.1 : 3.33
+      if (pro && channel === field && !scene.stale && !tuning) {
+        dot(cursor,project(focus[channel]),tint+'29',9*unit,tint+'5c',unit)
+      }
       dot(cursor, project(value(focus,scene.index)), field === 'target' ? color('paper') : tint, size * unit,
           field === 'target' ? tint : color('paper'), 1.5 * unit)
     }
@@ -410,12 +452,28 @@ export function drawGraph(canvas, scene) {
         context.moveTo(first, fromY)
         context.lineTo(finish, toY)
         context.strokeStyle = hue + '0e'
-        context.lineWidth = (bottom - top) * .062
+        context.lineWidth = axis || pro ? 7*unit : (bottom - top) * .062
         context.stroke()
       }
       segment(first, fromY, finish, toY, tint, (purple && marker.index === selected ? 3.2 : 2.1) * unit * stroke, dash)
+      if (spacious && !purple && !proposal && !points.length && !scene.ghost) {
+        const goal = (marker.from === marker.to ? '' : '→ ') + pretty(marker.to) + ' ' + marker.unit
+        const span = finish - first
+        const labelWidth = bubbleWidth(goal,annotation)
+        if (labelWidth + size < span) {
+          const y = (fromY + toY)/2
+          const offset = size*1.25 + Math.abs(fromY-toY)*labelWidth/(2*span)
+          const above = y-offset >= top+size
+          if (above || y+offset <= bottom-size) {
+            bubble(goal,(first+finish)/2,above ? y-offset : y+offset,color('quiet'),hue,annotation)
+          }
+        }
+      }
       if (purple && !tuning) dot(finish, toY, tint, 2.45 * unit, color('paper'), unit)
-      if (purple && marker.index === selected) segment(finish, toY, finish, bottom, draft + '98', 1.3 * unit, [3 * unit, 4.5 * unit])
+      if (purple && marker.index === selected) {
+        segment(finish, toY, finish, bottom, draft + '98', 1.3 * unit, [3 * unit, 4.5 * unit])
+        if (pro) segment(left,toY,first,toY,draft+'91',unit,[3*unit,4.5*unit])
+      }
     }
   }
   if (!tuning && layers.has('pressure') && layers.has('target') && points.length > 1) {
@@ -463,7 +521,7 @@ export function drawGraph(canvas, scene) {
   }
   if (scene.statsSummary?.first != null && !tuning) {
     const x = timeAt(scene.statsSummary.first)
-    const showLabel = bottom - top >= size * 9
+    const showLabel = bottom - top >= size * (pro ? 16 : 9)
     const lineTop = showLabel ? top + size * 1.45 : top
     segment(x,lineTop,x,bottom,color('outlet'),unit,[3*unit,4*unit])
     if (showLabel) {
@@ -471,7 +529,7 @@ export function drawGraph(canvas, scene) {
       context.font = '480 ' + annotation + 'px ' + fontFamily
       const margin = context.measureText(caption).width / 2 + 2
       const labelX = x - 2*margin > left ? x - margin : clamp(x + margin,left + margin,right - margin)
-      context.fillStyle = color('paper')
+      context.fillStyle = color(pro ? 'field' : 'paper')
       context.fillRect(labelX-margin,top+unit,2*margin,size*1.26)
       label(caption, labelX, top + size * .7, color('outlet'), 'center', annotation)
     }
