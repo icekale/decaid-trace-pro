@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.9.5 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.5/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.9.6 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.6/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
@@ -28,13 +28,20 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.9.6
+
+- **History** opens faster. Trace Pro reads shot summaries in batches where Decaid supports it and falls back to single reads on older versions. Closing the panel cancels reads still waiting. **Filters** loads its choices only when you open it.
+- A live shot's statistics are now added up reading by reading instead of recalculated for the whole shot each time.
+- **Profiles** draws previews only as rows scroll into view and reuses rows when you search or switch tabs. **Pinned profiles** fetch only their current version.
+- While the machine is idle, live readings update without repainting the charts, and scrubbing a shot draws once per frame. Older tablets stay more responsive.
+
+<details>
+<summary>Earlier releases · 0.9.5 to 0.7.1</summary>
+
 ## Changes in 0.9.5
 
 - When Decaid stops or aborts a shot itself, for example at its target volume or weight, Trace Pro no longer flashes the manual-stop warning while the machine winds down. If the machine is still pouring 4 seconds later, the warning appears.
 - The **Profile not synced** block on Brew now clears as soon as Decaid stops reporting a failed profile upload. You no longer need to reload the page.
-
-<details>
-<summary>Earlier releases · 0.9.4 to 0.7.1</summary>
 
 ## Changes in 0.9.4
 
@@ -146,7 +153,7 @@ GitHub Branch installs the skin files from `main`, which can include updates ahe
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.5/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.6/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
