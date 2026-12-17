@@ -1,6 +1,6 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.9.5 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.5/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[下载 v0.9.6 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.6/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极简**双表盘看时间和液重，或在**经典**布局里对照动态杯和曲线。想复现上次最好喝的那杯？切到**专业**布局，叠加参考杯的曲线，直接拖动节点调整下一杯的压力和进水流量。
 
@@ -28,13 +28,20 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.9.6 更新
+
+- **历史** 打开更快。Decaid 支持时批量读取萃取摘要，旧版 Decaid 自动改为逐条读取；关闭面板会取消还在排队的读取。**筛选** 选项在打开时才加载。
+- 萃取中的统计改为逐帧累加，不再每收到一帧就重算整杯。
+- **曲线库** 只绘制滚动到可见区域的预览，搜索和切换分页时复用列表行。**常用曲线** 只读取当前版本。
+- 机器空闲时，实时读数更新不再重绘图表；拖动回看每帧只绘制一次。旧平板上操作更流畅。
+
+<details>
+<summary>查看往期更新 · 0.9.5 至 0.7.1</summary>
+
 ## 0.9.5 更新
 
 - Decaid 按目标液量或液重自行停止、中止萃取后，咖啡机收尾期间不再闪现「手动停止」警告。4 秒后机器仍在出液，才会提示。
 - Decaid 不再报告配方上传失败后，启动键上的「配方未同步」会立即解除，不必刷新页面。
-
-<details>
-<summary>查看往期更新 · 0.9.4 至 0.7.1</summary>
 
 ## 0.9.4 更新
 
@@ -146,7 +153,7 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 
 </details>
 
-**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.5/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
+**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.6/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 

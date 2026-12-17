@@ -1,5 +1,5 @@
 import { planOf, pretty } from './recipe.js'
-import { recordedShot, summary } from './session.js'
+import { recordedShot, sampleIndex as pointIndex, summary } from './session.js'
 import { shotDose } from './inventory.js'
 
 function previewTrace(points,duration,channel) {
@@ -7,7 +7,8 @@ function previewTrace(points,duration,channel) {
   const trace = []
   const stride = Math.ceil(points.length/80)
   let gap = false
-  for (const [index,point] of points.entries()) {
+  for (let index = 0; index < points.length; index++) {
+    const point = points[index]
     if (point.gap || point[channel]==null) gap = true
     if (point[channel]==null || (index%stride!==0 && index!==points.length-1)) continue
     trace.push(point.time/duration,point[channel],gap ? 1 : 0)
@@ -19,7 +20,7 @@ function previewTrace(points,duration,channel) {
 export function analyze(record, live = null, compact = false) {
   const plan = planOf(record.workflow)
   const shot = live || recordedShot(record)
-  const stats = summary(shot.points,shot.finalMass)
+  const stats = shot.summary ? shot.summary() : summary(shot.points,shot.finalMass)
   const dose = shotDose(record)
   const ratio = dose && stats.netWeight > 0 ? stats.netWeight / dose : null
   const delta = plan.weight > 0 && stats.netWeight != null ? stats.netWeight - plan.weight : null
@@ -40,13 +41,7 @@ export function analyze(record, live = null, compact = false) {
 export function sampleIndex(shot, target) {
   const {points} = shot
   if (!points.length || target < 0 || target > shot.stats.duration) return -1
-  let left = 0
-  let right = points.length - 1
-  while (left < right) {
-    const mid = Math.floor((left+right)/2)
-    if (points[mid].time < target) left = mid+1
-    else right = mid
-  }
+  const left = Math.min(pointIndex(points,target),points.length-1)
   const next = points[left]
   const prev = points[left-1]
   if (!prev || next.time === target) return left
@@ -106,8 +101,9 @@ export async function profileUsage(host,active) {
     if (!previous || Date.now()-previous.time>300000) continue
     const last = page.items[page.items.length-1].id
     if (!previous.rows.has(last)) continue
-    const combined = new Map([...previous.rows,...recent])
-    if (combined.size!==page.total) continue
+    let count = previous.rows.size
+    for (const id of recent.keys()) if (!previous.rows.has(id)) count++
+    if (count!==page.total) continue
     for (const [id,row] of previous.rows) if (!recent.has(id)) recent.set(id,row)
     usage.set(host,{rows:recent,time:previous.time})
     return catalogStats(recent.values())
@@ -117,37 +113,77 @@ export async function profileUsage(host,active) {
   return catalogStats(recent.values())
 }
 
-async function cachedSummary(host,row) {
-  if (!summaries.has(host)) summaries.set(host,new Map())
-  const cache = summaries.get(host)
-  const hit = cache.get(row.id)
-  if (row.updatedAt && hit?.record.updatedAt===row.updatedAt) return hit
-  const record = row.measurements?.length ? row : await host.request('shots/'+encodeURIComponent(row.id))
-  if (record?.id!==row.id) return null
-  const value = analyze(record,null,true)
-  if (record.updatedAt) {
-    cache.set(record.id,value)
-    if (cache.size>500) cache.delete(cache.keys().next().value)
+const singleShotHosts = new WeakSet()
+
+async function batchRecords(host,ids) {
+  const records = new Map()
+  if (ids.length < 3 || singleShotHosts.has(host)) return records
+  const query = new URLSearchParams()
+  for (const id of ids) {
+    if (!id || typeof id !== 'string' || id.includes(',')) return records
+    query.append('ids',id)
   }
-  return value
+  try {
+    const response = await host.request('shots?'+query,'GET',undefined,12000)
+    if (!Array.isArray(response) || response.length && !response.some(record=>Array.isArray(record?.measurements))) {
+      singleShotHosts.add(host)
+      return records
+    }
+    for (const record of response) {
+      if (Array.isArray(record?.measurements)) records.set(record.id,record)
+    }
+  } catch (error) {
+    if ([400,404,405].includes(error?.status)) singleShotHosts.add(host)
+  }
+  return records
+}
+
+export async function readShots(host,ids,active,accept) {
+  let index = 0
+  async function worker() {
+    while (active() && index < ids.length) {
+      const start = index
+      const batch = ids.slice(start,start+(singleShotHosts.has(host) ? 1 : 5))
+      index += batch.length
+      const records = await batchRecords(host,batch)
+      for (const [offset,id] of batch.entries()) {
+        if (!active()) return
+        let record = records.get(id)
+        if (!record) {
+          try { record = await host.request('shots/'+encodeURIComponent(id)) }
+          catch { record = null }
+        }
+        if (active()) accept(record?.id===id ? record : null,start+offset)
+      }
+    }
+  }
+  await Promise.all([worker(),worker()])
 }
 
 export async function detailsFor(host, rows, active, accept) {
-  let index = 0
-  async function worker() {
-    while (active() && index < rows.length) {
-      const i = index++
-      let result
-      try {
-        const row = rows[i]
-        result = await cachedSummary(host,row)
-      } catch {
-        result = null
+  if (!summaries.has(host)) summaries.set(host,new Map())
+  const cache = summaries.get(host)
+  function process(record,index) {
+    let value = null
+    if (record) {
+      try { value = analyze(record,null,true) } catch {}
+      if (value && record.updatedAt) {
+        cache.set(record.id,value)
+        if (cache.size>500) cache.delete(cache.keys().next().value)
       }
-      if (active()) accept(result,i)
     }
+    accept(value,index)
   }
-  await Promise.all([worker(),worker(),worker()])
+  const pending = []
+  for (const [index,row] of rows.entries()) {
+    if (!active()) return
+    const hit = cache.get(row.id)
+    if (row.updatedAt && hit?.record.updatedAt===row.updatedAt) accept(hit,index)
+    else if (row.measurements?.length) process(row,index)
+    else pending.push(index)
+  }
+  const ids = pending.map(index=>rows[index].id)
+  await readShots(host,ids,active,(record,i)=>process(record,pending[i]))
 }
 
 export function catalogStats(rows) {
@@ -162,12 +198,24 @@ export function catalogStats(rows) {
 }
 
 export function statsFor(rows) {
-  const rated = rows.filter(row=>Number.isFinite(row.annotations?.enjoyment))
-  const doses = rows.map(shotDose).filter(Number.isFinite)
-  const rating = rated.length ? rated.reduce((sum,row)=>sum+row.annotations.enjoyment,0)/rated.length : null
-  const highest = rated.sort((a,b)=>b.annotations.enjoyment-a.annotations.enjoyment)[0]
-  const common = [...catalogStats(rows).values()].sort((a,b)=>b.count-a.count)[0]
-  const grams = doses.length ? doses.reduce((sum,dose)=>sum+dose,0) : null
+  let total = 0
+  let rated = 0
+  let highest
+  let grams = null
+  for (const row of rows) {
+    const dose = shotDose(row)
+    if (dose != null) grams = (grams ?? 0)+dose
+    const score = row.annotations?.enjoyment
+    if (!Number.isFinite(score)) continue
+    rated++
+    total += score
+    if (!highest || score > highest.annotations.enjoyment) highest = row
+  }
+  const rating = rated ? total/rated : null
+  let common
+  for (const profile of catalogStats(rows).values()) {
+    if (!common || profile.count > common.count) common = profile
+  }
   return {rating,highest,common,grams}
 }
 

@@ -340,8 +340,14 @@ export class Gateway {
       if (kind === 'machine') this.forgetMachine()
       if (kind === 'shot') this.notify('shotGap')
       if (kind === 'scale') this.clearScale()
-      if (kind === 'water') this.water = null
-      if (kind === 'workflow') this.workflowReady = false
+      if (kind === 'water') {
+        this.water = null
+        this.notify('water')
+      }
+      if (kind === 'workflow' && this.workflowReady) {
+        this.workflowReady = false
+        this.notify('status')
+      }
       item.timer = setTimeout(() => {
         if (current()) this.subscribe(kind, route, Math.min(delay * 2, 10000))
       }, delay)
@@ -357,7 +363,7 @@ export class Gateway {
       delay = 650
       if (kind === 'water') {
         this.water = frame
-        this.notify('status')
+        this.notify('water')
       } else if (kind === 'workflow') {
         if (frame.event !== 'workflow.snapshot' && frame.event !== 'workflow.updated') return
         if (!frame.data || frame.data.revision <= item.revision) return

@@ -4,13 +4,19 @@ import { copy, one, pretty } from './recipe.js'
 
 const titles = { cleaning:'清洁', descaling:'除垢', steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam:'蒸汽', hotWater:'热水', flush:'冲洗', sleeping:'休眠', wake:'唤醒', tare:'秤归零' }
 
-export function idleReadings(gateway, precision) {
+export function idleStatus(gateway) {
   if (!gateway.idle || gateway.busy) return null
+  const scale = gateway.latestScale()
+  return [gateway.state,gateway.workflowReady,Boolean(scale),scale?.battery,gateway.scaleName].join('|')
+}
+
+export function idleReadings(gateway, precision, status = idleStatus(gateway)) {
+  if (!status) return null
   const scale = gateway.latestScale()
   const frame = gateway.snapshot
   const reading = value => Number.isFinite(value) ? value.toFixed(precision) : '—'
-  return [gateway.state, reading(frame?.pressure), reading(frame?.flow), one(frame?.mixTemperature),
-    Boolean(scale), one(scale?.weight), reading(scale?.weightFlow), scale?.battery, gateway.scaleName].join('|')
+  return [status,reading(frame?.pressure),reading(frame?.flow),one(frame?.mixTemperature),
+    one(scale?.weight),reading(scale?.weightFlow)].join('|')
 }
 
 export function machineWarning(gateway) {
@@ -90,7 +96,7 @@ export function machinePanel(ui,kind) {
 export function renderMachine(gateway,preferences,get,put) {
   const aux = operations[gateway.state]
   const process = get('#process')
-  process.hidden = !gateway.dispensing || gateway.brewing
+  process.toggleAttribute('hidden',!gateway.dispensing || gateway.brewing)
   if (!process.hidden) {
     const config = gateway.workflow?.[aux]
     const time = (performance.now() - gateway.since) / 1000
@@ -106,16 +112,20 @@ export function renderMachine(gateway,preferences,get,put) {
     const kind = node.dataset.command
     const sleeping = kind === 'sleeping' && gateway.state === 'sleeping'
     if (kind === 'sleeping') put(node,sleeping ? t('唤醒') : t('休眠'))
-    node.disabled = gateway.busy || !gateway.fresh || !gateway.info || !(sleeping || gateway.idle) || (kind === 'tare' && !gateway.latestScale())
+    node.toggleAttribute('disabled',gateway.busy || !gateway.fresh || !gateway.info || !(sleeping || gateway.idle) || (kind === 'tare' && !gateway.latestScale()))
   }
   const scale = gateway.latestScale()
+  const battery = scale?.battery == null ? '' : scale.battery + '%'
+  const scaleLabel = scale ? (gateway.scaleName || t('秤在线')) : t('秤离线')
+  put(get('#waterLevel'), waterLevel(gateway,preferences))
+  put(get('#scaleName'), gateway.fresh ? scaleLabel : '')
+  put(get('#battery'), gateway.fresh ? battery : '')
+}
+
+export function waterLevel(gateway,preferences) {
+  if (!gateway.fresh) return t('等待连接')
   const level = gateway.water?.currentLevel
   const full = preferences.fullLevel
   const water = !Number.isFinite(level) ? '—' : full ? Math.min(100,Math.round(level/full*100))+'%' : pretty(level)+' mm'
-  const battery = scale?.battery == null ? '' : scale.battery + '%'
-  const scaleLabel = scale ? (gateway.scaleName || t('秤在线')) : t('秤离线')
-  const tank = gateway.fresh && level <= gateway.water?.refillLevel ? t('请加水 ') : t('水位 ')
-  put(get('#waterLevel'), gateway.fresh ? tank + water : t('等待连接'))
-  put(get('#scaleName'), gateway.fresh ? scaleLabel : '')
-  put(get('#battery'), gateway.fresh ? battery : '')
+  return (level <= gateway.water?.refillLevel ? t('请加水 ') : t('水位 ')) + water
 }

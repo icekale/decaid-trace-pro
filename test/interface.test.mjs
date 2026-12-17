@@ -122,6 +122,130 @@ function sheetButton(label) {
   return node
 }
 
+test('library defers offscreen previews, reuses rows and releases pending previews on close',async t=>{
+  const {get,api,advance}=await page(t)
+  const sample=new Demo(()=>{}).library[0]
+  api.profiles=Array.from({length:16},(_,i)=>({...sample,id:'item-'+i}))
+  const observed=new Set()
+  let intersect
+  window.IntersectionObserver=class {
+    constructor(callback){intersect=callback}
+    observe(canvas){observed.add(canvas)}
+    unobserve(canvas){observed.delete(canvas)}
+    disconnect(){observed.clear()}
+  }
+  const painted=[]
+  window.HTMLCanvasElement.prototype.getContext=function(){
+    painted.push(this)
+    return {fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}}
+  }
+  get('#library').click()
+  await advance()
+  const row=get('.profile-row')
+  const target=get('.profile-row:last-child canvas')
+  assert.ok(painted.includes(row.querySelector('canvas')))
+  assert.ok(observed.has(target))
+  assert.ok(!painted.includes(target))
+  intersect([{target,isIntersecting:true}])
+  const draws=painted.length
+  assert.ok(painted.includes(target))
+  row.querySelector('.favorite').click()
+  get('[data-category=favorites]').click()
+  assert.equal(document.querySelectorAll('.profile-row').length,1)
+  assert.equal(get('.profile-row'),row)
+  get('[data-category=all]').click()
+  assert.equal(observed.size,16-draws)
+  assert.equal(painted.length,draws)
+  get('#close').click()
+  assert.equal(observed.size,0)
+})
+
+test('pinned profiles fetch only their current version and still offer rebinding when archived',async t=>{
+  const {get,api,advance,writes}=await page(t)
+  const pin={...new Demo(()=>{}).library[0],id:'profile:pin',visibility:'visible'}
+  let lists=0
+  Object.defineProperty(api,'profiles',{get(){lists++;return [pin]}})
+  api['profiles/profile%3Apin']=pin
+  const first=()=>get('#slots button')
+  first().click()
+  await advance()
+  get('.profile-row button').click()
+  pin.profile.title='Updated pin'
+  first().click()
+  await advance()
+  assert.equal(get('#sheet').dataset.type,'choose')
+  assert.match(get('#sheetBody').textContent,/Updated pin/)
+  get('#close').click()
+  pin.visibility='hidden'
+  first().click()
+  await advance()
+  assert.ok(sheetButton('重新绑定'))
+  assert.equal(lists,1)
+  assert.deepEqual(writes,[])
+})
+
+test('idle readings update both displays without repainting static charts or hiding scale and state changes',async t=>{
+  const {get,machine,emit,brew,advance}=await page(t)
+  get('#layout').click()
+  get('#layout').click()
+  machine('idle',1)
+  await advance()
+  const chart=get('#chart')
+  let layouts=0
+  chart.getBoundingClientRect=()=>{layouts++;return {width:0,height:0}}
+  machine('idle',82.1)
+  await advance()
+  assert.equal(get('[data-read=weight]').textContent,'82.1')
+  assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'82.1')
+  assert.equal(layouts,0)
+  emit('machine/waterLevels',{currentLevel:4,refillLevel:6})
+  await advance()
+  assert.match(get('#waterLevel').textContent,/请加水/)
+  assert.equal(layouts,0)
+  brew('speed')
+  await advance()
+  machine('idle',100)
+  await advance()
+  layouts=0
+  machine('idle',120)
+  await advance()
+  assert.equal(layouts,0)
+  assert.equal(get('[data-read=weight]').textContent,'5.7')
+  emit('scale/snapshot',{status:'disconnected'})
+  await advance()
+  assert.equal(get('#scaleName').textContent,'秤离线')
+  machine('idle',120)
+  machine('espresso',0,'preparingForShot')
+  await advance()
+  assert.equal(get('#phaseStatus').textContent,'准备中')
+  assert.equal(get('#action').disabled,false)
+  assert.ok(get('#action').classList.contains('stop'))
+})
+
+test('deferred history filters load choices once and keep the selected batch across reloads',async t=>{
+  const {history,host}=sampleHistory()
+  const {get,api,advance}=await page(t,{history})
+  const reads=[]
+  for(const key of ['beans','bean-batches','grinders']) {
+    Object.defineProperty(api,key,{get(){reads.push(key);return host.data[key]}})
+  }
+  get('#shots').click()
+  await advance()
+  assert.deepEqual(reads,[])
+  sheetButton('筛选').click()
+  await advance()
+  sheetButton('筛选').click()
+  sheetButton('筛选').click()
+  await advance()
+  assert.deepEqual(reads,['beans','bean-batches','grinders'])
+  const batch=()=>get('[aria-label="烘焙批次"]')
+  batch().value='batch'
+  sheetButton('应用筛选').click()
+  await advance()
+  assert.equal(batch().value,'batch')
+  assert.ok(get('.journal-row'))
+})
+
 test('the last shot returns after rinsing, steam, hot water and editing until a new extraction starts',async t=>{
   const {brew,machine,get,api,advance}=await page(t)
   brew('one')
@@ -233,6 +357,37 @@ test('history previews three channels and opens all five traces with independent
   await advance()
   assert.equal(document.querySelectorAll('.pair-samples > div').length,2)
   sheetButton('首滴对齐').click()
+  assert.ok(+get('.pair-range').min<0)
+  assert.deepEqual(writes,[])
+})
+
+test('history scrubbing paints once per frame and comparison reuses its reading rows',async t=>{
+  const {history}=sampleHistory()
+  const {get,writes,advance}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  document.querySelectorAll('.journal-row')[1].click()
+  await advance()
+  const plot=get('.shot-chart canvas')
+  const range=get('.shot-chart input[type=range]')
+  plot.hasPointerCapture=()=>true
+  const before=plot.lines
+  for (const clientX of [100,200,300,340]) plot.onpointermove({clientX,pointerId:1})
+  assert.equal(plot.lines,before)
+  await advance()
+  assert.ok(plot.lines>before)
+  const scrubbed=range.value
+  assert.ok(+scrubbed>0 && +scrubbed<28)
+  plot.onpointerdown({clientX:340,pointerId:1})
+  assert.equal(range.value,scrubbed)
+  sheetButton('选为 A 对比').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  assert.equal(document.querySelectorAll('.pair-samples > div').length,2)
+  const readings=get('.pair-samples > div')
+  sheetButton('首滴对齐').click()
+  assert.equal(get('.pair-samples > div'),readings)
   assert.ok(+get('.pair-range').min<0)
   assert.deepEqual(writes,[])
 })

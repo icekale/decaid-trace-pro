@@ -5,6 +5,8 @@ import { clamp, one, pretty, reachedGoal } from './recipe.js'
 const floor = 124
 const target = 32
 const rim = 8
+let glassBody
+let innerWall
 
 export function cupLevel(mass, goal) {
   const measured = Number.isFinite(mass) && mass >= 0
@@ -45,7 +47,7 @@ function glass(ctx, day) {
   ctx.restore()
 
   ctx.lineCap = 'round'
-  const body = new Path2D('M-88 0 C-85 42 -82 96 -69 132 Q-66 144 -53 147 C-26 154 26 154 53 147 Q66 144 69 132 C82 96 85 42 88 0 Z')
+  const body = glassBody ??= new Path2D('M-88 0 C-85 42 -82 96 -69 132 Q-66 144 -53 147 C-26 154 26 154 53 147 Q66 144 69 132 C82 96 85 42 88 0 Z')
   ctx.fillStyle = gradient(ctx,-88,0,88,0,[[0,'#b8ada273'],[.07,'#94857540'],[.19,'#f6e6d335'],[.45,'#f8e3c312'],[.83,'#aa96732e'],[.94,'#fff0d351'],[1,'#d0beab8c']])
   ctx.fill(body)
   ctx.strokeStyle = edge
@@ -127,7 +129,7 @@ function paint(canvas, surface, goal, flow, time) {
   const body = glass(ctx, day)
   ctx.save()
   ctx.clip(body)
-  const inside = new Path2D('M-82 -2 C-79 35 -76 119 -53 130 C-30 139 30 139 53 130 C76 119 79 35 82 -2')
+  const inside = innerWall ??= new Path2D('M-82 -2 C-79 35 -76 119 -53 130 C-30 139 30 139 53 130 C76 119 79 35 82 -2')
   ctx.strokeStyle = day ? '#745b4542' : '#fff2cc39'
   ctx.lineWidth = 1.5
   ctx.stroke(inside)

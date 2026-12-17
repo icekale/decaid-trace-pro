@@ -79,8 +79,8 @@ export function drawTrend(canvas, view, key) {
   const sample = (point,i) => key === 'weight' ? statsSummary.net[i] : point[key]
   let high = 1
   let low = 0
-  for (const [index,point] of points.entries()) {
-    const value = sample(point,index)
+  for (let index = 0; index < points.length; index++) {
+    const value = sample(points[index],index)
     if (value == null) continue
     high = Math.max(high,value)
     low = Math.min(low,value)
@@ -102,7 +102,8 @@ export function drawTrend(canvas, view, key) {
     ctx.fill()
     start = null
   }
-  for (const [index,point] of points.entries()) {
+  for (let index = 0; index < points.length; index++) {
+    const point = points[index]
     const value = sample(point,index)
     if (start != null && (point.gap || value == null)) finish()
     if (value == null) continue
@@ -126,7 +127,8 @@ export function drawTrend(canvas, view, key) {
 function makePen(canvas,width,height){
  const context=canvasContext(canvas,width,height)
  const palette=getComputedStyle(canvas)
- const color=key=>palette.getPropertyValue('--'+key).trim()
+ const colors = {}
+ const color = key => colors[key] ??= palette.getPropertyValue('--'+key).trim()
  function segment(startX,startY,endX,endY,tint,thickness=1,dashes=[]){
   context.beginPath();context.moveTo(startX,startY);context.lineTo(endX,endY)
   context.strokeStyle=tint;context.lineWidth=thickness;context.setLineDash(dashes);context.stroke();context.setLineDash([])
@@ -193,7 +195,8 @@ export function scales(scene) {
   let tempLow = 90
   let tempHigh = 100
   let high = 10
-  for (const [index,row] of points.entries()) {
+  for (let index = 0; index < points.length; index++) {
+    const row = points[index]
     const mass = scene.statsSummary?.net ? scene.statsSummary.net[index] : row.weight
     maxWeight = Math.max(maxWeight, mass ?? 0)
     high = Math.max(high, row.pressure ?? 0, row.inlet ?? 0, row.outlet ?? 0, row.target ?? 0)
@@ -314,9 +317,11 @@ export function drawGraph(canvas, scene) {
     }
     if (backgroundKey) {
       const image = previous?.image || document.createElement('canvas')
-      image.width = canvas.width
-      image.height = canvas.height
-      image.getContext('2d').drawImage(canvas,0,0)
+      if (image.width !== canvas.width) image.width = canvas.width
+      if (image.height !== canvas.height) image.height = canvas.height
+      const buffer = image.getContext('2d')
+      buffer.globalCompositeOperation = 'copy'
+      buffer.drawImage(canvas,0,0)
       backgrounds.set(canvas,{key:backgroundKey,image})
     } else backgrounds.delete(canvas)
   }
@@ -343,7 +348,7 @@ export function drawGraph(canvas, scene) {
     if (!layers.has(field)) return
     const tint = color(key)
     const value = (row, index) => field === 'weight' ? scene.statsSummary.net[index] : row[field]
-    const include = (row,index) => value(row,index) != null && (mode === null || row.flow === mode)
+    const dash = dashes.map(length=>length*unit)
     let start = null
     const shade = key === 'pressure' ? context.createLinearGradient(0, top, 0, bottom) : null
     if (shade) {
@@ -353,7 +358,7 @@ export function drawGraph(canvas, scene) {
     function finish(last) {
       context.lineWidth = thickness * unit * stroke
       context.strokeStyle = tint
-      context.setLineDash(dashes.map(length => length * unit))
+      context.setLineDash(dash)
       context.stroke()
       context.setLineDash([])
       if (shade) {
@@ -367,16 +372,17 @@ export function drawGraph(canvas, scene) {
     }
     for (let position = 0; position < points.length; position++) {
       const row = points[position]
-      if (start != null && (row.gap || !include(row,position))) finish(points[position - 1])
-      if (!include(row,position)) continue
+      const sample = mode === null || row.flow === mode ? value(row,position) : null
+      if (start != null && (row.gap || sample == null)) finish(points[position - 1])
+      if (sample == null) continue
       if (start == null) {
         context.beginPath()
         start = timeAt(row.time)
-        context.moveTo(start, project(value(row,position)))
-      } else context.lineTo(timeAt(row.time), project(value(row,position)))
+        context.moveTo(start, project(sample))
+      } else context.lineTo(timeAt(row.time), project(sample))
     }
     if (start != null) finish(final)
-    if (focus && include(focus,scene.index)) {
+    if (focus && (mode === null || focus.flow === mode) && value(focus,index) != null) {
       const size = field === 'target' ? 3.05 : shade ? 4.1 : 3.33
       dot(cursor, project(value(focus,scene.index)), field === 'target' ? color('paper') : tint, size * unit,
           field === 'target' ? tint : color('paper'), 1.5 * unit)
@@ -412,6 +418,7 @@ export function drawGraph(canvas, scene) {
     }
   }
   if (!tuning && layers.has('pressure') && layers.has('target') && points.length > 1) {
+    const warning = color('outlet')
     const flags = point => !point.flow && Math.abs(point.difference) > scene.threshold
     for (let position = 1; position < points.length; position++) {
       const before = points[position - 1]
@@ -423,9 +430,9 @@ export function drawGraph(canvas, scene) {
       context.lineTo(timeAt(row.time), levelAt(row.pressure))
       context.lineTo(timeAt(before.time), levelAt(before.pressure))
       context.closePath()
-      context.fillStyle = color('outlet') + '40'
+      context.fillStyle = warning + '40'
       context.fill()
-      segment(timeAt(before.time), top, timeAt(row.time), top, color('outlet'), 2 * unit)
+      segment(timeAt(before.time), top, timeAt(row.time), top, warning, 2 * unit)
     }
   }
   if (scene.ghost) {
