@@ -257,7 +257,7 @@ export function drawGraph(canvas, scene) {
   const backgroundKey = live && !inspector && !proposal ? JSON.stringify([
     width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,
     color('weight'),color('temperature'),color('inlet'),color('pressure'),left,right,focus?.phase,
-    document.documentElement.lang,document.fonts?.status,timeline.map(marker=>[
+    document.documentElement.lang,document.fonts?.status,stagePlan?.profile.beverage_type,timeline.map(marker=>[
       marker.index,marker.start,marker.finish,marker.mode,stagePlan.profile.steps[marker.index].name
     ])
   ]) : null
@@ -281,13 +281,13 @@ export function drawGraph(canvas, scene) {
         segment(first, edge, finish, edge, tint, unit * 1.92)
       }
       if (marker.start > 0) segment(first, edge + 2 * unit, first, bottom, grid, unit, [2.5 * unit, 4 * unit])
-      const name = stagePlan.profile.steps[marker.index].name
-      const title = stageName(name)
+      const step = stagePlan.profile.steps[marker.index]
+      const title = stageName(step,stagePlan.profile.beverage_type)
       const fontSize = size * .97
       const weight = active ? 600 : 470
       context.font = weight + ' ' + fontSize + 'px ' + fontFamily
       const fits = text => context.measureText(text).width <= room - size * .3
-      const caption = [title, shortStage(name)].find(text => text && fits(text))
+      const caption = [title, shortStage(step.name)].find(text => text && fits(text))
       if (caption) label(caption, (first + finish) / 2, size * .62, active ? tint : muted, 'center', fontSize, weight)
     }
     const fullRows = levelMax === 12 ? 6 : 5

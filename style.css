@@ -1007,6 +1007,7 @@ textarea.entry { min-height:78px; resize:vertical }
   :not(:lang(zh)) .top .state { max-width:20cqw }
   :not(:lang(zh)) .foot #action { white-space:normal; font-size:13px; line-height:1.1; gap:2px }
   :not(:lang(zh)) #tools button { white-space:normal; line-height:1.1; text-wrap:balance }
+  :lang(es) #fields select { padding-inline:1px }
   :lang(ja) #tools button { font-size:11px; padding-inline:0 }
   :lang(ko) #tools button { word-break:keep-all; font-size:11px }
   :not(:lang(zh)) .screen .stage-times { gap:5px }

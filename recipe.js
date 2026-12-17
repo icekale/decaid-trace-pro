@@ -1,4 +1,4 @@
-import { language, t, translateLabel } from './i18n.js'
+import { language, t, translateLabel, translateStage } from './i18n.js'
 import { titles } from './catalog.js'
 
 const contextKeys = ['beanBatchId', 'coffeeName', 'coffeeRoaster', 'grinderId', 'grinderModel', 'grinderSetting', 'grinderBurrs', 'grinderRpm']
@@ -362,13 +362,16 @@ const stageNames = new Map([
   ['0.1 ml/s bloom','闷蒸 0.1 mL/s']
 ])
 
-export function stageName(value) {
-  const name = String(value || '').trim()
+export function stageName(step, beverageType) {
+  const name = String(typeof step === 'string' ? step : step?.name || '').trim()
   if (language === 'en') return name
   const key = name.toLowerCase()
   const numbered = key.match(/^(.+?) #?(\d+[ab]?)$/)
-  if (numbered && stageNames.has(numbered[1])) return t(stageNames.get(numbered[1])) + ' ' + numbered[2]
-  if (stageNames.has(key)) return t(stageNames.get(key))
+  const base = numbered ? numbered[1] : key
+  if (stageNames.has(base)) {
+    const label = base === 'decline' && step.pump === 'flow' ? '流量渐降' : stageNames.get(base)
+    return translateStage(label,beverageType) + (numbered ? ' ' + numbered[2] : '')
+  }
   return name.replace(/^scan ([\d.]+) ml\.s$/i, t('扫描') + ' $1 mL/s')
     .replace(/^(\d+) bar hold$/i, t('保压') + ' $1 bar')
     .replace(/^hold at ([\d.]+) ml\/s$/i, t('恒流') + ' $1 mL/s')
@@ -383,6 +386,7 @@ const compactStages = {
 
 export function shortStage(value) {
   const key = String(value || '').trim().toLowerCase()
+  if (language === 'ja' && key === 'preinfusion') return 'PI'
   return Object.prototype.hasOwnProperty.call(compactStages, key) ? t(compactStages[key]) : ''
 }
 

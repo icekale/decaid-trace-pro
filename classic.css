@@ -1153,6 +1153,7 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="max-599"]):not(:lang(zh)) .top .state{ max-width:calc(20 * var(--u)) }
 :where([data-size~="max-599"]):not(:lang(zh)) .foot #action{ white-space:normal; font-size:13px; line-height:1.1; gap:2px }
 :where([data-size~="max-599"]):not(:lang(zh)) #tools button{ white-space:normal; line-height:1.1; text-wrap:balance }
+:where([data-size~="max-599"]):lang(es) #fields select{ padding-inline:1px }
 :where([data-size~="max-599"]):lang(ja) #tools button{ font-size:11px; padding-inline:0 }
 :where([data-size~="max-599"]):lang(ko) #tools button{ word-break:keep-all; font-size:11px }
 :where([data-size~="max-599"]):not(:lang(zh)) .screen .stage-times{ gap:5px }

@@ -487,8 +487,8 @@ function statusLabel(view) {
   if (view.live) {
     if (gateway.snapshot.state.substate === 'preparingForShot') return t('准备中')
     if (gateway.snapshot.state.substate === 'pouringDone') return t('收尾中')
-    const name = view.plan?.profile.steps[view.point?.phase]?.name
-    const title = stageName(name)
+    const profile = view.plan?.profile
+    const title = stageName(profile?.steps[view.point?.phase],profile?.beverage_type)
     return title || t('萃取中')
   }
   if (gateway.sequence === 'stopping') return t('收尾中')
@@ -631,9 +631,9 @@ function showOverflow(node) {
   }
 }
 
-function phaseDetails(button, step, index) {
+function phaseDetails(button, step, index, beverageType) {
   const label = pretty(+step[step.pump]) + ' ' + units[step.pump]
-  const title = stageName(step.name) || t('阶段 ') + (index + 1)
+  const title = stageName(step,beverageType) || t('阶段 ') + (index + 1)
   const value = (step.transition === 'smooth' ? '→ ' : '') + pretty(+step[step.pump])
   put(button.querySelector('.stage-name'), title)
   attribute(button,'aria-label', t('第 {n} 段 {name}，{mode}，{value}，最长 {time} 秒', {
@@ -675,7 +675,7 @@ function showPhases(view) {
   const recordMismatch = !isDraft && review && view.plan && JSON.stringify(view.plan.profile) !== JSON.stringify(gateway.plan?.profile)
   for (const [index, step] of steps.entries()) {
     const button = phases.children[index]
-    if (refresh) phaseDetails(button,step,index)
+    if (refresh) phaseDetails(button,step,index,plan.profile.beverage_type)
     attribute(button,'aria-pressed', index === active)
     button.toggleAttribute('disabled',gateway.operation === 'apply' || Boolean(recordMismatch))
     button.classList.toggle('current', !editing && active === index)
@@ -970,20 +970,21 @@ function drawNodes() {
   for (const marker of plotted.markers) {
     const button = handles.children[marker.index]
     const step = working.profile.steps[marker.index]
+    const title = stageName(step,working.profile.beverage_type) || t(control[step.pump])
     button.style.left = plotted.timeAt(marker.finish) + 'px'
     button.style.top = plotted.levelAt(marker.to) + 'px'
     attribute(button,'aria-pressed', marker.index === selected)
     if (marker.index === selected && drag?.kind === 'node') {
       const diff = tenth(marker.to - drag.goal)
       const delta = diff ? ' · ' + (diff > 0 ? '+' : '−') + pretty(Math.abs(diff)) + ' ' + marker.unit : ''
-      put(bubble, (stageName(step.name) || t(control[step.pump])) + ' · ' + pretty(marker.to) + ' ' + marker.unit + ' · ' + pretty(+step.seconds) + ' s' + delta)
+      put(bubble, title + ' · ' + pretty(marker.to) + ' ' + marker.unit + ' · ' + pretty(+step.seconds) + ' s' + delta)
       bubble.hidden = false
       const half = bubble.offsetWidth / 2
       const y = plotted.levelAt(marker.to)
       bubble.style.left = clamp(plotted.timeAt(marker.finish),half,handles.clientWidth-half) + 'px'
       bubble.style.top = clamp(y < bubble.offsetHeight + 20 ? y + 20 : y - bubble.offsetHeight - 20,0,handles.clientHeight-bubble.offsetHeight) + 'px'
     }
-    attribute(button,'aria-label', stageName(step.name) + t('：') + pretty(marker.to) + ' ' + marker.unit + t('，') + pretty(+step.seconds) + t(' 秒；方向键调整'))
+    attribute(button,'aria-label', title + t('：') + pretty(marker.to) + ' ' + marker.unit + t('，') + pretty(+step.seconds) + t(' 秒；方向键调整'))
   }
 }
 
@@ -1103,7 +1104,7 @@ function showHelp(view) {
     if (view.live) note = t('下杯草稿不影响正在萃取的本杯。机器空闲后才能应用。')
     else if (panel === 'brew') note = t('水温以首个冲煮段为准，保留各段温差。液重设为 0 会关闭按重停机。')
     else if (panel === 'more') note = step.pump === 'pressure' && !(+step.limiter?.value > 0) ? t('未自定进水上限，Decaid 默认 8 mL/s。点「段温 / 重量」设阶段液重。') : t('压力或流量阈值、阶段液重、最长时长可同时设置。')
-    else if (panel === 'fine') note = t('段液重是跳到下一段的阈值，不是整杯停机重量。段液重和段水量设为 0 可关闭。')
+    else if (panel === 'fine') note = t('段液重是跳到下一段的阈值。整杯按重停机由配方中的目标液重单独控制。段液重和段水量可分别设为 0 关闭。')
     else note = t('紫色为草稿。上下拖动调目标，左右改时长。实际阶段可能提前结束。')
   } else if (view.hasChanges) note = t('当前有未应用的草稿。点「调压」继续。')
   else if (review && !view.live && preferences.layout === 'simple') {
@@ -1226,7 +1227,7 @@ function overview(plan) {
   const mark = +plan.profile.target_volume_count_start
   for (const [index, step] of plan.profile.steps.entries()) {
     const row = append('div', '', body, 'step-overview')
-    append('strong', (index + 1) + '  ' + (stageName(step.name) || t(control[step.pump])), row)
+    append('strong', (index + 1) + '  ' + (stageName(step,plan.profile.beverage_type) || t(control[step.pump])), row)
     const upper = +step.limiter?.value > 0 ? t(' · 限 ') + pretty(+step.limiter.value) + (step.pump === 'flow' ? ' bar' : ' mL/s') : ''
     append('span', (step.transition === 'smooth' ? '→ ' : '') + pretty(+step[step.pump]) + ' ' + units[step.pump] + ' · ' + pretty(+step.seconds) + ' s · ' + pretty(+step.temperature) + ' °C · ' + ruleSummary(step) + upper, row)
   }
@@ -1276,7 +1277,7 @@ function showDraftEdits() {
       group = index
       heading = t('整杯草稿')
       if (index != null) {
-        const stage = stageName(working.profile.steps[index].name)
+        const stage = stageName(working.profile.steps[index],working.profile.beverage_type)
         heading = [t('第 {n} 段', {n:index+1}), stage].filter(Boolean).join(' · ')
       }
       append('h3', heading, list)

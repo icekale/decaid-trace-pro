@@ -1,5 +1,5 @@
 import { countLabel, languageNames, t } from './i18n.js'
-import { baseline, pretty, shortName, stageName, segments, fingerprint, control, copy, checkPlan } from './recipe.js'
+import { baseline, pretty, shortName, stageName, segments, fingerprint, control, units, copy, checkPlan } from './recipe.js'
 import { profileUsage } from './analysis.js'
 import { categoryIds, categoryLabels, uses } from './catalog.js'
 
@@ -181,7 +181,11 @@ export function library(ui) {
     if (!panel) return
     append('p',t('将替换当前工作流方案。请先核对所需配件、用途和步骤。载入后由机头或对应专用工具执行。'),panel)
     append('p',profile.notes || profile.title,panel)
-    for (const [i,step] of profile.steps.entries()) append('p', (i+1) + ' · ' + stageName(step.name) + ' · ' + t(control[step.pump]) + ' ' + step[step.pump] + ' · ' + step.seconds + ' s',panel)
+    for (const [i,step] of profile.steps.entries()) {
+      const title = stageName(step,profile.beverage_type)
+      const target = t(control[step.pump]) + ' ' + step[step.pump] + ' ' + units[step.pump]
+      append('p', (i+1) + ' · ' + title + ' · ' + target + ' · ' + step.seconds + ' s',panel)
+    }
   }
 
   function saveCustom() {
