@@ -4,7 +4,9 @@
 
 Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
-One ZIP includes all three layouts, light and dark themes, and **English, Simplified Chinese and Traditional Chinese**.
+The v0.9.7 release includes all three layouts, light and dark themes, and **English, Simplified Chinese and Traditional Chinese**.
+
+The [development ZIP](downloads/Decaid-Trace-Pro.zip) also includes **Español, 日本語 and 한국어**. Install it as a local ZIP to try the six-language build.
 
 ## Minimal
 
@@ -176,9 +178,13 @@ After a GitHub install, wait for **Skin installed from GitHub**, then select **T
 
 ### First use
 
-**Language**　Choose **Settings → Display → Language → 繁體中文** for Traditional Chinese. To switch to English, use **設定 → 介面與讀數 → 語言 → English** or **设置 → 界面与读数 → 语言 → English**.
+**Language**　Choose **Settings → Display → Language**. In Chinese, open **設定 → 介面與讀數 → 語言** or **设置 → 界面与读数 → 语言**. The development build also offers the following choices.
 
-**System default**　Traditional Chinese and Cantonese locales use Traditional Chinese. An explicit Simplified Chinese script takes priority. Other Chinese locales use Simplified Chinese, and other languages use English. Your manual choice is saved on this device.
+- **Español** · Ajustes → Pantalla → Idioma
+- **日本語** · 設定 → 表示 → 言語
+- **한국어** · 설정 → 화면 → 언어
+
+**System default**　Traditional Chinese and Cantonese locales use Traditional Chinese. An explicit Simplified Chinese script takes priority. Other Chinese locales use Simplified Chinese. The development build recognizes regional variants of Spanish, Japanese and Korean. Other languages use English. Your manual choice is saved on this device.
 
 **Offline demo**　Disconnect the machine in Decaid and select **Settings → About → Enter demo**. Try a profile, pull a simulated shot and open History. Exiting clears the sample data and keeps your display preferences.
 
@@ -189,7 +195,7 @@ For a connected machine, pair it and the primary scale in Decaid. While idle, ch
 | Choose a profile | Edit a stage |
 | --- | --- |
 | ![Profiles with filter tabs, previews and peak values](media/en-profiles-dark.png) | ![A purple draft changes the pressure and duration of the fourth stage](media/en-editor-dark.png) |
-| Tap **Profiles** or the profile name. Search by original name, Chinese name or author, then select **Load draft**. | Tap a stage. Drag its purple node vertically for pressure or flow, horizontally for duration. Use the stepper buttons for fine adjustments. |
+| Tap **Profiles** or the profile name. Search by original name, translated name or author, then select **Load draft**. | Tap a stage. Drag its purple node vertically for pressure or flow, horizontally for duration. Use the stepper buttons for fine adjustments. |
 
 On smaller screens, tap **Expand** to give the chart more room. Hold a purple handle to see the stage, target, duration and target change. Where handles overlap, the closest center wins. You can also select the exact stage from its card.
 
@@ -197,7 +203,7 @@ On smaller screens, tap **Expand** to give the chart more room. Hold a purple ha
 
 **Revert one parameter.** Tap **Revert** at the bottom of the editor. If you changed preinfusion from 5 to 8 seconds and target yield from 36 to 40 g, tap **Revert** beside **Preinfusion → Max time · 8 s → 5 s**. The target yield stays at 40 g. When you load another profile, its values become the starting point for individual edits. To discard the whole draft, tap **Revert all** and confirm.
 
-**Keep five profiles within reach.** Tap an empty pin to assign a profile. Hold a pin to replace or clear it, or drag it to reorder. On a small screen, select an assigned pin in **Settings → Chart → Pinned profiles** and tap **Move left** or **Move right**. The 94 stock profiles in Decaid 0.9.5 have Chinese display names and retain their original names in English. The library opens on Espresso. Swipe the category bar for pour-over, tea and service profiles. Those use their dedicated Decaid tools or machine controls.
+**Keep five profiles within reach.** Tap an empty pin to assign a profile. Hold a pin to replace or clear it, or drag it to reorder. On a small screen, select an assigned pin in **Settings → Chart → Pinned profiles** and tap **Move left** or **Move right**. The development build lets you search all 94 stock profiles from Decaid 0.9.5 in any of the six languages. For example, search for *palanca tradicional* or *전통 레버* to find *Traditional lever machine*. Custom names, beans and notes keep their original spelling. The library opens on Espresso. Swipe the category bar for pour-over, tea and service profiles. Those use their dedicated Decaid tools or machine controls.
 
 Open **···** beside a profile to review its versions or copy it to a draft. Change a stage and save a copy to keep the previous version. Decaid reuses profiles with identical execution parameters. Rename or archive custom profiles here and use **Archived** to bring them back. Usage counts and the latest rating come from shot history.
 
@@ -284,4 +290,4 @@ npm test
 npm run build
 ```
 
-The reproducible build writes [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip) with all three languages, local fonts and [font and icon licenses](src/FONT-LICENSES.txt).
+The reproducible build writes [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip) with all six languages, local fonts and [font and icon licenses](src/FONT-LICENSES.txt).

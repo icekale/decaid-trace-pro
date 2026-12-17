@@ -127,6 +127,7 @@ export function drawTrend(canvas, view, key) {
 function makePen(canvas,width,height){
  const context=canvasContext(canvas,width,height)
  const palette=getComputedStyle(canvas)
+ const fontFamily=palette.fontFamily || 'Inter, sans-serif'
  const colors = {}
  const color = key => colors[key] ??= palette.getPropertyValue('--'+key).trim()
  function segment(startX,startY,endX,endY,tint,thickness=1,dashes=[]){
@@ -135,7 +136,7 @@ function makePen(canvas,width,height){
  }
  function label(content,pointX,pointY,tint,alignment='center',size=17.3,weight=480){
   context.fillStyle=tint
-  context.font=`${weight} ${size}px -apple-system, BlinkMacSystemFont, Inter, "PingFang SC", "Noto Sans CJK SC", sans-serif`
+  context.font=`${weight} ${size}px ${fontFamily}`
   context.textAlign=alignment;context.textBaseline='middle';context.fillText(content,pointX,pointY)
  }
  function dot(pointX,pointY,tint,radius=5,edge=color('paper'),thickness=2.4){
@@ -143,7 +144,7 @@ function makePen(canvas,width,height){
   context.strokeStyle=edge;context.lineWidth=thickness;context.stroke()
  }
  context.lineJoin='round';context.lineCap='round'
- return {context,color,segment,label,dot}
+ return {context,color,segment,label,dot,fontFamily}
 }
 
 const latest = values => values[values.length - 1]
@@ -225,7 +226,7 @@ const backgrounds = new WeakMap()
 export function drawGraph(canvas, scene) {
   const { width, height } = canvas.getBoundingClientRect()
   if (width <= 0 || height <= 0) return null
-  const { context, color, segment, label, dot } = makePen(canvas, width, height)
+  const { context, color, segment, label, dot, fontFamily } = makePen(canvas, width, height)
   const { points, plan, proposal, layers, index, inspector, selected, live } = scene
   const { extent, levelMax, tempLow, tempHigh, weightMax, timeline, markers, tick } = scales(scene)
   const compact = width < 550
@@ -284,7 +285,7 @@ export function drawGraph(canvas, scene) {
       const title = stageName(name)
       const fontSize = size * .97
       const weight = active ? 600 : 470
-      context.font = weight + ' ' + fontSize + 'px Inter, sans-serif'
+      context.font = weight + ' ' + fontSize + 'px ' + fontFamily
       const fits = text => context.measureText(text).width <= room - size * .3
       const caption = [title, shortStage(name)].find(text => text && fits(text))
       if (caption) label(caption, (first + finish) / 2, size * .62, active ? tint : muted, 'center', fontSize, weight)
@@ -326,7 +327,7 @@ export function drawGraph(canvas, scene) {
     } else backgrounds.delete(canvas)
   }
   function bubble(text, center, ordinate, background, ink, labelSize) {
-    context.font = '600 ' + labelSize + 'px Inter, sans-serif'
+    context.font = '600 ' + labelSize + 'px ' + fontFamily
     const width = context.measureText(text).width + size * 1.18
     const position = clamp(center, left + width / 2, right - width / 2)
     context.beginPath()
@@ -467,7 +468,7 @@ export function drawGraph(canvas, scene) {
     segment(x,lineTop,x,bottom,color('outlet'),unit,[3*unit,4*unit])
     if (showLabel) {
       const caption = compact ? t('首滴') : t('首滴') + ' ' + one(scene.statsSummary.first) + 's'
-      context.font = '480 ' + annotation + 'px Inter, sans-serif'
+      context.font = '480 ' + annotation + 'px ' + fontFamily
       const margin = context.measureText(caption).width / 2 + 2
       const labelX = x - 2*margin > left ? x - margin : clamp(x + margin,left + margin,right - margin)
       context.fillStyle = color('paper')
