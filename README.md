@@ -1,6 +1,6 @@
 # Trace Pro for Decaid
 
-**[Download v0.9.6 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.6/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Download v0.9.7 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.7/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
@@ -28,15 +28,20 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.9.7
+
+- On Android and iOS, Trace Pro now tries to wake the machine once when you unlock your device and return to Decaid or switch back from another app. The machine must have been idle or asleep when you left, and the same machine must be asleep when you return.
+- When the machine sleeps, Trace Pro shows the default Streamline.js standby image bundled with Decaid, along with the time and date. Tap to check the panel while the machine sleeps. The standby screen returns after 30 seconds of inactivity.
+
+<details>
+<summary>Earlier releases · 0.9.6 to 0.7.1</summary>
+
 ## Changes in 0.9.6
 
 - **History** opens faster. Trace Pro reads shot summaries in batches where Decaid supports it and falls back to single reads on older versions. Closing the panel cancels reads still waiting. **Filters** loads its choices only when you open it.
 - A live shot's statistics are now added up reading by reading instead of recalculated for the whole shot each time.
 - **Profiles** draws previews only as rows scroll into view and reuses rows when you search or switch tabs. **Pinned profiles** fetch only their current version.
 - While the machine is idle, live readings update without repainting the charts, and scrubbing a shot draws once per frame. Older tablets stay more responsive.
-
-<details>
-<summary>Earlier releases · 0.9.5 to 0.7.1</summary>
 
 ## Changes in 0.9.5
 
@@ -153,7 +158,7 @@ GitHub Branch installs the skin files from `main`, which can include updates ahe
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.6/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.7/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -261,7 +266,9 @@ Trace Pro uses **Tracking** to apply recipes and start shots. Decaid handles the
 
 **Stop** stays available while a start is pending. If live data stalls, Trace Pro first checks that Decaid is connected to the same machine serial number. A Bluetooth disconnect during a shot triggers a warning. Reconnecting the same machine preserves the trace with a gap. Changing machines clears the trace. Steam shutdown allows up to eight seconds for confirmation. **Machine stopped** requires an idle snapshot. If a recipe write is unconfirmed, check the machine and recipe and use **Reload** in the message bar. Watch the machine during extraction. If the connection or scale drops, or a stop is unconfirmed, check the machine and stop it at its controls if needed. For steam, hot water and flushing, save changed settings and reopen the panel to start. Tare, sleep and wake are also on the dashboard.
 
-**Sleep and wake**　Trace Pro goes black when the machine reports sleep, whether it went to sleep automatically or you chose **Sleep → Confirm Sleep**. The embedded Decaid view also dims the display to its minimum brightness on supported devices. Tap to see the panel. To wake the machine, choose **Wake → Confirm Wake** at the bottom. While the machine sleeps, the panel goes black again after 30 seconds of inactivity. A scheduled wake or a wake at the machine restores the panel automatically.
+**Sleep and wake**　When the machine reports sleep, Trace Pro shows the default Streamline.js standby image bundled with Decaid, whether sleep started automatically or you chose **Sleep → Confirm Sleep**. The time and date appear at the bottom even if the image is unavailable. On supported devices, the embedded Decaid view caps standby brightness at 10% and restores the previous brightness when the panel returns. Tap to see the panel. While the machine sleeps, the standby screen returns after 30 seconds of inactivity. A scheduled wake or a wake at the machine restores the panel automatically.
+
+On Android and iOS, Trace Pro reconnects when you unlock the device and return to Decaid or switch back from another app. If the machine was idle or asleep when you left and the same machine is asleep when you return, Trace Pro sends one wake request. On first launch, in a browser or if automatic wake fails, choose **Wake → Confirm Wake** at the bottom.
 
 To let the tablet lock on its normal timeout while the machine sleeps, open **Settings → Brew & scale** while idle, turn off **Keep display awake** and choose **Save to Decaid**. This setting applies to all skins.
 

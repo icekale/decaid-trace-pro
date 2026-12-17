@@ -101,7 +101,11 @@
  </section>
 </main>
 <dialog id="standby" aria-label="机器已休眠">
- <button id="showPanel" type="button" aria-label="点亮屏幕" autofocus></button>
+ <button id="showPanel" type="button" aria-label="查看面板" aria-describedby="standbyTime standbyDate" autofocus>
+  <img id="standbyImage" crossorigin="anonymous" alt="" hidden>
+  <time id="standbyTime"></time>
+  <span id="standbyDate"></span>
+ </button>
 </dialog>
 </body>
 </html>
