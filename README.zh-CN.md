@@ -1,6 +1,8 @@
 # Trace Pro · 全景调压
 
-**[通过 GitHub Release 安装](#安装与首次使用)**　·　[下载 v0.100.0 六语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[English](README.md)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[推荐通过 GitHub Release 安装](#安装与首次使用)**。以后在 Decaid 里点 **Skins → 齿轮菜单 → Check for updates** 即可更新 Trace Pro。
+
+[English](README.md)　·　[手动安装包（v0.100.0 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局用双表盘看时间和液重，在**经典**布局看杯中液面随萃取上升。切到**专业**布局，还能叠加上一杯的曲线，调整下一杯的压力和进水流量。
 
@@ -183,7 +185,7 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 ## 安装与首次使用
 
-首次安装推荐选择 **GitHub Release**，Decaid 会下载最新正式版，后续可在应用内检查更新。已安装 Trace Pro 的用户可直接看[更新或切换安装来源](#更新或切换安装来源)。下图截自 Decaid 0.9.5 Linux 版。
+首次安装推荐选择 **GitHub Release**。Decaid 会下载最新正式版，后续可在应用内直接更新。手动安装的 ZIP 每次更新都要重新下载并安装。已安装 Trace Pro 的用户可直接看[更新或切换安装来源](#更新或切换安装来源)。下图截自 Decaid 0.9.5 Linux 版。
 
 ### 1. 回到 Decaid 主界面
 

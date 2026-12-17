@@ -1,6 +1,8 @@
 # Trace Pro for Decaid
 
-**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.100.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
+
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.100.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
@@ -183,7 +185,7 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 ## Install and try it
 
-For a first install, we recommend **GitHub Release**. Decaid downloads the latest stable version and can check for updates. If you already have Trace Pro, see [Update or switch sources](#update-or-switch-sources). Screenshots show Decaid 0.9.5 on Linux.
+For a first install, we recommend **GitHub Release**. Decaid downloads the latest stable version and lets you update it in the app. Manual ZIP installs require downloading and installing a new ZIP for each update. If you already have Trace Pro, see [Update or switch sources](#update-or-switch-sources). Screenshots show Decaid 0.9.5 on Linux.
 
 ### 1. Return to the Decaid dashboard
 
