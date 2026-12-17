@@ -10,12 +10,12 @@ await mkdir(output, { recursive: true })
 const { version } = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'))
 const source = name => join(project, 'src', name)
 const template = await readFile(source('index.html'), 'utf8')
-const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'recipe.js', 'session.js', 'graph.js', 'gateway.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt']
+const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'recipe.js', 'session.js', 'graph.js', 'gateway.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt']
 for (const asset of assets.filter(name => name.endsWith('.js'))) execFileSync(process.execPath, ['--check', source(asset)])
 const manifest = {
   id: 'trace-pro', name: 'Trace Pro · 全景调压', version,
   author: 'icekale', repository: 'https://github.com/icekale/decaid-trace-pro',
-  description: '简体中文 / 繁體中文 / English · Profiles, shot replay and comparison · 亮暗切换与三种布局'
+  description: '简体中文 / 繁體中文 / English / Español / 日本語 / 한국어 · Profiles, shot replay and comparison · 亮暗切换与三种布局'
 }
 const folder = await mkdtemp(join(output, '.trace-pro-'))
 const archive = 'Decaid-Trace-Pro.zip'
@@ -33,7 +33,7 @@ function classicStyles(css, breakpoints) {
     return rules.replace(/([^{}]+)\{([^{}]*)\}/g, (_, selectors, body) => {
       const scoped = selectors.split(',').map(selector => {
         const rule = selector.trim()
-        const language = rule.match(/^:lang\([^)]+\)(?=\s)/)?.[0]
+        const language = rule.startsWith(':not(:lang(zh)) ') || /^:lang\([^)]+\)\s/.test(rule)
         if (rule.includes(':lang(') && !language) throw Error('Unsupported language selector: ' + rule)
         return prefix + (language ? rule : ' ' + rule)
       })
@@ -50,9 +50,10 @@ try {
   const html = template.replace('__VERSION__', version).replace('__BREAKPOINTS__', [...breakpoints].join(' '))
   await writeFile(join(folder, 'index.html'), html)
   await writeFile(join(folder, 'skin-manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+  await copyFile(join(project, 'LICENSE'), join(folder, 'LICENSE'))
   for (const name of assets) await copyFile(source(name), join(folder, name))
   await writeFile(join(folder, 'classic.css'), ':root{--u:1vw}' + classic)
-  const entries = ['index.html', 'skin-manifest.json', 'classic.css', ...assets]
+  const entries = ['index.html', 'skin-manifest.json', 'classic.css', 'LICENSE', ...assets]
   for (const name of entries) {
     const path = join(folder, name)
     await chmod(path, 0o644)

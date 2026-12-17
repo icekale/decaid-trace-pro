@@ -1,4 +1,4 @@
-import { bindPage, dateLocale, localizedError, language, resolveLanguage, setLanguage, t } from './i18n.js'
+import { bindPage, dateLocale, localizedError, language, operationName, resolveLanguage, setLanguage, t } from './i18n.js'
 import { readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
 import { Gateway, idleState } from './gateway.js'
@@ -600,7 +600,7 @@ function showAction(view) {
   else if (issue) title = gateway.startBlock === 'busy' ? t('等待空闲') : issue
   if (stop) {
     const operation = gateway.dispensing ? t(names[gateway.state]) || t('萃取') : ''
-    title = waiting ? t('停止中') : t('停止{operation}', {operation}).trim()
+    title = waiting ? t('停止中') : t('停止{operation}', {operation:operationName(operation)}).trim()
   }
   action.toggleAttribute('disabled',stop ? waiting || gateway.stopInFlight : Boolean(issue || gateway.busy || startHold))
   if (action.classList.contains('stop') !== stop) revealEditor()
@@ -640,7 +640,7 @@ function phaseDetails(button, step, index) {
     n:index+1, name:title, mode:t(control[step.pump]), value:label, time:pretty(+step.seconds)
   }))
   attribute(button,'data-control',step.pump)
-  attribute(button,'title',step.name + ' · ' + ruleSummary(step) + ' · ' + pretty(+step.temperature) + ' °C')
+  attribute(button,'title',title + ' · ' + ruleSummary(step) + ' · ' + pretty(+step.temperature) + ' °C')
   if (editing) return put(button.querySelector('.edit-value'), label)
   put(button.querySelector('.stage-kind span'), t(control[step.pump]))
   put(button.querySelector('.value b'), value)
@@ -983,7 +983,7 @@ function drawNodes() {
       bubble.style.left = clamp(plotted.timeAt(marker.finish),half,handles.clientWidth-half) + 'px'
       bubble.style.top = clamp(y < bubble.offsetHeight + 20 ? y + 20 : y - bubble.offsetHeight - 20,0,handles.clientHeight-bubble.offsetHeight) + 'px'
     }
-    attribute(button,'aria-label', step.name + t('：') + pretty(marker.to) + ' ' + marker.unit + t('，') + pretty(+step.seconds) + t(' 秒；方向键调整'))
+    attribute(button,'aria-label', stageName(step.name) + t('：') + pretty(marker.to) + ' ' + marker.unit + t('，') + pretty(+step.seconds) + t(' 秒；方向键调整'))
   }
 }
 

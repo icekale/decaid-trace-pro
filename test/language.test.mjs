@@ -8,7 +8,7 @@ import { titles, categoryIds } from '../src/catalog.js'
 import { milestones } from '../src/studio.js'
 import { readFile, readdir } from 'node:fs/promises'
 import { firstDrop, summary } from '../src/session.js'
-import { countLabel, localizedError, setLanguage, resolveLanguage, t } from '../src/i18n.js'
+import { countLabel, dateLocale, localizedError, setLanguage, resolveLanguage, t } from '../src/i18n.js'
 
 test('language follows the device by default and persists alongside old preferences', () => {
   const values = new Map([['trace-pro:preferences:unified', JSON.stringify({ theme: 'day', layout: 'classic' })]])
@@ -27,13 +27,44 @@ test('language follows the device by default and persists alongside old preferen
   assert.equal(resolveLanguage('auto', 'en-GB'), 'en')
   assert.equal(resolveLanguage('auto', 'de'), 'en')
   assert.equal(resolveLanguage('zh', 'en-US'), 'zh')
-  for (const language of ['en','zh-Hant','zh']) {
+  for (const language of ['en','zh-Hant','zh','es','ja','ko']) {
     prefs.language = language
     assert.ok(savePreferences('unified', prefs, storage))
     assert.deepEqual(readPreferences('unified', storage), prefs)
   }
   savePreferences('unified', { ...prefs, language: 'bogus' }, storage)
   assert.equal(readPreferences('unified', storage).language, 'auto')
+})
+
+test('regional locales use local espresso terms, counters and dates without changing profile data',()=>{
+  const workflow={profile:{title:'Traditional lever machine',beverage_type:'espresso',steps:[]}}
+  const plan=planOf(workflow)
+  for (const [lang,locale,dose,yieldLabel,preinfusion,lever,unit] of [
+    ['es','es-MX','Dosis','Peso en taza','Preinfusión','Palanca tradicional','2 perfiles'],
+    ['ja','ja_JP','粉量','抽出量','蒸らし','クラシックレバー','2件'],
+    ['ko','KO-kr','도징량','추출량','프리인퓨전','전통 레버','2개']
+  ]) {
+    setLanguage('auto',locale)
+    assert.equal(dateLocale().split('-')[0],lang)
+    assert.equal(resolveLanguage(lang,'en-US'),lang)
+    assert.equal(t('粉量'),dose)
+    assert.equal(t('液重'),yieldLabel)
+    assert.notEqual(t('杯流'),t('进水'))
+    assert.equal(stageName('Preinfusion #2'),preinfusion+' 2')
+    assert.equal(shortName(workflow.profile.title),lever)
+    assert.equal(countLabel(2,'条'),unit)
+    assert.equal(shortName('Casa · 春のブレンド 원두'),'Casa · 春のブレンド 원두')
+    assert.equal(stageName('My stage 3'),'My stage 3')
+    assert.deepEqual(patchOf(workflow,plan),{})
+  }
+  setLanguage('es')
+  assert.equal(countLabel(1,'杯'),'1 extracción')
+  assert.equal(countLabel(0,'杯'),'0 extracciones')
+  assert.equal(countLabel(1,'天'),'1 día')
+  for (const title of ['Palanca lungo','レバー・ルンゴ','레버 룽고']) {
+    assert.deepEqual(categoryIds({title,beverage_type:'espresso'}),['espresso','lever','lungo'])
+  }
+  setLanguage('zh')
 })
 
 test('names, category identifiers and profile data survive a round trip', () => {
@@ -178,14 +209,14 @@ test('switching the demo translates examples without changing the workflow or us
   }
 })
 
-test('Traditional Chinese demo examples switch language without editing user data or the workflow', async () => {
-  setLanguage('zh-Hant')
+test('demo examples switch between all languages without editing user data or the workflow', async () => {
+  setLanguage('ja')
   const demo = new Demo(() => {})
   demo.connect()
   try {
     const before = structuredClone(demo.workflow)
     const custom = await demo.request('beans','POST',{name:'花园拼配',roaster:'自家烘焙'})
-    for (const [lang,name] of [['zh-Hant','花園拼配'],['en','Garden blend'],['zh','花园拼配'],['zh-Hant','花園拼配']]) {
+    for (const [lang,name] of [['zh-Hant','花園拼配'],['en','Garden blend'],['zh','花园拼配'],['es','Mezcla Jardín'],['ko','가든 블렌드'],['ja','ガーデンブレンド']]) {
       setLanguage(lang)
       assert.equal(demo.displayContext(demo.plan.context).coffeeName,name)
       const [bean, extra] = await demo.request('beans')
@@ -200,7 +231,7 @@ test('Traditional Chinese demo examples switch language without editing user dat
   }
 })
 
-test('English and Traditional Chinese cover the interface and preserve placeholders', async () => {
+test('translations cover the interface, the stock profiles and all interpolation slots', async () => {
   const directory = new URL('../src/', import.meta.url)
   const labels = new Set()
   const html = await readFile(new URL('index.html', directory), 'utf8')
@@ -227,6 +258,17 @@ test('English and Traditional Chinese cover the interface and preserve placehold
     if (!/[一-龥]/.test(label)) continue
     assert.ok(traditional[label],label)
     assert.deepEqual(slots(t(label)),slots(label),label)
+  }
+  for (const lang of ['es','ja','ko']) {
+    const {default:dictionary}=await import('../src/'+lang+'.js')
+    setLanguage(lang)
+    for (const label of Object.keys(traditional)) {
+      assert.ok(dictionary[label]?.trim(),lang+' '+label)
+      assert.equal(t(label),dictionary[label])
+      assert.deepEqual(slots(t(label)),slots(label),lang+' '+label)
+      if (lang!=='ja') assert.doesNotMatch(t(label),/\p{Script=Han}/u,lang+' '+label)
+    }
+    for (const [original,label] of Object.entries(titles)) assert.equal(shortName(original),dictionary[label])
   }
   setLanguage('zh')
 })

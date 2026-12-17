@@ -2728,6 +2728,59 @@ test('selecting Traditional Chinese redraws the editor, labels and warnings whil
   assert.deepEqual(writes,[])
 })
 
+test('switching between Spanish, Japanese and Korean updates the editor, accessibility and profile search',async t=>{
+  const {get,api,advance,writes}=await page(t)
+  get('#tune').click()
+  editNumber(get,'goal',4.5)
+  get('#settings').click()
+  for (const [lang,name,settings,label] of [['es','Español','Ajustes','Idioma'],['ja','日本語','設定','言語'],['ko','한국어','설정','언어']]) {
+    const select=get('select[name=language]')
+    assert.equal(select.querySelector('option[value="'+lang+'"]').textContent,name)
+    select.value=lang
+    select.dispatchEvent(new window.Event('change'))
+    assert.equal(document.documentElement.lang,lang)
+    assert.equal(get('#sheetTitle').textContent,settings)
+    assert.equal(get('select[name=language]').getAttribute('aria-label'),label)
+    assert.equal(get('#value-goal').value,'4.5')
+    assert.equal(JSON.parse(localStorage.getItem('trace-pro:preferences:unified')).language,lang)
+  }
+  get('#close').click()
+  const stock=new Demo(()=>{}).library
+  stock[0].profile.title='Traditional lever machine'
+  stock[0].profile.author='Díaz'
+  api.profiles=stock
+  get('#library').click()
+  await advance()
+  for (const name of ['palanca tradicional','クラシックレバー','전통 레버','traditional lever','傳統槓桿','diaz']) {
+    get('#search').value=name
+    get('#search').dispatchEvent(new window.Event('input'))
+    await advance()
+    assert.equal(document.querySelectorAll('.profile-row').length,1,name)
+    assert.match(get('.profile-row strong').textContent,/전통 레버/)
+    assert.match(get('.profile-row .favorite').getAttribute('aria-label'),/전통 레버/)
+  }
+  assert.equal(stock[0].profile.title,'Traditional lever machine')
+  assert.deepEqual(writes,[])
+})
+
+for (const [lang,start,stop] of [['es','Iniciar vapor','Parar extracción'],['ja','スチーム開始','抽出停止'],['ko','스팀 시작','추출 정지']]) {
+  test(lang+' localizes the standby date, steam and stop controls',async t=>{
+    const {get,machine,advance,writes}=await page(t,{language:lang,GHC:false})
+    machine('sleeping')
+    await advance()
+    assert.equal(get('#standbyDate').textContent,new Date().toLocaleDateString(lang,{weekday:'long',month:'long',day:'numeric'}))
+    machine('idle')
+    await advance()
+    get('[data-command=steam]').click()
+    assert.ok(sheetButton(start))
+    get('#close').click()
+    machine('espresso',0,'pouring')
+    await advance()
+    assert.equal(get('#action').getAttribute('aria-label'),stop)
+    assert.deepEqual(writes,[])
+  })
+}
+
 test('recap reflects the selected language after the deduction',async t=>{
   const ui=await page(t)
   ui.brew('one')

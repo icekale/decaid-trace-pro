@@ -1,5 +1,4 @@
-import { language, t } from './i18n.js'
-import { traditional } from './zh-Hant.js'
+import { language, t, translateLabel } from './i18n.js'
 import { titles } from './catalog.js'
 
 const contextKeys = ['beanBatchId', 'coffeeName', 'coffeeRoaster', 'grinderId', 'grinderModel', 'grinderSetting', 'grinderBurrs', 'grinderRpm']
@@ -333,8 +332,7 @@ const profileTitles = { ...titles, 'Daybreak · Lever':'晨光 · 杠杆', 'Ligh
 export function shortName(value, locale = language) {
   const title = String(value || '').trim()
   if (locale === 'en' || !Object.prototype.hasOwnProperty.call(profileTitles, title)) return title
-  const name = profileTitles[title]
-  return locale === 'zh-Hant' ? traditional[name] : name
+  return translateLabel(profileTitles[title],locale)
 }
 
 const stageNames = new Map([

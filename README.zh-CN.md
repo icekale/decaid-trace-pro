@@ -1,10 +1,10 @@
 # Trace Pro · 全景调压
 
-**[下载 v0.9.7 三语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.7/Decaid-Trace-Pro.zip)**　·　[图文安装教程](#安装与首次使用)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[通过 GitHub Release 安装](#安装与首次使用)**　·　[下载 v0.98.0 六语安装包](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip)　·　[English](README.md)　·　[下载完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极简**双表盘看时间和液重，或在**经典**布局里对照动态杯和曲线。想复现上次最好喝的那杯？切到**专业**布局，叠加参考杯的曲线，直接拖动节点调整下一杯的压力和进水流量。
 
-一个安装包包含三种布局、亮暗两套主题，支持**简体中文、繁體中文和 English**。
+v0.98.0 正式版包含三种布局和亮暗两套主题。一个安装包支持六种语言，分别为**简体中文、繁體中文、English、Español、日本語和 한국어**。
 
 ## 极简布局
 
@@ -28,13 +28,19 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.98.0 更新
+
+- 新增**西班牙语、日语和韩语**。在 **设置 → 界面与读数 → 语言** 中选择，或跟随系统自动识别地区变体。
+- Decaid 0.9.5 的 94 条内置曲线可按六种语言的名称或作者搜索。用西班牙语搜索时可以省略重音符号。
+- 安装包内附 [MIT 许可证](LICENSE)。图文教程推荐新用户通过 **GitHub Release** 安装。
+
+<details>
+<summary>查看往期更新 · 0.9.7 至 0.7.1</summary>
+
 ## 0.9.7 更新
 
 - 在 Android 或 iOS 上解锁回到 Decaid，或从其他应用切回时，如果离开前空闲或休眠的那台咖啡机正在休眠，Trace Pro 会自动尝试唤醒一次。
 - 咖啡机休眠后，屏幕会显示 Decaid 自带的 Streamline.js 默认待机图、时间和日期。轻触可查看面板，咖啡机继续休眠。闲置 30 秒后，待机屏会再次出现。
-
-<details>
-<summary>查看往期更新 · 0.9.6 至 0.7.1</summary>
 
 ## 0.9.6 更新
 
@@ -124,7 +130,7 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极
 
 ## 安装与首次使用
 
-选择一种方式安装即可。两种 GitHub 安装方式都支持 **Check for updates**。已安装 Trace Pro 的用户可直接看[更新或切换安装来源](#更新或切换安装来源)。下图截自 Decaid 0.9.5 Linux 版。
+首次安装推荐选择 **GitHub Release**，Decaid 会下载最新正式版，后续可在应用内检查更新。已安装 Trace Pro 的用户可直接看[更新或切换安装来源](#更新或切换安装来源)。下图截自 Decaid 0.9.5 Linux 版。
 
 ### 1. 回到 Decaid 主界面
 
@@ -134,31 +140,26 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。萃取时，用**极
 
 <img src="media/install-dashboard.png" width="625" alt="Decaid 主界面的菜单，这张图中 Skins 在第二行最左侧，图标是调色板">
 
-### 2. 选择一种安装方式
+### 2. 通过 GitHub Release 安装
 
-点 **Web Interface** 右上角的齿轮，展开 **Install skin**。首次安装推荐选 **GitHub Branch**，保留 Decaid 在 **Branch** 栏预填的 `main`。
+点 **Web Interface** 右上角的齿轮，选择 **Install skin → GitHub Release**。
 
-<img src="media/install-menu.png" width="625" alt="Web Interface 的安装菜单，GitHub Branch 已高亮，另有 GitHub Release 和 ZIP file">
-
-| 安装方式 | Repository | 第二栏 |
-| --- | --- | --- |
-| **GitHub Branch** | `icekale/decaid-trace-pro` | **Branch** 保留 `main` |
-| **GitHub Release** | `icekale/decaid-trace-pro` | **Asset name (optional)** 留空 |
-
-直接复制表中的仓库名，点 **Install**。如果提示找不到仓库或下载文件，请检查并去掉网址前缀、末尾的 `.git` 或多余的斜杠。
-
-<img src="media/install-branch.png" width="365" alt="GitHub Branch 安装窗口，Repository 填写 icekale/decaid-trace-pro，Branch 为 main">
-
-GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能。GitHub Release 下载最新正式版的 ZIP。发布正式版时，GitHub Actions 会将安装文件同步到 `main`。仓库首页默认显示的 `trunk` 用于开发。
-
-<details>
-<summary>查看 GitHub Release 填写示例</summary>
+在 **Repository** 填写 `icekale/decaid-trace-pro`，**Asset name (optional)** 留空，点 **Install**。如果提示找不到仓库或下载文件，请检查并去掉网址前缀、末尾的 `.git` 或多余的斜杠。
 
 <img src="media/install-github.png" width="375" alt="GitHub Release 安装窗口中，Repository 已填写 icekale/decaid-trace-pro，附件名留空">
 
+<details>
+<summary>其他安装方式 · GitHub Branch</summary>
+
+选择 **Install skin → GitHub Branch**，在 **Repository** 填写 `icekale/decaid-trace-pro`，**Branch** 保留 `main`，点 **Install**。每次发布正式版时，GitHub Actions 会将安装文件同步到 `main`。仓库首页默认显示的 `trunk` 用于开发。
+
+<img src="media/install-menu.png" width="625" alt="Web Interface 的安装菜单，GitHub Branch 已高亮，另有 GitHub Release 和 ZIP file">
+
+<img src="media/install-branch.png" width="365" alt="GitHub Branch 安装窗口，Repository 填写 icekale/decaid-trace-pro，Branch 为 main">
+
 </details>
 
-**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.7/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
+**本地 ZIP 安装**　在运行 Decaid 的设备上[下载 Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip)，保留压缩格式。选择 **Install skin → ZIP file**，在「下载」中选中该文件。
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
@@ -170,17 +171,21 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 
 ### 更新或切换安装来源
 
-- **GitHub Branch 或 GitHub Release**　点齿轮 → **Check for updates**，Decaid 会按原来的来源检查更新。
+- **GitHub Release 或 GitHub Branch**　点齿轮 → **Check for updates**。即使仓库相同，Decaid 也会把 Release 和 Branch 视为两个独立来源。已从 `main` 安装的用户可以继续通过该分支更新。
 - **本地 ZIP**　下载新版 ZIP，再用 **ZIP file** 安装。
 - **切换来源**　如果看到 `already installed from`，说明 Decaid 已通过其他方式安装了 Trace Pro。要切换来源，先在 Trace Pro 的 **设置 → 界面与读数 → 收藏与标记** 点 **备份到 Decaid**。确认新来源可用后，回到 Decaid，展开 **Active Skin**，点 Trace Pro 旁的垃圾桶，确认 **Remove**，再按第 2 步安装。需要时可回到 **收藏与标记** 点 **从 Decaid 恢复**。
 
 ### 首次使用
 
-**切换语言**　右上角点 **设置 → 界面与读数 → 语言**。英文界面点 **Settings → Display → Language**。手动选择的语言会保存在当前设备上。
+**切换语言**　右上角点 **设置 → 界面与读数 → 语言**。英文界面点 **Settings → Display → Language**。手动选择的语言会保存在当前设备上。西班牙语、日语和韩语界面中的菜单路径如下。
+
+- **Español** · Ajustes → Pantalla → Idioma
+- **日本語** · 設定 → 表示 → 言語
+- **한국어** · 설정 → 화면 → 언어
 
 **繁體中文**　在 **設定 → 介面與讀數 → 語言** 選擇 **繁體中文**。曲線庫可用繁體中文、簡體中文、原名或作者搜尋。自訂曲線名稱、咖啡豆資料及筆記會保留原文。
 
-**跟随系统**　系统语言为繁体中文或粤语时，默认使用繁体中文。明确指定简体字时优先使用简体中文。其他中文环境使用简体中文，其余语言使用英文。
+**跟随系统**　系统语言为繁体中文或粤语时，默认使用繁体中文。明确指定简体字时优先使用简体中文。其他中文环境使用简体中文。Trace Pro 也会识别西班牙语、日语和韩语的地区变体。其余语言使用英文。
 
 **离线试用**　在 Decaid 断开咖啡机，再点 **设置 → 关于与帮助 → 进入离线演示**。选一条曲线，模拟萃取，再去历史里看这杯的记录。退出演示会清空示例数据，保留显示偏好。
 
@@ -191,7 +196,7 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 | 从曲线库选择 | 在图上编辑阶段 |
 | --- | --- |
 | ![曲线库的分类、预览图、压力和进水峰值](media/zh-profiles-dark.png) | ![调压界面以紫色节点标出第四段的目标和时长](media/zh-editor-dark.png) |
-| 点左上角 **曲线库** 或当前配方名，按中文名、原名或作者搜索。选中后核对分段，再点 **载入草稿**。 | 点一张分段卡片，上下拖动紫色节点调整压力或流量，左右拖动调整时长。也可以用加减键微调。 |
+| 点左上角 **曲线库** 或当前配方名，按译名、原名或作者搜索。选中后核对分段，再点 **载入草稿**。 | 点一张分段卡片，上下拖动紫色节点调整压力或流量，左右拖动调整时长。也可以用加减键微调。 |
 
 小屏编辑时，点 **放大** 可为曲线腾出更多空间。按住紫色节点，浮标会显示阶段名、目标值、时长和目标变化量。相邻节点重叠时会选中最近的圆心，阶段卡片也能直接选段。
 
@@ -199,7 +204,7 @@ GitHub Branch 从 `main` 安装皮肤，可以提前用到即将发布的功能�
 
 **只还原一项**时，点编辑器底部的 **还原**，找到要改回的参数。比如预浸从 5 秒调到 8 秒、目标液重从 36 g 调到 40 g，点「预浸」下「最长时长 8 s → 5 s」旁的 **还原**，目标液重会保留 40 g。载入其他曲线后，单项还原以载入时的值为准。要放弃整份草稿，点 **全部还原** 并确认。
 
-**常用栏**可以放五条曲线。点空位绑定，长按更换或清空，左右拖动排序。小屏可在 **设置 → 曲线显示 → 绑定与排序** 选中已绑定的位置，点 **左移** 或 **右移** 排序。Decaid 0.9.5 的 94 条内置曲线都有中文显示名。曲线库默认显示意式，横滑分类栏能找到手冲与茶、手动、清洁和校准等专用方案，载入后按提示使用 Decaid 对应工具或机头操作。
+**常用栏**可以放五条曲线。点空位绑定，长按更换或清空，左右拖动排序。小屏可在 **设置 → 曲线显示 → 绑定与排序** 选中已绑定的位置，点 **左移** 或 **右移** 排序。可用六种语言搜索 Decaid 0.9.5 的 94 条内置曲线。例如，用「传统杠杆」「クラシックレバー」或「전통 레버」都能找到 Traditional lever machine。自定义曲线名、豆名和笔记保留原文。曲线库默认显示意式，横滑分类栏能找到手冲与茶、手动、清洁和校准等专用方案，载入后按提示使用 Decaid 对应工具或机头操作。
 
 点曲线右侧的 **···** 查看版本或复制到草稿。修改分段后另存就能保留旧版本。执行参数完全相同的曲线由 Decaid 复用。自定义曲线可以改名、归档，在 **已归档** 里恢复。使用次数和上次评分来自萃取历史。
 
@@ -286,4 +291,4 @@ npm test
 npm run build
 ```
 
-构建可复现，输出 [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip)，内含三种语言的资源、本地字体及[字体与图标许可](src/FONT-LICENSES.txt)。
+构建可复现，输出 [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip)，内含六种语言的资源和本地字体。安装包中附有 [Trace Pro 的 MIT 许可证](LICENSE) 和独立的[字体与图标许可](src/FONT-LICENSES.txt)。
