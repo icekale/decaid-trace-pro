@@ -17,17 +17,30 @@ const timeouts = {
 const recordDelays = [480, 1250, 3000, 6000]
 const settleTime = 10000
 const brightnessKey = 'trace-pro:pre-sleep-brightness'
+const standbyBrightness = 10
 const startMessages = {
   offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
   manual: '请按机头键', profile: '检查配方', scale: '等待电子秤', upload: '配方未同步'
 }
 
 function savedBrightness() {
-  try {
-    const saved = Number(window.sessionStorage.getItem(brightnessKey))
-    if (Number.isInteger(saved) && saved > 0 && saved <= 100) return saved
-  } catch {}
+  for (const store of ['sessionStorage','localStorage']) {
+    try {
+      if (store === 'localStorage' && !window.__DECENT_HOST__) continue
+      const saved = Number(window[store].getItem(brightnessKey))
+      if (Number.isInteger(saved) && saved > 0 && saved <= 100) return saved
+    } catch {}
+  }
   return null
+}
+
+function saveBrightness(level) {
+  for (const store of ['sessionStorage','localStorage']) {
+    try {
+      if (level == null) window[store].removeItem(brightnessKey)
+      else window[store].setItem(brightnessKey,String(level))
+    } catch {}
+  }
 }
 
 function writeError(cause, suffix) {
@@ -147,6 +160,12 @@ export class Gateway {
 
   get sleeping() {
     return this.fresh && this.state === 'sleeping' && !this.canStop
+  }
+
+  get machineSerial() {
+    const value = this.info?.serialNumber
+    if (typeof value !== 'string' || !value.trim() || /^(0+|unknown)$/i.test(value.trim())) return null
+    return value
   }
 
   get profileUnsynced() {
@@ -451,7 +470,7 @@ export class Gateway {
     void this.request('machine/heartbeat','POST').catch(()=>{})
   }
 
-  setDisplayDimmed(dimmed, retryDelay = 750) {
+  setDisplayDimmed(dimmed, {retryDelay = 750, previous} = {}) {
     if (this.demo) return
     clearTimeout(this.displayRetry)
     const task = this.displayTask.then(async () => {
@@ -460,36 +479,35 @@ export class Gateway {
         const display = await this.request('display', 'GET', undefined, 1500)
         if (this.displayTask !== task || !this.sleeping || !display?.platformSupported?.brightness) return
         const level = display.requestedBrightness ?? display.brightness
-        if (level === 0) {
+        if (level === 0 || level === standbyBrightness) {
           this.restoreBrightness = this.restoreBrightness ?? savedBrightness()
           return
         }
-        if (!Number.isInteger(level) || level < 1 || level > 100) return
+        if (!Number.isInteger(level) || level < standbyBrightness || level > 100) return
         this.restoreBrightness = level
-        try { window.sessionStorage.setItem(brightnessKey, String(level)) } catch {}
-        await this.request('display/brightness', 'PUT', {brightness:0}, 1500)
+        saveBrightness(level)
+        await this.request('display/brightness', 'PUT', {brightness:standbyBrightness}, 1500)
       } else {
-        const saved = this.restoreBrightness ? null : savedBrightness()
-        if (saved) {
+        const saved = this.restoreBrightness ? null : savedBrightness() ?? previous
+        if (Number.isInteger(saved) && saved > 0 && saved <= 100) {
           const display = await this.request('display', 'GET', undefined, 1500)
           if (this.displayTask !== task) return
-          if (display?.platformSupported?.brightness && (display.requestedBrightness ?? display.brightness) === 0) this.restoreBrightness = saved
-          else {
-            try { window.sessionStorage.removeItem(brightnessKey) } catch {}
-          }
+          const level = display?.requestedBrightness ?? display?.brightness
+          if (display?.platformSupported?.brightness && (level === 0 || level === standbyBrightness)) this.restoreBrightness = saved
+          else saveBrightness(null)
         }
         if (this.restoreBrightness) {
           const level = this.restoreBrightness
           const display = await this.request('display/brightness', 'PUT', {brightness:level}, 1500)
           if ((display?.requestedBrightness ?? display?.brightness) !== level) return
           this.restoreBrightness = null
-          try { window.sessionStorage.removeItem(brightnessKey) } catch {}
+          saveBrightness(null)
         }
       }
     }).catch(() => {
       if (dimmed || this.displayTask !== task || !this.online) return
       this.displayRetry = setTimeout(() => {
-        if (this.displayTask === task && this.online) this.setDisplayDimmed(false, Math.min(retryDelay * 2, 8000))
+        if (this.displayTask === task && this.online) this.setDisplayDimmed(false, {retryDelay:Math.min(retryDelay * 2, 8000),previous})
       }, retryDelay)
     })
     this.displayTask = task
