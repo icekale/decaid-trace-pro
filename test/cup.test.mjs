@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { cupLevel, renderCup } from '../src/cup.js'
+import { drawGraph } from '../src/graph.js'
 
 const {window} = new JSDOM('<!doctype html><html><body style="--weight:#b5a4ff;--paper:#0c0e11"></body></html>')
 const {document} = window
@@ -42,6 +43,7 @@ function strictContext(calls, log = []) {
     arc(...args) {
       finite('arc',args)
       if (args[2] < 0) throw RangeError('arc radius ' + args[2])
+      path.push({name:'arc',start:args[3],end:args[4]})
     },
     setLineDash(list) {finite('setLineDash',list)},
     save() {stack.push({...state})},
@@ -111,6 +113,59 @@ function withCanvasGlobals(run) {
   }
 }
 
+test('the Classic scale follows net yield up to the goal and leaves the close-up clear',()=>withCanvasGlobals(()=>{
+  function dial(netYield,weight=36,expanded=false) {
+    const {log,get}=cup(380,310)
+    renderCup({netYield,plan:{weight},statsSummary:{}},get,()=>{},expanded,false,true)
+    return log.map(entry=>entry.path?.[0]).filter(path=>path?.name==='arc').map(arc=>arc.end-arc.start)
+  }
+  assert.deepEqual(dial(18,0),[])
+  assert.deepEqual(dial(18,36,true),[])
+  const [range]=dial(null)
+  assert.ok(range>Math.PI)
+  assert.deepEqual(dial(0),[range])
+  assert.deepEqual(dial(18),[range,range/2])
+  assert.deepEqual(dial(36),[range,range])
+  assert.deepEqual(dial(42),dial(36))
+  assert.equal(cupLevel(42,36).percent,'116%')
+}))
+
+test('the dial keeps major divisions on compact screens with fewer fine ticks',()=>withCanvasGlobals(()=>{
+  function ticks(width,height) {
+    const {log,get}=cup(width,height)
+    renderCup({netYield:18,plan:{weight:36},statsSummary:{}},get,()=>{},false,false,true)
+    const dial=log.find(entry=>entry.path?.[0]?.name==='arc')
+    const marks=log.filter(entry=>entry.name==='stroke' && entry.state.matrix[5]===dial.state.matrix[5])
+    return marks.flatMap(entry=>entry.path.filter(part=>part.name==='lineTo').map(()=>entry.state.lineWidth))
+  }
+  const large=ticks(420,278)
+  const compact=ticks(182,139)
+  assert.ok(compact.length>=11 && compact.length<large.length)
+  assert.equal(compact.filter(w=>w===Math.max(...compact)).length,11)
+  assert.equal(large.filter(w=>w===Math.max(...large)).length,11)
+}))
+
+test('the Classic time scale adds subdivisions inside the plot without moving samples',()=>withCanvasGlobals(()=>{
+  function plot(axis, width=740) {
+    const {canvas,log}=cup(width,300)
+    canvas.style.setProperty('--axis',axis)
+    const bounds=drawGraph(canvas,{points:[],layers:new Set(['temperature','weight']),extent:30})
+    const marks=log.filter(entry=>entry.name==='stroke' && entry.state.strokeStyle===axis)
+    return {bounds,marks:marks.flatMap(entry=>entry.path.filter(part=>part.name==='lineTo').map(part=>part.points[0]))}
+  }
+  const classic=plot('#85643a')
+  const plain=plot('')
+  assert.deepEqual(plain.marks.filter(point=>point.y>plain.bounds.bottom),[])
+  const {bounds}=classic
+  assert.equal(bounds.timeAt(15),plain.bounds.timeAt(15))
+  assert.equal(bounds.bottom,plain.bounds.bottom)
+  const ticks=classic.marks.filter(point=>point.y>bounds.bottom)
+  assert.ok(ticks.length>7)
+  assert.ok(ticks.every(point=>point.x>=bounds.left && point.x<=bounds.right && point.y<300))
+  assert.ok(ticks.some(point=>near(point.x,bounds.timeAt(15))))
+  assert.equal(plot('#85643a',80).bounds,null)
+}))
+
 test('the cup paints every pouring state without invalid canvas arguments',()=>withCanvasGlobals(()=>{
   for (const base of ['night','day']) {
     document.documentElement.dataset.base = base
@@ -147,6 +202,35 @@ function pourOf({width=340,height=296,outlet,netYield=18,time=4.2,reduceMotion=f
   const fades = log.filter(entry=>entry.state.globalCompositeOperation !== 'source-over')
   return {log,streams,drops,fades,level,centre}
 }
+
+test('larger flows broaden the crema ripple and quiet states leave a still surface',()=>withCanvasGlobals(()=>{
+  function ripples(options) {
+    const {log,centre,level}=pourOf(options)
+    return log.filter(entry=>{
+      const shape=entry.path?.[0]
+      if (entry.name!=='stroke' || shape?.name!=='ellipse') return false
+      const {x,y}=shape.points[0]
+      return near(x,centre) && near(y,level(entry)) && shape.rx<55
+    }).map(entry=>entry.path[0].rx)
+  }
+  const slow=ripples({outlet:1})
+  const fast=ripples({outlet:4})
+  assert.ok(slow.length>0 && Math.max(...fast)>Math.max(...slow))
+  assert.notDeepEqual(slow,ripples({outlet:1,time:4.4}))
+  for (const state of [{reduceMotion:true},{stopped:true},{inspector:true},{live:false}]) {
+    assert.deepEqual(ripples({outlet:4,...state}),[])
+  }
+}))
+
+test('the first drops touch the inside floor of the glass before spreading',()=>withCanvasGlobals(()=>{
+  const innerFloor=130
+  for (const netYield of [.1,.4,1]) {
+    const {log,level}=pourOf({netYield,outlet:.4,live:false})
+    const surface=log.find(entry=>entry.name==='fill' && entry.path?.[0]?.name==='ellipse' && near(entry.path[0].points[0].y,level(entry)))
+    const floorY=surface.state.matrix[5]+innerFloor*surface.state.matrix[3]
+    assert.ok(level(surface)+surface.path[0].ry*surface.state.matrix[3]>=floorY)
+  }
+}))
 
 test('the stream and first drops fall from the top edge of the cup panel with no spout',()=>withCanvasGlobals(()=>{
   for (const base of ['night','day']) {

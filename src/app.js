@@ -205,7 +205,10 @@ function theme(mode) {
   const night = mode === 'night'
   instrument.dataset.theme = mode
   document.documentElement.dataset.base = mode
-  get('meta[name=theme-color]').content = standby.open ? '#000000' : night ? '#0c0e11' : '#f9fafc'
+  const classic = preferences.layout === 'classic' && !editing
+  const background = classic ? (night ? '#191714' : '#faf8f1') : (night ? '#0c0e11' : '#f9fafc')
+  document.documentElement.style.setProperty('--app-bg',background)
+  get('meta[name=theme-color]').content = standby.open ? '#000000' : background
   put(get('#mode i'), night ? 'light_mode' : 'dark_mode')
   get('#mode').setAttribute('aria-label', night ? t('切换亮色') : t('切换暗色'))
 }
@@ -577,7 +580,9 @@ function showReadings(view, sensorsOnly = false) {
     if (reached && tenth(diff) === 0) status = t('达到目标液重')
   }
   if (preview && scale) status = plan?.dose > 0 ? t('粉量') + ' ' + pretty(plan.dose) + ' g' : ''
-  if (ended && canWeigh && plan?.dose > 0) status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)
+  if (ended && canWeigh && plan?.dose > 0 && preferences.layout !== 'classic') {
+    status = t('粉液比 1:') + (weight / plan.dose).toFixed(2)
+  }
   put(get('#remaining'), status)
   attribute(chart,'aria-valuenow', point?.time ?? 0)
   attribute(chart,'aria-valuemax', points[points.length - 1]?.time ?? 0)
@@ -1135,7 +1140,10 @@ function showHelp(view) {
 function draw() {
   if (standby.open) return
   const view = scene()
-  screenPanel.classList.toggle('editing', editing)
+  if (screenPanel.classList.contains('editing') !== editing) {
+    screenPanel.classList.toggle('editing',editing)
+    theme(preferences.theme)
+  }
   const zoom = get('#enlarge')
   zoom.toggleAttribute('hidden',!isEditingStage())
   if (zoom.hidden) screenPanel.classList.remove('enlarged')
@@ -1661,6 +1669,7 @@ const observer = new ResizeObserver(() => {
   requestDraw()
 })
 observer.observe(chart)
+observer.observe(get('#cup canvas'))
 observer.observe(get('#plot'))
 new ResizeObserver(()=>body.querySelector('.workspace')?.redraw?.()).observe(body)
 for (const node of [phases, workbar, shortcuts]) {

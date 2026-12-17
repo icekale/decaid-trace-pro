@@ -235,6 +235,7 @@ export function drawGraph(canvas, scene) {
   const unit = size / 15
   const left = size * (layers.has('temperature') ? 4.95 : 1.9)
   const right = width - size * (layers.has('weight') ? weightMax >= 100 ? 3.1 : 2.5 : 1.55)
+  if (right <= left) return null
   const top = size * 2.14
   const bottom = Math.max(top + 30, height - size * 1.85)
   const baseline = height - size * .52
@@ -245,6 +246,7 @@ export function drawGraph(canvas, scene) {
   const tempAt = degrees => bottom - (degrees - tempLow) / (tempHigh - tempLow) * (bottom - top)
   const muted = color('muted')
   const grid = color('line')
+  const axis = color('axis')
   const stroke = scene.stroke || 1
   const draft = color('draft')
   const focus = points[index]
@@ -255,7 +257,7 @@ export function drawGraph(canvas, scene) {
   const capX = clamp(cursor, left + size * 2.15, right - size * 2.15)
   const stagePlan = proposal || plan
   const backgroundKey = live && !inspector && !proposal ? JSON.stringify([
-    width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,
+    width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,axis,
     color('weight'),color('temperature'),color('inlet'),color('pressure'),left,right,focus?.phase,
     document.documentElement.lang,document.fonts?.status,stagePlan?.profile.beverage_type,timeline.map(marker=>[
       marker.index,marker.start,marker.finish,marker.mode,stagePlan.profile.steps[marker.index].name
@@ -295,7 +297,9 @@ export function drawGraph(canvas, scene) {
     for (let row = 0; row <= rows; row++) {
       const fraction = row / rows
       const ordinate = levelAt(fraction * levelMax)
-      segment(left, ordinate, right, ordinate, grid, Math.max(.8, unit * .9))
+      const ruled = axis && row > 0
+      segment(left, ordinate, right, ordinate, grid, Math.max(.8, unit * .9), ruled ? [2*unit,4*unit] : [])
+      if (axis) segment(left,ordinate,left+5*unit,ordinate,axis,1.25*unit)
       label(pretty(fraction * levelMax), left - size * .52, ordinate, muted, 'right', size * .94)
       if (layers.has('weight')) label(pretty(tenthMass(fraction * weightMax)) + (row === rows ? 'g' : ''), right + size * .48, ordinate, color('weight'), 'left', annotation)
     }
@@ -311,6 +315,14 @@ export function drawGraph(canvas, scene) {
       }
     }
     const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
+    if (axis) {
+      const subdivisions = timeAt(stepSize) - left >= size*5 ? 5 : 2
+      for (let i=0; i*stepSize<=extent*subdivisions; i++) {
+        const x = timeAt(i*stepSize/subdivisions)
+        const major = i%subdivisions === 0
+        segment(x,bottom,x,bottom+(major ? 5 : 2.5)*unit,axis,major ? 1.3*unit : unit)
+      }
+    }
     for (let moment = 0; moment <= extent; moment += stepSize) {
       const tickX = timeAt(moment)
       if (inspector && Math.abs(tickX - capX) < size * 3.3) continue
@@ -353,7 +365,7 @@ export function drawGraph(canvas, scene) {
     let start = null
     const shade = key === 'pressure' ? context.createLinearGradient(0, top, 0, bottom) : null
     if (shade) {
-      shade.addColorStop(0, tint + '21')
+      shade.addColorStop(0, tint + (axis ? '18' : '21'))
       shade.addColorStop(1, tint + '02')
     }
     function finish(last) {
@@ -410,7 +422,7 @@ export function drawGraph(canvas, scene) {
         context.moveTo(first, fromY)
         context.lineTo(finish, toY)
         context.strokeStyle = hue + '0e'
-        context.lineWidth = (bottom - top) * .062
+        context.lineWidth = axis ? 7*unit : (bottom - top) * .062
         context.stroke()
       }
       segment(first, fromY, finish, toY, tint, (purple && marker.index === selected ? 3.2 : 2.1) * unit * stroke, dash)

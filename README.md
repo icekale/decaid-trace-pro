@@ -255,11 +255,11 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 
 Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-width Pro chart. The sun or moon beside **Settings** changes the theme in one tap.
 
-- **Classic**. Tap the cup to enlarge it and tap again to shrink it. On tablets the chart stays beside the cup. On phones the enlarged cup uses the whole chart area. Net yield sets the level, the dashed line marks the goal and a check appears when you reach it. The stream follows cup flow and stays still with reduced motion enabled. Idle readings show scale weight. Each new shot starts with an empty cup.
+- **Classic**. Before brewing, check the recipe’s maximum time and target yield by the glass and the scale weight in the footer. During a shot, the large digits show elapsed time and net yield. Set a dose to see the brew ratio. The brass arc and percentage track progress toward the dashed line. A check appears at the goal. Turning off stop by weight hides the target markings. The stream and ripples in the crema follow cup flow and stay still with reduced motion enabled. Tap the glass to enlarge it and tap again to shrink it. Tablets keep the chart in view. On phones the glass fills the chart area. Custom colors in **Chart** take precedence over the Classic palette.
 - **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
 - **[Minimal](#minimal)**. At rest the dials show the maximum profile time and target yield. During a shot the timer expands its range in one-minute increments. A dot marks estimated first drop and the colored strip shows flow time. The yield dial tracks net weight against the target. The pressure and cup flow charts include peak pressure and average cup flow. Swipe the toolbar on narrow screens or scroll down for shortcuts on very short landscape screens.
 
-![Light Classic layout with the handleless cup beside the pressure chart](media/en-classic-light.png)
+![Light Classic layout with a graduated arc around the glass, time and net yield on the left, and the shot chart and stages on the right](media/en-classic-light.png)
 
 [Watch the cup fill at 3× speed, then replay first drop, peak pressure and decline (14 seconds with sound)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro-cup.mp4)
 
