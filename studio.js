@@ -5,8 +5,8 @@ import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
 import { analyze } from './analysis.js'
 import { deduct, stockSkipReason } from './inventory.js'
-import { one, shortName } from './recipe.js'
-import { cupLevel, renderCup } from './cup.js'
+import { clamp, one, reachedGoal, shortName } from './recipe.js'
+import { renderCup } from './cup.js'
 import { drawDial, drawTrend } from './graph.js'
 
 const layouts = {pro:'专业',classic:'经典',simple:'极简'}
@@ -284,7 +284,7 @@ export function studio(options) {
   events.replaceChildren()
   function renderEvents(view, ending, hidden) {
     const times = shotEvents(view.statsSummary)
-    const [description,durations] = milestones(view.statsSummary,ending,times)
+    const [description,durations] = milestones(view.statsSummary,ending && view.layout !== 'simple',times)
     get('#milestones').toggleAttribute('hidden',hidden || (!description && !durations))
     put(get('#durations'),durations)
     for (const [index,[time,label,key]] of times.entries()) {
@@ -318,23 +318,29 @@ export function studio(options) {
     trend.setAttribute('aria-hidden','true')
     const scale = dial ? append('canvas','',row,'graduations') : null
     scale?.setAttribute('aria-hidden','true')
-    return {key,label,value,detail,trend,scale,reading:get('[data-read='+key+']')}
+    return {key,row,label,value,detail,trend,scale,reading:get('[data-read='+key+']')}
   }
   const meters = [
     metric('time','s',true),metric('weight','g',true),
     metric('pressure','bar',false),metric('outlet','g/s',false)
   ]
+  const [timer,yieldMeter] = meters
+  yieldMeter.row.setAttribute('role','group')
+  const remaining = get('#remaining')
 
   function sizeMeters() {
     const {width,height} = big.getBoundingClientRect()
-    const wide = width > height*3.2 || (height < 255 && width >= 490)
-    const stacked = !wide && (width < 550 || height > width*.86)
-    const maxWidth = width * (wide ? .32 : .49)
-    const rowHeight = height * (stacked ? .56 : .70)
-    const maxHeight = (wide ? height : rowHeight) * 1.06
+    const wide = width >= 400 && (width > height*3.15 || height < 260)
+    const tall = width >= 320 && width < 560 && height >= width && window.innerHeight >= width*1.9
+    const stacked = !wide && !tall && (width < 560 || height > width*.86)
+    let diameter = Math.min(width*.49,height*(stacked ? .61 : .78))
+    if (wide) diameter = Math.min(width*.335,height*1.05)
+    if (tall) diameter = Math.min(width*.65,height*.49)
     big.classList.toggle('wide',wide)
+    big.classList.toggle('tall',tall)
     big.classList.toggle('stacked',stacked)
-    big.style.setProperty('--dial',Math.floor(Math.min(maxWidth,maxHeight,560))+'px')
+    big.classList.toggle('compact',diameter < 200)
+    big.style.setProperty('--dial',Math.floor(Math.min(diameter,620))+'px')
   }
 
   function showLargeReadings() {
@@ -345,29 +351,63 @@ export function studio(options) {
     }
   }
 
+  let previousSample = null
+  let dialFrame = 0
+
+  function renderDials(view, reached) {
+    const sample = view.live && !view.stale && !reducedMotion.matches ? view.point : null
+    const prior = previousSample
+    const time = view.statsSummary.duration
+    const weight = view.netYield
+    previousSample = sample ? {point:sample,weight} : null
+    const consecutive = sample && prior && !sample.gap && prior.point === view.points[view.index-1] &&
+      Number.isFinite(prior.weight) === Number.isFinite(weight)
+    const duration = consecutive ? Math.min(90,(time-prior.point.time)*1000) : 0
+    const rising = consecutive && weight > prior.weight && !reached
+    const start = performance.now()
+    function paint(now) {
+      const fraction = duration > 0 && !reducedMotion.matches ? clamp((now-start)/duration,0,1) : 1
+      const elapsed = fraction < 1 ? prior.point.time+(time-prior.point.time)*fraction : time
+      const mass = rising && fraction < 1 ? prior.weight+(weight-prior.weight)*fraction : weight
+      drawDial(timer.scale,view,'time',elapsed)
+      drawDial(yieldMeter.scale,view,'weight',mass)
+      dialFrame = fraction < 1 ? requestAnimationFrame(paint) : 0
+    }
+    paint(start)
+  }
+
   function renderMeters(view) {
     const {first,peak,average} = view.statsSummary
     const preview = !view.live && !view.points.length && view.plan && !view.proposal
     const labels = [t('时间'),get('#massLabel').textContent,t('压力'),t('杯流')]
     const drop = first == null ? '' : t('首滴≈')+' '+one(first)+' s'
-    const progress = cupLevel(view.netYield,view.plan?.weight).percent
+    const goal = view.plan?.weight
+    const measured = Number.isFinite(view.netYield)
+    const reached = measured && reachedGoal(view.netYield,goal)
+    const showStatus = measured && (goal > 0 || (!view.live && view.plan?.dose > 0))
+    remaining.toggleAttribute('hidden',showStatus)
+    const weightDetail = showStatus ? remaining.textContent : ''
     const details = [
       preview ? get('#planTime').textContent : drop,
-      preview && view.plan.weight > 0 ? get('#yield').textContent : progress,
+      preview && goal > 0 ? get('#yield').textContent : weightDetail,
       peak == null ? '' : t('峰压')+' '+peak.toFixed(preferences.precision)+' bar',
       view.netYield == null || average == null ? '' : t('平均')+' '+average.toFixed(preferences.precision)+' g/s'
     ]
     sizeMeters()
     big.classList.toggle('has-shot',view.points.length > 1)
+    timer.row.classList.toggle('has-drop',first != null)
+    yieldMeter.row.classList.toggle('reached',reached)
+    if (reached && !view.live) attribute(yieldMeter.row,'aria-label',t('达到目标液重'))
+    else yieldMeter.row.removeAttribute('aria-label')
     showLargeReadings()
     for (const [i,meter] of meters.entries()) {
       put(meter.label,labels[i])
       put(meter.detail,details[i])
     }
-    for (const {key,scale,trend} of meters) {
-      if (scale) drawDial(scale,view,key)
-      if (view.points.length > 1) drawTrend(trend,view,key)
+    if (view.points.length > 1) {
+      for (const meter of meters) drawTrend(meter.trend,view,meter.key)
     }
+    renderDials(view,reached)
   }
 
 
@@ -414,7 +454,15 @@ export function studio(options) {
       const stopped = recorder.endedAt != null || gateway.sequence === 'stopping' || gateway.sequence === 'finished'
       renderCup(view,get,put,expanded,stopped,reducedMotion.matches)
     }
+    if (dialFrame) {
+      cancelAnimationFrame(dialFrame)
+      dialFrame = 0
+    }
     if (layout === 'simple' && !aux) renderMeters(view)
+    else {
+      previousSample = null
+      remaining.removeAttribute('hidden')
+    }
   }
   function translate() {
     curves.renderSlots()
