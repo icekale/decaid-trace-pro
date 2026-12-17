@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { operationName, t } from './i18n.js'
 import { operations, steamCeiling } from './gateway.js'
 import { copy, one, pretty } from './recipe.js'
 
@@ -71,7 +71,7 @@ export function machinePanel(ui,kind) {
       notice(name+t('参数已保存并回读。请再次打开面板启动。'))
     }
   })
-  const start = button(panel,t('启动')+name,()=>{
+  const start = button(panel,t('启动{op}',{op:operationName(name)}),()=>{
     const confirm = sheet('control',t('确认启动{op}？',{op:name}),t('确认启动'),()=>gateway.control(kind,before))
     if (confirm) append('p',name+' · '+before.targetTemperature+t(' °C · 最长 ')+before.duration+t(' 秒')+(before.volume ? ' · '+before.volume+' mL' : '')+t('。请确认出水口下的容器已就位。'),confirm)
   },'emphasis')

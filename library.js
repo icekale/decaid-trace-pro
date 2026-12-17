@@ -1,7 +1,11 @@
-import { countLabel, t } from './i18n.js'
+import { countLabel, languageNames, t } from './i18n.js'
 import { baseline, pretty, shortName, stageName, segments, fingerprint, control, copy, checkPlan } from './recipe.js'
 import { profileUsage } from './analysis.js'
 import { categoryIds, categoryLabels, uses } from './catalog.js'
+
+function searchText(value) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase()
+}
 
 function preview(canvas, profile) {
   canvas.width = 220
@@ -85,11 +89,12 @@ export function library(ui) {
         if (!held) pin ? quick(pin) : open(index)
         held = false
       })
-      append('span', pin ? shortName(pin.title) : t('＋ 常用 ') + (index + 1), node)
+      const label = pin ? shortName(pin.title) : t('＋ 常用 ') + (index + 1)
+      append('span', label, node)
       if (unbound && index === 0) append('span','＋ '+t('绑定常用曲线'),node,'bind')
       node.dataset.slot = index
       if (!pin) node.className = 'empty'
-      node.title = pin ? pin.title + t(' · 长按管理') : t('绑定常用曲线')
+      node.title = pin ? label + t(' · 长按管理') : t('绑定常用曲线')
       let timer, origin, held = false, moving = false
       node.onpointerdown = event => {
         if (event.button !== 0) return
@@ -269,7 +274,7 @@ export function library(ui) {
     const search = append('input','',toolbar)
     search.id = 'search'
     search.type = 'search'
-    search.placeholder = t('中文、原名或作者')
+    search.placeholder = t('译名、原名或作者')
     search.setAttribute('aria-label',t('搜索曲线'))
     if (!pinning && !checkPlan(ui.draftPlan())) button(toolbar,t('另存当前曲线'),saveCustom)
     if (!pinning) button(toolbar,archived ? t('返回曲线库') : t('已归档'),()=>open(null,!archived))
@@ -315,7 +320,7 @@ export function library(ui) {
     function populate() {
       clearTimeout(searchTimer)
       if (!panel.isConnected || token !== serial) return
-      const query = search.value.trim().toLowerCase()
+      const query = searchText(search.value.trim())
       if (currentProfile !== gateway.workflow?.profileHash) {
         currentProfile = gateway.workflow?.profileHash
         for (const [item,row] of rows) {
@@ -327,7 +332,10 @@ export function library(ui) {
       const results = records.filter(item => {
         const profile = item.profile
         if (query) {
-          if (!queries.has(item)) queries.set(item,[profile.title,shortName(profile.title,'zh'),shortName(profile.title,'zh-Hant'),profile.author].join(' ').toLowerCase())
+          if (!queries.has(item)) {
+            const names = Object.keys(languageNames).map(locale => shortName(profile.title,locale))
+            queries.set(item,searchText([...new Set(names),profile.author].join(' ')))
+          }
           if (!queries.get(item).includes(query)) return false
         }
         if (filter === 'all') return true
@@ -388,7 +396,7 @@ export function library(ui) {
         function showFavorite() {
           const active = stars.has(item.id)
           fav.textContent = active ? '★' : '☆'
-          fav.setAttribute('aria-label',(active ? t('取消收藏 ') : t('收藏 ')) + profile.title)
+          fav.setAttribute('aria-label',(active ? t('取消收藏 ') : t('收藏 ')) + title)
         }
         showFavorite()
       }

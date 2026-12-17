@@ -1,6 +1,8 @@
 :root{--u:1vw}*{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Inter,'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif;line-height:1.35;-webkit-font-smoothing:antialiased;color:var(--foreground,#1b1e23);font-variant-numeric:tabular-nums}
 main{max-width:1680px;width:100%;margin:0 auto}
+body:lang(ja){font-family:-apple-system,BlinkMacSystemFont,Inter,'Hiragino Sans','Noto Sans CJK JP','Yu Gothic',Meiryo,sans-serif}
+body:lang(ko){font-family:-apple-system,BlinkMacSystemFont,Inter,'Apple SD Gothic Neo','Noto Sans CJK KR','Malgun Gothic',sans-serif}
 body:lang(zh-Hant){font-family:-apple-system,BlinkMacSystemFont,Inter,'PingFang HK','Noto Sans CJK HK','Microsoft JhengHei','PingFang TC',sans-serif}
 button,input,select{color:inherit;font:inherit;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button{margin:0;padding:0;border:0;background:none;cursor:pointer;line-height:1.25;letter-spacing:inherit;white-space:nowrap;text-align:inherit;user-select:none}
@@ -1077,8 +1079,14 @@ textarea.entry { min-height:78px; resize:vertical }
 }
 
 :lang(en) #beans.selected-bean::before { content:'Bean' }
-:lang(en) .top .state { max-width:calc(15 * var(--u)) }
-:lang(en) .mode-pair button { padding-inline:.4em; flex:auto }
+:lang(es) #beans.selected-bean::before { content:'Café' }
+:lang(ko) #beans.selected-bean::before { content:'원두' }
+:lang(es) .foot #action,:lang(es) #tools button { white-space:normal; line-height:1.1 }
+:lang(es) .foot #action span { min-width:0; overflow-wrap:anywhere }
+:lang(es) .sheet-foot button { white-space:normal; overflow-wrap:anywhere }
+:lang(ko) #sheet { word-break:keep-all; overflow-wrap:anywhere }
+:not(:lang(zh)) .top .state { max-width:calc(15 * var(--u)) }
+:not(:lang(zh)) .mode-pair button { padding-inline:.4em; flex:auto }
 .support #hint { overflow-wrap:anywhere; white-space:normal; text-overflow:clip }
 .support.warn #hint { overflow:visible }
 .screen .foot .weight { min-height:var(--touch); justify-content:center }
@@ -1102,8 +1110,8 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="max-599"]) .screen.editing .stage-times #planTime{ display:none }
 :where([data-size~="max-599"]) .screen .support #linkState{ display:none }
 
-:lang(en) .stage-kind { max-width:42%; text-overflow:ellipsis; overflow:hidden }
-:lang(en) #slots button span { overflow-wrap:normal; white-space:normal }
+:not(:lang(zh)) .stage-kind { max-width:42%; text-overflow:ellipsis; overflow:hidden }
+:not(:lang(zh)) #slots button span { overflow-wrap:normal; white-space:normal }
 .screen .node,.editor-controls button,.screen.editing .phases,.screen #options,.screen .operations button,.screen .mode-pair button {
   min-height:var(--touch);
   min-width:var(--touch);
@@ -1142,20 +1150,25 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="max-599"]) .screen #editor .stepper input{ font-size:15px; padding:0 }
 :where([data-size~="max-599"]) .screen #editor .operations button{ width:auto }
 :where([data-size~="max-599"]) .screen .editor-controls button{ padding-inline:7px }
-:where([data-size~="max-599"]):lang(en) .top .state{ max-width:calc(20 * var(--u)) }
-:where([data-size~="max-599"]):lang(en) .foot #action{ white-space:normal; font-size:13px; line-height:1.1; gap:2px }
-:where([data-size~="max-599"]):lang(en) #tools button{ white-space:normal; line-height:1.1 }
-:where([data-size~="max-599"]):lang(en) .screen .stage-times{ gap:5px }
-:where([data-size~="max-599"]):lang(en) .screen .stage-times #phaseHint{ font-size:11px }
-:where([data-size~="max-599"]):lang(en) .screen .stage-times #contextLine{ display:none }
-:where([data-size~="max-599"]):lang(en) .top .nav-action{ padding-inline:5px }
-:where([data-size~="max-599"]):lang(en) .screen #milestones{ line-height:1.32 }
-:where([data-size~="max-599"]):lang(en) .screen.editing .mode-pair button{ font-size:11px; padding-inline:1px; min-width:0 }
-:where([data-size~="max-599"]):lang(en) .screen.editing .mode-pair{ grid-column:span 3 }
-:where([data-size~="max-599"]):lang(en) #editor[data-panel=target] #options{ grid-row:3; grid-column:1/-1 }
-:where([data-size~="max-599"]):lang(en) .screen .stage-kind{ display:none }
-:where([data-size~="max-599"]):lang(en) .screen #editor .tags #limiter,:where([data-size~="max-599"]):lang(en) .screen #options{ white-space:normal; font-size:12px }
+:where([data-size~="max-599"]):not(:lang(zh)) .top .state{ max-width:calc(20 * var(--u)) }
+:where([data-size~="max-599"]):not(:lang(zh)) .foot #action{ white-space:normal; font-size:13px; line-height:1.1; gap:2px }
+:where([data-size~="max-599"]):not(:lang(zh)) #tools button{ white-space:normal; line-height:1.1; text-wrap:balance }
+:where([data-size~="max-599"]):lang(ja) #tools button{ font-size:11px; padding-inline:0 }
+:where([data-size~="max-599"]):lang(ko) #tools button{ word-break:keep-all; font-size:11px }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen .stage-times{ gap:5px }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen .stage-times #phaseHint{ font-size:11px }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen .stage-times #contextLine{ display:none }
+:where([data-size~="max-599"]):not(:lang(zh)) .top .nav-action{ padding-inline:5px }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen #milestones{ line-height:1.32 }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen.editing .mode-pair button{ font-size:11px; padding-inline:1px; min-width:0 }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen.editing .mode-pair{ grid-column:span 3 }
+:where([data-size~="max-599"]):not(:lang(zh)) #editor[data-panel=target] #options{ grid-row:3; grid-column:1/-1 }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen .stage-kind{ display:none }
+:where([data-size~="max-599"]):not(:lang(zh)) .screen #editor .tags #limiter,:where([data-size~="max-599"]):not(:lang(zh)) .screen #options{ white-space:normal; font-size:12px }
 
+@media (max-width:599px) and (max-height:800px) {
+  :not(:lang(zh)) .screen:not(.editing) .phases .phase:only-child { gap:2px }
+}
 @media (max-width:599px) and (max-height:680px) and (orientation:portrait) {
   .screen #shortcuts { flex-direction:row; align-items:center; gap:8px; overflow-x:auto; scrollbar-width:none }
   .screen #shortcuts::-webkit-scrollbar { display:none }
@@ -1168,8 +1181,8 @@ textarea.entry { min-height:78px; resize:vertical }
 }
 @media (max-width:614px) and (orientation:landscape) {
   .screen #shortcuts #slots button span { white-space:nowrap; display:block; overflow:hidden; text-overflow:ellipsis }
-  :lang(en) .top .state { max-width:calc(12 * var(--u)) }
-  :lang(en) .screen #milestones { font-size:11px }
+  :not(:lang(zh)) .top .state { max-width:calc(12 * var(--u)) }
+  :not(:lang(zh)) .screen #milestones { font-size:11px }
 }
 @media (max-height:550px) {
   .screen.editing .dock:not(.dispensing) { position:static }
@@ -1263,8 +1276,11 @@ textarea.entry { min-height:78px; resize:vertical }
   .report-numbers { gap:5px }
   .report-numbers > div { padding:9px 6px }
   .library-toolbar { flex-wrap:wrap; gap:6px }
-  .library-toolbar input { width:100%; flex-basis:100% }
+  .library-toolbar #search { flex-basis:100% }
   .profile-row { gap:3px }
+  :not(:lang(zh)) .profile-row canvas { grid-row:1 }
+  :not(:lang(zh)) .profile-specs { grid-column:1/-1 }
+  :not(:lang(zh)) .profile-specs small { display:block; margin-left:0 }
   #list .profile-row button:first-child { padding-inline:0 }
   .pair-head,.pair-samples > div { gap:2px; overflow-wrap:anywhere }
   .daily-chart { gap:2px; overflow-x:auto }

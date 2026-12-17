@@ -1,4 +1,7 @@
 import { traditional } from './zh-Hant.js'
+import spanish from './es.js'
+import japanese from './ja.js'
+import korean from './ko.js'
 
 const english = {
   "归档需要支持完整读取的 Decaid 版本。": "Archiving requires a Decaid version with full namespace reads.",
@@ -475,7 +478,7 @@ const english = {
   "设为 3 秒": "Set to 3 s",
   "保存参数": "Save settings",
   "参数已保存并回读。请再次打开面板启动。": " settings saved and verified. Open the panel again to start.",
-  "启动": "Start ",
+  "启动{op}": "Start {op}",
   " °C · 最长 ": " °C · Max ",
   "。请确认出水口下的容器已就位。": ". Position a container under the outlet before starting.",
   "请在设置 → 萃取与秤中选择跟踪模式。": "Choose Tracking in Settings → Brew & scale.",
@@ -670,7 +673,7 @@ const english = {
   "查看归档曲线": "View archived profile",
   "绑定常用曲线 ": "Assign pin ",
   "曲线库": "Profiles",
-  "中文、原名或作者": "Name, Chinese name or author",
+  "译名、原名或作者": "Display name, original name or author",
   "搜索曲线": "Search profiles",
   "另存当前曲线": "Save a copy",
   "读取中…": "Loading…",
@@ -843,14 +846,14 @@ const english = {
   "关闭弹窗": "Close"
 }
 
-export const languageNames = { zh: '简体中文', 'zh-Hant': '繁體中文', en: 'English' }
-const translations = { en: english, 'zh-Hant': traditional }
+export const languageNames = { zh: '简体中文', 'zh-Hant': '繁體中文', en: 'English', es: 'Español', ja: '日本語', ko: '한국어' }
+const translations = { en: english, 'zh-Hant': traditional, es: spanish, ja: japanese, ko: korean }
 export let language = 'zh'
 
 export function resolveLanguage(choice, device) {
   if (Object.keys(languageNames).includes(choice)) return choice
   const [code, subtag] = (device || 'zh').toLowerCase().split(/[-_]/)
-  if (code !== 'zh' && code !== 'yue') return 'en'
+  if (code !== 'zh' && code !== 'yue') return Object.keys(languageNames).includes(code) ? code : 'en'
   if (subtag === 'hans') return 'zh'
   return code === 'yue' || ['hant','hk','mo','tw','yue'].includes(subtag) ? 'zh-Hant' : 'zh'
 }
@@ -859,15 +862,23 @@ export function setLanguage(choice, device) {
   language = resolveLanguage(choice, device)
 }
 
+export function translateLabel(source, locale) {
+  const dictionary = translations[locale]
+  return dictionary && Object.prototype.hasOwnProperty.call(dictionary, source) ? dictionary[source] : source
+}
+
 export function t(source, values) {
-  const dictionary = translations[language]
-  const text = dictionary && Object.prototype.hasOwnProperty.call(dictionary, source) ? dictionary[source] : source
+  const text = translateLabel(source, language)
   if (!values) return text
   return text.replace(/\{(\w+)\}/g, (_, name) => values[name])
 }
 
 export function translateExample(value, source) {
-  return value === source || value === english[source] || value === traditional[source] ? t(source) : value
+  return value === source || Object.values(translations).some(dict => value === dict[source]) ? t(source) : value
+}
+
+export function operationName(name) {
+  return language === 'es' ? name.toLowerCase() : name
 }
 
 export function dateLocale() {
@@ -879,10 +890,15 @@ export function localizedError(source, values) {
   return Object.assign(new Error(localize()), { localize })
 }
 
-const nouns = { 天:['day','days'], 批:['batch','batches'], 杯:['shot','shots'], 条:['profile','profiles'], 段:['stage','stages'] }
+const nouns = {
+  en: { 天:['day','days'], 批:['batch','batches'], 杯:['shot','shots'], 条:['profile','profiles'], 段:['stage','stages'] },
+  es: { 天:['día','días'], 批:['lote','lotes'], 杯:['extracción','extracciones'], 条:['perfil','perfiles'], 段:['fase','fases'] }
+}
 
 export function countLabel(count, unit) {
-  return count + ' ' + (language === 'en' ? nouns[unit][count === 1 ? 0 : 1] : t(unit))
+  const forms = nouns[language]?.[unit]
+  const space = language === 'ja' || language === 'ko' ? '' : ' '
+  return count + space + (forms ? forms[count === 1 ? 0 : 1] : t(unit))
 }
 
 export function bindPage(page) {
