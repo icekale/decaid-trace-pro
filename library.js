@@ -1,32 +1,34 @@
 import { countLabel, t } from './i18n.js'
 import { baseline, pretty, shortName, stageName, segments, fingerprint, control, copy, checkPlan } from './recipe.js'
 import { profileUsage } from './analysis.js'
-import { categories, categoryIds, categoryLabels, uses } from './catalog.js'
+import { categoryIds, categoryLabels, uses } from './catalog.js'
 
 function preview(canvas, profile) {
   canvas.width = 220
   canvas.height = 90
-  const pen = canvas.getContext('2d')
   const stages = segments({profile})
-  const duration = stages[stages.length - 1]?.finish || 1
   const peaks = { pressure:0, flow:0 }
   for (const stage of stages) peaks[stage.mode] = Math.max(peaks[stage.mode], stage.from, stage.to)
-  const peak = Math.max(peaks.pressure, peaks.flow, 0)
-  const y = value => 84 - 78 * value / (peak || 1)
   const limits = []
   if (peaks.pressure) limits.push(pretty(peaks.pressure) + ' bar')
   if (peaks.flow) limits.push(pretty(peaks.flow) + ' mL/s')
   canvas.title = [t('按本条曲线峰值缩放'), ...limits].join(' · ')
-  const colors = getComputedStyle(canvas)
+  return {stages,peak:Math.max(peaks.pressure,peaks.flow,0),limits:limits.join(' · ')}
+}
+
+function paintPreview(canvas, {stages,peak}, colors) {
+  const pen = canvas.getContext('2d')
+  const duration = stages[stages.length - 1]?.finish || 1
+  const y = value => 84 - 78 * value / (peak || 1)
   pen.lineWidth = 4
   pen.lineJoin = 'round'
   let prior
   for (const stage of stages) {
     if (stage.start) {
-      pen.fillStyle = colors.getPropertyValue('--line')
+      pen.fillStyle = colors.line
       pen.fillRect(4+stage.start*210/duration,0,2,90)
     }
-    pen.strokeStyle = colors.getPropertyValue(stage.mode === 'flow' ? '--inlet' : '--pressure')
+    pen.strokeStyle = stage.mode === 'flow' ? colors.inlet : colors.pressure
     const x = 4 + stage.start * 210 / duration
     pen.beginPath()
     if (!prior || prior.mode === stage.mode) {
@@ -37,7 +39,6 @@ function preview(canvas, profile) {
     pen.stroke()
     prior = stage
   }
-  return limits.join(' · ')
 }
 
 export function library(ui) {
@@ -64,15 +65,15 @@ export function library(ui) {
     renderSlots()
   }
 
-  function save() {
+  function save(updateSlots = true) {
     try { if (!gateway.demo) localStorage.setItem(key, JSON.stringify(snapshot())) }
     catch { notice(t('快捷栏仅在本次打开期间有效。')) }
-    renderSlots()
+    if (updateSlots) renderSlots()
   }
 
   function remember(id) {
     recent = [id, ...recent.filter(value => value !== id)].slice(0,12)
-    save()
+    save(false)
   }
 
   function renderSlots() {
@@ -144,10 +145,12 @@ export function library(ui) {
     const panel = sheet('quick',t('正在读取曲线…'))
     if (!panel) return
     try {
-      const list = await gateway.profiles(true)
+      const item = await gateway.request('profiles/'+encodeURIComponent(pin.id)).catch(err=>{
+        if (err.status !== 404) throw err
+        return null
+      })
       if (!panel.isConnected) return
-      const item = list.find(item => item.id === pin.id)
-      if (item) choose(item)
+      if (item?.id === pin.id && (item.visibility ?? 'visible') === 'visible' && Array.isArray(item.profile?.steps)) choose(item)
       else {
         append('p',t('这条曲线已隐藏或移除。'),panel)
         button(panel,t('重新绑定'),()=>open(pins.indexOf(pin)))
@@ -288,28 +291,63 @@ export function library(ui) {
       button(panel,t('重新读取'),()=>open(slot,archived))
       return
     }
-    const previews = new Map()
+    const styles = getComputedStyle(list)
+    const colors = {line:styles.getPropertyValue('--line'),inlet:styles.getPropertyValue('--inlet'),pressure:styles.getPropertyValue('--pressure')}
+    const pending = new Map()
+    function paint(canvas) {
+      if (!pending.has(canvas) || !canvas.isConnected) return
+      observer?.unobserve(canvas)
+      paintPreview(canvas,pending.get(canvas),colors)
+      pending.delete(canvas)
+    }
+    const observer = window.IntersectionObserver && new window.IntersectionObserver(entries=>{
+      for (const entry of entries) if (entry.isIntersecting) paint(entry.target)
+    },{root:panel.parentElement,rootMargin:'300px 0px'})
+    const rows = new Map()
+    let currentProfile = gateway.workflow?.profileHash
+    const groups = new Map(records.map(item=>[item,categoryIds(item.profile)]))
+    const queries = new Map()
     let searchTimer
+    panel.dispose = ()=>{
+      clearTimeout(searchTimer)
+      observer?.disconnect()
+    }
     function populate() {
       clearTimeout(searchTimer)
       if (!panel.isConnected || token !== serial) return
       const query = search.value.trim().toLowerCase()
+      if (currentProfile !== gateway.workflow?.profileHash) {
+        currentProfile = gateway.workflow?.profileHash
+        for (const [item,row] of rows) {
+          const current = item.id === currentProfile
+          row.firstElementChild.setAttribute('aria-current',current)
+          row.querySelector('strong').textContent = (current ? t('当前 · ') : '')+shortName(item.profile.title)
+        }
+      }
       const results = records.filter(item => {
         const profile = item.profile
-        if (query && ![profile.title,shortName(profile.title,'zh'),shortName(profile.title,'zh-Hant'),profile.author].join(' ').toLowerCase().includes(query)) return false
+        if (query) {
+          if (!queries.has(item)) queries.set(item,[profile.title,shortName(profile.title,'zh'),shortName(profile.title,'zh-Hant'),profile.author].join(' ').toLowerCase())
+          if (!queries.get(item).includes(query)) return false
+        }
         if (filter === 'all') return true
         if (filter === 'favorites') return stars.has(item.id)
         if (filter === 'recent') return recent.includes(item.id)
         if (filter === 'custom') return !item.isDefault
-        return categoryIds(profile).includes(filter)
+        return groups.get(item).includes(filter)
       })
       if (filter === 'recent') results.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id))
       for (const tab of tabs.children) tab.setAttribute('aria-pressed',tab.dataset.category === filter)
       status.textContent = (gateway.demo ? t('离线示例') : 'Decaid') + ' · ' + results.length + ' / ' + countLabel(records.length,'条') + (results.length ? '' : t(' · 暂无匹配'))
-      list.replaceChildren()
+      const fragment = document.createDocumentFragment()
       for (const item of results) {
+        if (rows.has(item)) {
+          fragment.append(rows.get(item))
+          continue
+        }
         const profile = item.profile
-        const row = append('div','',list,'profile-row')
+        const row = append('div','',fragment,'profile-row')
+        rows.set(item,row)
         const entry = button(row,'',()=>{
           if (!pinning) return choose(item)
           const old = pins.findIndex(pin => pin?.id === item.id)
@@ -319,18 +357,16 @@ export function library(ui) {
           close()
         })
         if (archived) entry.onclick = ()=>versions(item)
-        entry.setAttribute('aria-current',item.id === gateway.workflow?.profileHash)
-        if (!previews.has(item)) {
-          const canvas = append('canvas','',entry)
-          previews.set(item,{canvas,limits:preview(canvas,profile)})
-        }
-        const {canvas,limits} = previews.get(item)
-        entry.append(canvas)
+        entry.setAttribute('aria-current',item.id === currentProfile)
+        const canvas = append('canvas','',entry)
+        const chart = preview(canvas,profile)
+        pending.set(canvas,chart)
+        observer?.observe(canvas)
         const label = append('div','',entry)
-        const active = item.id === gateway.workflow?.profileHash ? t('当前 · ') : ''
+        const active = item.id === currentProfile ? t('当前 · ') : ''
         const title = shortName(profile.title)
         append('strong', active + title, label)
-        const detail = [profile.title !== title ? profile.title : '', categories(profile).join(' / '), limits]
+        const detail = [profile.title !== title ? profile.title : '', groups.get(item).map(id=>t(categoryLabels[id])).join(' / '), chart.limits]
         append('small', detail.filter(Boolean).join(' · '), label)
         const specs = append('span', '', entry, 'profile-specs')
         append('span', countLabel(profile.steps.length,'段') + ' · ' + pretty(baseline({profile})) + ' °C', specs)
@@ -342,17 +378,30 @@ export function library(ui) {
           const more = button(row,'···',()=>versions(item),'profile-more')
           more.setAttribute('aria-label',t('曲线版本')+' · '+title)
         }
-        const fav = button(row,stars.has(item.id) ? '★' : '☆',()=>{
+        const fav = button(row,'',()=>{
           if (stars.has(item.id)) stars.delete(item.id)
           else stars.add(item.id)
-          save()
-          populate()
+          save(false)
+          showFavorite()
+          if (filter==='favorites') populate()
         },'favorite')
-        fav.setAttribute('aria-label',(stars.has(item.id) ? t('取消收藏 ') : t('收藏 ')) + profile.title)
+        function showFavorite() {
+          const active = stars.has(item.id)
+          fav.textContent = active ? '★' : '☆'
+          fav.setAttribute('aria-label',(active ? t('取消收藏 ') : t('收藏 ')) + profile.title)
+        }
+        showFavorite()
+      }
+      list.replaceChildren(fragment)
+      if (observer) {
+        const firstScreen = Math.min(results.length,Math.ceil(window.innerHeight / 60))
+        for (let i=0; i<firstScreen; i++) paint(list.children[i].querySelector('canvas'))
+      } else {
+        for (const canvas of pending.keys()) paint(canvas)
       }
     }
     for (const [key, label] of Object.entries(categoryLabels)) {
-      if (key === 'other' && !records.some(item => categoryIds(item.profile).includes(key))) continue
+      if (key === 'other' && !records.some(item => groups.get(item).includes(key))) continue
       const tab = button(tabs,t(label),()=>{ filter = key; populate() })
       tab.dataset.category = key
     }
@@ -370,7 +419,7 @@ export function library(ui) {
     if (!pinning) profileUsage(gateway,()=>panel.isConnected && token===serial).then(stats=>{
       if (!panel.isConnected || !stats) return
       usage = stats
-      for (const node of list.querySelectorAll('[data-profile-id]')) fillUsage(node)
+      for (const row of rows.values()) fillUsage(row.querySelector('[data-profile-id]'))
     }).catch(()=>{})
   }
   renderSlots()

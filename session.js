@@ -16,7 +16,7 @@ export function scaleReading(frame, at) {
   return { weight: metric(frame.weight), outlet: metric(frame.weightFlow), scaleTime }
 }
 
-export function readSample(frame, plan, scale) {
+export function readSample(frame, plan, scale, timestamp = Date.parse(frame.timestamp)) {
   const phase = Number.isInteger(frame.profileFrame) ? frame.profileFrame : -1
   const step = plan?.profile.steps[phase]
   const flow = step?.pump === 'flow'
@@ -26,14 +26,27 @@ export function readSample(frame, plan, scale) {
   const target = step && requested != null && requested >= 0 ? requested : null
   const measured = flow ? inlet : pressure
   const difference = measured == null || target == null ? null : Math.round((measured - target) * 100) / 100
-  const timestamp = Date.parse(frame.timestamp)
   return { timestamp, phase, pouring: frame.state?.substate === 'pouring', flow, target, pressure, inlet, temperature: metric(frame.mixTemperature),
     targetTemp: metric(frame.targetMixTemperature), difference, ...scaleReading(scale, timestamp) }
 }
 
 export function statsAt(points, until) {
-  const stats = []
-  for (let index = 0; index <= until; index++) {
+  return extendStats([], points, 0, until)
+}
+
+export function sampleIndex(points, time) {
+  let left = 0
+  let right = points.length
+  while (left < right) {
+    const mid = Math.floor((left+right)/2)
+    if (points[mid].time < time) left = mid+1
+    else right = mid
+  }
+  return left
+}
+
+function extendStats(stats, points, from, until) {
+  for (let index = from; index <= until; index++) {
     const point = points[index]
     if (point.phase < 0) continue
     const result = stats[point.phase] ??= { sum: 0, count: 0, average: null, start: point.time, finish: point.time }
@@ -54,6 +67,7 @@ export class Recorder {
   reset(plan = null, shotId = null) {
     this.plan = plan ? copy(plan) : null
     this.points = []
+    this.analysis = null
     this.active = false
     this.shotId = shotId
     this.gap = false
@@ -70,6 +84,19 @@ export class Recorder {
     this.verified = false
     this.upcoming = null
     this.upcomingEvent = null
+  }
+
+  measurements() {
+    if (this.analysis?.points !== this.points) this.analysis = trackShot(this.points)
+    return this.analysis
+  }
+
+  summary() {
+    return this.measurements().summary(this.finalMass)
+  }
+
+  statsAt(index) {
+    return this.measurements().statsAt(index)
   }
 
   restore(record,plan) {
@@ -137,7 +164,7 @@ export class Recorder {
     const gap = this.gap || Boolean(previous && timestamp - previous.timestamp > 850)
     if (this.gap) this.resumed = true
     this.gap = false
-    const sample = readSample(frame, this.plan, scale)
+    const sample = readSample(frame, this.plan, scale, timestamp)
     this.points.push({ ...sample, time, gap })
     if (this.points.length > 30000) this.points = this.points.filter((point, index) => index % 2 === 0)
   }
@@ -159,7 +186,7 @@ export class Recorder {
     if (elapsed < 1100 || this.tail.length < 3 || time - this.tail[0].time < 500) return
     const weights = this.tail.map(point => point.weight)
     if (Math.max(...weights) - Math.min(...weights) > .15) return
-    const stats = summary(this.points)
+    const stats = this.measurements().summary(null)
     if (stats.netWeight != null && stats.first != null) this.finalMass = stats.netWeight + scale.weight - last.weight
   }
 
@@ -172,7 +199,7 @@ export class Recorder {
   acceptYield(record) {
     const saved = metric(record.annotations?.actualYield)
     if (!(saved > 0)) return
-    const { base, lastWeight, issue } = detectDrop(this.points)
+    const { base, lastWeight, issue } = this.measurements().read()
     if (base == null || Math.abs(base) >= .5 || issue === 'changed') {
       const couldIncludeCup = weight => {
         if (!Number.isFinite(weight)) return false
@@ -192,13 +219,13 @@ export class Recorder {
   }
 }
 
-function detectDrop(points) {
+function trackShot(points) {
   let base = null
   let previous = null
   let missing = false
   let stale = false
   let replaced = false
-  let issue = ''
+  let changed = false
   let first = null
   let start = null
   let count = 0
@@ -206,20 +233,34 @@ function detectDrop(points) {
   let lastNet = null
   const stable = []
   const net = []
-  for (const point of points) {
+  let peak = null
+  let peakTime = null
+  let decline = null
+  let main = null
+  const phases = []
+  let measured = 0
+
+  function add(point) {
+    if (point.pressure != null && (peak == null || point.pressure > peak)) {
+      peak = point.pressure
+      peakTime = point.time
+      decline = null
+    }
+    if (peak >= 2 && point.pressure != null && point.pressure < peak - .4) decline ??= point.time
+    if (point.pouring) main ??= point.time
     const weight = point.weight
     net.push(null)
     if (point.gap || weight == null) {
       missing = true
       count = 0
       stable.length = 0
-      continue
+      return
     }
     if (point.scaleTime != null) {
       if (point.scaleTime <= lastScaleTime) {
         if (!missing) net[net.length - 1] = net[net.length - 2] ?? null
         stale = true
-        continue
+        return
       }
       lastScaleTime = point.scaleTime
     }
@@ -232,8 +273,8 @@ function detectDrop(points) {
     const tare = zero && base != null && Math.abs(base) >= .5
     previous = point
     const resetDuringFlow = first != null && lastNet > 2 && weight - base < .3
-    if (first != null && (jump || fell || resetDuringFlow || weight < base - .5)) issue = 'changed'
-    if (issue === 'changed') continue
+    if (first != null && (jump || fell || resetDuringFlow || weight < base - .5)) changed = true
+    if (changed) return
     if (first == null && (jump || tare || (missing && base != null && Math.abs(weight - base) > .25))) {
       replaced = Boolean(jump || tare)
       base = null
@@ -250,21 +291,46 @@ function detectDrop(points) {
           base = stable.reduce((sum, value) => sum + value, 0) / stable.length
         }
       }
-      if (base == null) continue
+      if (base == null) return
     }
     net[net.length - 1] = lastNet = Math.max(0,weight - (Math.abs(base) < .5 ? 0 : base))
-    if (first != null) continue
-    if (weight < base + .3) { count = 0; continue }
+    if (first != null) return
+    if (weight < base + .3) { count = 0; return }
     if (!count) start = point
     count++
     if (count >= 3 && weight >= start.weight + .1) first = start.time
   }
-  if (!issue && points.length && net[net.length - 1] == null) issue = 'unknown'
-  return { first, net, issue, base, lastWeight:previous?.weight }
+
+  function read() {
+    while (net.length < points.length) add(points[net.length])
+    const missingWeight = net.length > 0 && net[net.length - 1] == null
+    const issue = changed ? 'changed' : missingWeight ? 'unknown' : ''
+    return { first, net, issue, base, lastWeight:previous?.weight }
+  }
+
+  function summarize(mass) {
+    const {issue} = read()
+    const end = points[points.length - 1]
+    if (!(Number.isFinite(mass) && mass > 0)) mass = null
+    const duration = end?.time ?? null
+    const weight = mass ?? end?.weight ?? null
+    const output = first == null ? null : duration - first
+    const netWeight = mass ?? net[net.length - 1] ?? null
+    const average = output > 0 && netWeight != null && netWeight >= 0 ? netWeight / output : null
+    return { first, net, issue: mass == null ? issue : '', peak, peakTime, main, decline, duration, weight, netWeight, output, average }
+  }
+
+  function phaseStats(index) {
+    if (index !== points.length - 1) return statsAt(points,index)
+    extendStats(phases,points,measured,index)
+    measured = points.length
+    return phases
+  }
+  return {points,read,summary:summarize,statsAt:phaseStats}
 }
 
 export function firstDrop(points) {
-  return detectDrop(points).first
+  return trackShot(points).read().first
 }
 
 export function recordedPoints(record) {
@@ -282,26 +348,5 @@ export function recordedShot(record) {
 }
 
 export function summary(points, mass = null) {
-  const end = points[points.length - 1]
-  const { first, net, issue } = detectDrop(points)
-  if (!(Number.isFinite(mass) && mass > 0)) mass = null
-  let peak = null
-  let peakTime = null
-  let decline = null
-  let main = null
-  for (const point of points) {
-    if (point.pressure != null && (peak == null || point.pressure > peak)) {
-      peak = point.pressure
-      peakTime = point.time
-      decline = null
-    }
-    if (peak >= 2 && point.pressure != null && point.pressure < peak - .4) decline ??= point.time
-    if (point.pouring) main ??= point.time
-  }
-  const duration = end?.time ?? null
-  const weight = mass ?? end?.weight ?? null
-  const output = first == null ? null : duration - first
-  const netWeight = mass ?? net[net.length - 1] ?? null
-  const average = output > 0 && netWeight != null && netWeight >= 0 ? netWeight / output : null
-  return { first, net, issue: mass == null ? issue : '', peak, peakTime, main, decline, duration, weight, netWeight, output, average }
+  return trackShot(points).summary(mass)
 }

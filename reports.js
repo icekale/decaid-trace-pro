@@ -1,7 +1,7 @@
 import { countLabel, dateLocale, t } from './i18n.js'
 import { clamp, one, planIssue, pretty, shortName } from './recipe.js'
 import { drawGraph } from './graph.js'
-import { analyze, detailsFor, deviation, exportCsv, metadata, sampleIndex, seriesAt, statsFor } from './analysis.js'
+import { analyze, detailsFor, deviation, exportCsv, metadata, readShots, sampleIndex, seriesAt, statsFor } from './analysis.js'
 
 export function numbers(ui,panel,entries) {
   const grid = ui.append('div','',panel,'report-numbers')
@@ -16,7 +16,7 @@ export function ratioText(shot) {
   return shot.ratio ? '1∶'+pretty(shot.ratio) : '—'
 }
 
-export function shotPreview(ui,row,shot) {
+export function shotPreview(ui,row,shot,colors) {
   if (!shot || !Object.keys(shot.traces).length) return
   const canvas = ui.append('canvas','',row,'shot-preview')
   canvas.width = 176
@@ -29,14 +29,14 @@ export function shotPreview(ui,row,shot) {
   const pen = canvas.getContext('2d')
   if (!pen) return canvas.remove()
   row.classList.add('with-preview')
-  const styles = getComputedStyle(canvas)
+  const styles = colors ? null : getComputedStyle(canvas)
   let max = Math.max(10,shot.stats.peak)
   for (const trace of Object.values(shot.traces)) {
     for (let i=1;i<trace.length;i+=3) max = Math.max(max,trace[i])
   }
   pen.lineJoin = 'round'
   for (const [key,trace] of Object.entries(shot.traces)) {
-    pen.strokeStyle = styles.getPropertyValue('--'+key)
+    pen.strokeStyle = colors ? colors[key] : styles.getPropertyValue('--'+key)
     pen.lineWidth = key==='pressure' ? 4 : 3
     pen.beginPath()
     for (let i=0;i<trace.length;i+=3) {
@@ -144,24 +144,40 @@ function timeline(ui,panel,label,draw) {
   range.step = '.01'
   range.setAttribute('aria-label',label)
   let bounds, position
+  let scheduled = false
   function render(time=position) {
     bounds = draw(plot,time)
     position = clamp(time,bounds.start,bounds.end)
-    range.min = bounds.start
-    range.max = bounds.end
-    range.value = position
-    range.setAttribute('aria-valuetext',pretty(position)+' s')
+    ui.attribute(range,'min',bounds.start)
+    ui.attribute(range,'max',bounds.end)
+    if (+range.value !== position) range.value = position
+    ui.attribute(range,'aria-valuetext',pretty(position)+' s')
   }
   function seek(event) {
     const area = plot.getBoundingClientRect()
     if (!area.width || !bounds.width) return
     const x = (event.clientX-area.left)*bounds.width/area.width
     const fraction = clamp((x-bounds.left)/(bounds.right-bounds.left),0,1)
-    render(bounds.start+(bounds.end-bounds.start)*fraction)
+    return bounds.start+(bounds.end-bounds.start)*fraction
+  }
+  function follow(event) {
+    const time = seek(event)
+    if (time == null) return
+    position = time
+    if (scheduled) return
+    scheduled = true
+    requestAnimationFrame(()=>{
+      scheduled = false
+      if (plot.isConnected) render()
+    })
   }
   range.oninput = ()=>render(+range.value)
-  plot.onpointerdown = event=>{plot.setPointerCapture(event.pointerId);seek(event)}
-  plot.onpointermove = event=>{if (plot.hasPointerCapture(event.pointerId)) seek(event)}
+  plot.onpointerdown = event=>{
+    plot.setPointerCapture(event.pointerId)
+    const time = seek(event)
+    if (time != null) render(time)
+  }
+  plot.onpointermove = event=>{if (plot.hasPointerCapture(event.pointerId)) follow(event)}
   return render
 }
 
@@ -287,20 +303,29 @@ export function compareShots(ui,a,b,comparison,back) {
     const byDrop = button(controls,t('首滴对齐'),()=>{align=true;show(0)})
     byDrop.disabled = shots.some(shot=>shot.stats.first == null)
     const show = timeline(ui,panel,t('对比时刻'),(plot,time)=>{
-      byStart.setAttribute('aria-pressed',!align)
-      byDrop.setAttribute('aria-pressed',align)
-      samples.replaceChildren()
+      ui.attribute(byStart,'aria-pressed',!align)
+      ui.attribute(byDrop,'aria-pressed',align)
       for (const [index,shot] of shots.entries()) {
         const point = seriesAt(shot,time,align)
-        const line = append('div','',samples)
-        append('strong',(index ? 'B  ' : 'A  ')+one(point?.time)+' s',line)
-        for (const key of Object.keys(labels)) append('span',pretty(point?.[key]),line).title = labels[key]
+        const {label,values} = cells[index]
+        ui.put(label,(index ? 'B  ' : 'A  ')+one(point?.time)+' s')
+        for (const [key,cell] of values) ui.put(cell,pretty(point?.[key]))
       }
       return graph(plot,shots,field.value,align,time)
     })
     const heading = append('div','',panel,'pair-head')
     for (const name of [t('时间 s'),...Object.values(labels)]) append('small',name,heading)
     const samples = append('div','',panel,'pair-samples')
+    const cells = shots.map(()=>{
+      const line = append('div','',samples)
+      const label = append('strong','',line)
+      const values = Object.entries(labels).map(([key,name])=>{
+        const cell = append('span','',line)
+        cell.title = name
+        return [key,cell]
+      })
+      return {label,values}
+    })
     field.onchange = ()=>show()
     show(0)
   } else append('p',t('缺少曲线采样。'),panel)
@@ -348,15 +373,16 @@ export function exportActions(ui,panel,shots) {
     if (type!=='csv' && !shots[0].points) {
       const wait = ui.append('p',t('读取中…'),preview)
       const parts = []
-      for (const shot of shots) {
-        if (!wait.isConnected) return
-        const record = await ui.gateway.request('shots/'+encodeURIComponent(shot.record.id))
-        if (!wait.isConnected) return
-        if (record?.id!==shot.record.id) throw Error(t('记录不存在'))
+      let loaded = 0
+      let failed = false
+      await readShots(ui.gateway,shots.map(shot=>shot.record.id),()=>wait.isConnected && !failed,(record,index)=>{
+        if (!record) { failed = true; return }
         if (type==='png') values = [analyze(record)]
-        else parts.push(JSON.stringify(record))
-        wait.textContent = t('读取中…')+' '+parts.length+' / '+shots.length
-      }
+        else parts[index] = JSON.stringify(record)
+        wait.textContent = t('读取中…')+' '+(++loaded)+' / '+shots.length
+      })
+      if (!wait.isConnected) return
+      if (failed) throw Error(t('记录不存在'))
       wait.remove()
       if (type==='json') json = '['+parts.join(',')+']'
     }
@@ -423,7 +449,7 @@ export async function trends(ui,back,days=7) {
     let loaded = 0
     await detailsFor(gateway,rows,active,(value,i)=>{
       if (value) values[i] = value
-      wait.textContent = t('读取中…')+' '+(++loaded)+' / '+rows.length
+      if (++loaded % 5 === 0) wait.textContent = t('读取中…')+' '+loaded+' / '+rows.length
     })
     if (!active()) return
     const ready = values.filter(Boolean)
