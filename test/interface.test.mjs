@@ -11,7 +11,7 @@ const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 async function page(t, {
   scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true,
   storage={}, session={}, endpoints={}, serialNumber='A', GHC=true, capabilities=[],
-  platform, initialState='idle', resumedView=false, reducedMotion=true
+  platform, initialState='idle', resumedView=false, reducedMotion=true, mockClock=false
 }={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   if (platform) window.__DECENT_HOST__={platform}
@@ -113,7 +113,8 @@ async function page(t, {
     await tick()
   }
   t.after(async()=>{window.dispatchEvent(new window.Event('pagehide'));await tick();window.close()})
-  t.mock.timers.enable({apis:['setTimeout']})
+  if (mockClock) t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:Date.now()})
+  else t.mock.timers.enable({apis:['setTimeout']})
   await import('../src/app.js?case='+encodeURIComponent(t.name))
   emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
   machine(initialState)
@@ -1664,7 +1665,7 @@ test('an unconfirmed gateway mode after a saved switch keeps a manual-stop warni
   assert.equal(get('.support').classList.contains('warn'),true)
 })
 
-test('manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
+test('in a browser manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
   const {get,api,machine,writes,advance}=await page(t)
   api.display={platformSupported:{brightness:true},requestedBrightness:80}
   const sleep=get('[data-command=sleeping]')
@@ -1808,6 +1809,288 @@ function sleepingMachine() {
   return {'machine/state':{state:{state:'sleeping'}},'machine/state/idle':{}}
 }
 
+test('a tap on the embedded standby screen wakes once after confirmed manual sleep',async t=>{
+  const endpoints={...sleepingMachine(),'machine/state/sleeping':{}}
+  endpoints['machine/state'].state.state='idle'
+  const {api,get,machine,writes,advance}=await page(t,{platform:'android',endpoints})
+  get('[data-command=sleeping]').click()
+  get('#confirm').click()
+  await advance()
+  machine('idle')
+  assert.equal(get('#standby').open,false)
+  api['machine/state'].state.state='sleeping'
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/sleeping'])
+  const tap=get('#showPanel')
+  assert.equal(tap.getAttribute('aria-label'),'唤醒')
+  tap.click()
+  tap.click()
+  machine('sleeping')
+  await advance()
+  assert.equal(get('#standby').open,false)
+  assert.equal(get('#sheet').open,false)
+  assert.match(get('#hint').textContent,/正在唤醒/)
+  assert.deepEqual(writes,['machine/state/sleeping','machine/state/idle'])
+  machine('heating')
+  machine('idle')
+  await advance(31000)
+  assert.equal(get('#standby').open,false)
+  assert.equal(get('[data-command=sleeping]').textContent,'休眠')
+})
+
+test('a standby tap can wait for machine info and verifies the machine again before waking',async t=>{
+  const {get,api,emit,machine,writes,advance}=await page(t,{platform:'ios',endpoints:sleepingMachine()})
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{id:'A',state:'connected',type:'machine'}]})
+  const info=Promise.withResolvers()
+  const request=globalThis.fetch
+  let reads=0
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname==='/api/v1/machine/info' && ++reads===1) await info.promise
+    return request(url,options)
+  })
+  machine('sleeping')
+  get('#showPanel').click()
+  await advance()
+  assert.deepEqual(writes,[])
+  info.resolve()
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+  assert.equal(reads,2)
+  machine('idle')
+  machine('sleeping')
+  api['machine/info'].serialNumber='B'
+  get('#showPanel').click()
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+  assert.equal(get('[data-command=sleeping]').disabled,false)
+})
+
+test('dismissing standby with Back and a scheduled wake never send a machine command',async t=>{
+  const {get,machine,advance,writes}=await page(t,{platform:'android',initialState:'sleeping',endpoints:sleepingMachine()})
+  get('#standby').dispatchEvent(new window.Event('cancel',{cancelable:true}))
+  assert.equal(get('#standby').open,false)
+  get('#showPanel').click()
+  await advance(31000)
+  assert.equal(get('#standby').open,true)
+  machine('schedIdle')
+  get('#showPanel').click()
+  await advance()
+  assert.deepEqual(writes,[])
+})
+
+test('a brief focus loss keeps standby asleep and a quick unlock still wakes',async t=>{
+  const {get,writes,advance,visibility,machine}=await page(t,{platform:'android',mockClock:true,initialState:'sleeping',endpoints:sleepingMachine()})
+  window.dispatchEvent(new window.Event('blur'))
+  await advance(1500)
+  window.dispatchEvent(new window.Event('focus'))
+  await advance(3000)
+  window.dispatchEvent(new window.Event('focus'))
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.equal(get('#standby').open,true)
+  window.dispatchEvent(new window.Event('blur'))
+  await visibility('hidden')
+  await visibility('visible')
+  window.dispatchEvent(new window.Event('focus'))
+  machine('sleeping')
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+})
+
+test('a mobile WebView returning through blur and focus alone wakes the same machine once',async t=>{
+  const {get,writes,advance,machine}=await page(t,{platform:'ios',mockClock:true,initialState:'sleeping',endpoints:sleepingMachine()})
+  window.dispatchEvent(new window.Event('focus'))
+  await advance()
+  assert.deepEqual(writes,[])
+  window.dispatchEvent(new window.Event('blur'))
+  window.dispatchEvent(new window.Event('online'))
+  machine('sleeping')
+  await advance(2000)
+  assert.deepEqual(writes,[])
+  window.dispatchEvent(new window.Event('focus'))
+  machine('sleeping')
+  window.dispatchEvent(new window.Event('focus'))
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+  assert.equal(get('#standby').open,false)
+})
+
+test('a mobile WebView can resume from a freeze without a visibility event',async t=>{
+  const {machine,writes,advance}=await page(t,{platform:'android',endpoints:sleepingMachine()})
+  document.dispatchEvent(new window.Event('freeze'))
+  document.dispatchEvent(new window.Event('resume'))
+  machine('sleeping')
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+})
+
+for (const delay of [0,60000]) test('a visible event alone can wake a WebView after '+delay+' ms',async t=>{
+  let now=100
+  t.mock.method(performance,'now',()=>now)
+  const {machine,visibility,writes,advance}=await page(t,{platform:'android',initialState:'sleeping',mockClock:true,endpoints:sleepingMachine()})
+  now+=delay
+  await advance(350)
+  await visibility('visible')
+  machine('sleeping')
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+})
+
+test('a wake after focus stops if the app loses focus during the REST check',async t=>{
+  const {writes,advance}=await page(t,{platform:'ios',mockClock:true,initialState:'sleeping',endpoints:sleepingMachine()})
+  const check=Promise.withResolvers()
+  const request=globalThis.fetch
+  let reads=0
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname==='/api/v1/machine/state' && ++reads===1) await check.promise
+    return request(url,options)
+  })
+  window.dispatchEvent(new window.Event('blur'))
+  await advance(2500)
+  window.dispatchEvent(new window.Event('focus'))
+  await tick()
+  assert.equal(reads,1)
+  window.dispatchEvent(new window.Event('blur'))
+  check.resolve()
+  await advance(2500)
+  assert.deepEqual(writes,[])
+  window.dispatchEvent(new window.Event('focus'))
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+})
+
+test('a permanent placeholder serial only triggers extra reads while waiting for unlock',async t=>{
+  const {api,machine,writes,advance,visibility}=await page(t,{platform:'android',mockClock:true,endpoints:sleepingMachine()})
+  const request=globalThis.fetch
+  let reads=0
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname==='/api/v1/machine/info') reads++
+    return request(url,options)
+  })
+  await visibility('hidden')
+  api['machine/info']={serialNumber:'0',GHC:false}
+  await visibility('visible')
+  machine('sleeping')
+  machine('sleeping')
+  await advance()
+  assert.equal(reads,1)
+  await advance(5500)
+  await advance(5500)
+  assert.equal(reads,3)
+  await advance(4000)
+  await advance(5500)
+  await advance(5500)
+  assert.equal(reads,3)
+  assert.deepEqual(writes,[])
+})
+
+test('unlock waits through a temporary placeholder serial and rechecks the same machine',async t=>{
+  const {api,machine,writes,advance,visibility}=await page(t,{platform:'android',mockClock:true,endpoints:sleepingMachine()})
+  await visibility('hidden')
+  api['machine/info']={serialNumber:'0',GHC:false}
+  await visibility('visible')
+  machine('sleeping')
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,[])
+  api['machine/info']={serialNumber:'A',GHC:false}
+  await advance(5500)
+  assert.deepEqual(writes,['machine/state/idle'])
+})
+
+for (const event of ['reload','focus']) test('unlock via '+event+' cannot reverse a new manual sleep',async t=>{
+  const session=event==='reload' ? {'trace-pro:resume-machine':JSON.stringify({serial:'A',at:Date.now()})} : {}
+  const endpoints={...sleepingMachine(),'machine/state/sleeping':{}}
+  endpoints['machine/state'].state.state='idle'
+  const {get,api,machine,writes,advance}=await page(t,{platform:'android',mockClock:true,session,endpoints})
+  if (event==='focus') {
+    window.dispatchEvent(new window.Event('blur'))
+    await advance(2500)
+    window.dispatchEvent(new window.Event('focus'))
+  }
+  get('[data-command=sleeping]').click()
+  get('#confirm').click()
+  await advance()
+  api['machine/state'].state.state='sleeping'
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/sleeping'])
+  assert.equal(get('#standby').open,true)
+})
+
+test('a return via focus cannot wake another machine or interrupt a shot',async t=>{
+  const {api,machine,writes,advance}=await page(t,{platform:'android',mockClock:true,initialState:'sleeping',endpoints:sleepingMachine()})
+  window.dispatchEvent(new window.Event('blur'))
+  api['machine/info'].serialNumber='B'
+  await advance(2500)
+  window.dispatchEvent(new window.Event('focus'))
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,[])
+  api['machine/info'].serialNumber='A'
+  window.dispatchEvent(new window.Event('blur'))
+  machine('espresso')
+  await advance(2500)
+  window.dispatchEvent(new window.Event('focus'))
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,[])
+})
+
+test('a tap during standby never wakes after the connection switches while waiting for info',async t=>{
+  const {get,emit,machine,writes,advance}=await page(t,{platform:'android',endpoints:sleepingMachine()})
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{id:'A',state:'connected',type:'machine'}]})
+  machine('sleeping')
+  get('#showPanel').click()
+  emit('devices',{devices:[{id:'B',state:'connected',type:'machine'}]})
+  machine('sleeping')
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,[])
+  assert.equal(get('#standby').open,true)
+})
+
+test('unlock still works when sleep confirmation lands after the app was hidden',async t=>{
+  const endpoints={...sleepingMachine(),'machine/state/sleeping':{}}
+  endpoints['machine/state'].state.state='idle'
+  const {get,api,machine,visibility,writes,advance}=await page(t,{platform:'android',endpoints})
+  get('[data-command=sleeping]').click()
+  get('#confirm').click()
+  await advance()
+  await visibility('hidden')
+  await visibility('visible')
+  machine('idle')
+  machine('idle')
+  await advance()
+  assert.deepEqual(writes,['machine/state/sleeping'])
+  api['machine/state'].state.state='sleeping'
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/sleeping','machine/state/idle'])
+})
+
+test('unlock after a delayed hide rechecks a sleeping machine even if the old frame expired',async t=>{
+  let now=100
+  t.mock.method(performance,'now',()=>now)
+  const {machine,writes,visibility,advance}=await page(t,{platform:'android',initialState:'sleeping',endpoints:sleepingMachine()})
+  now+=10000
+  await visibility('hidden')
+  await visibility('visible')
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,[])
+  machine('sleeping')
+  await advance()
+  assert.deepEqual(writes,['machine/state/idle'])
+})
+
 test('unlock waits for fresh sleep and machine info, wakes once and restores the panel',async t=>{
   const {api,get,machine,writes,visibility,advance}=await page(t,{platform:'android',endpoints:sleepingMachine()})
   api.display={platformSupported:{brightness:true},requestedBrightness:68}
@@ -1862,7 +2145,7 @@ test('unlock also wakes a machine that slept while the embedded view was hidden'
 })
 
 test('unlock after Decaid unloads the page restores the pending wake only in the returning view',async t=>{
-  let storage
+  let storage,session
   const endpoints={...sleepingMachine(),display:{platformSupported:{brightness:true},requestedBrightness:74},'display/brightness':{}}
   const options={platform:'android',initialState:'sleeping',endpoints}
   await t.test('the machine is asleep when the view is unloaded',async t=>{
@@ -1870,12 +2153,19 @@ test('unlock after Decaid unloads the page restores the pending wake only in the
     await visibility('hidden')
     window.dispatchEvent(new window.Event('pagehide'))
     storage={...localStorage}
+    session={...window.sessionStorage}
     assert.deepEqual(writes,['display/brightness'])
     endpoints.display.requestedBrightness=10
   })
   await t.test('a new view discards the previous wake',async t=>{
     const {writes}=await page(t,{...options,storage})
     assert.deepEqual(writes,[])
+  })
+  await t.test('a returning session can resume with a one-entry history',async t=>{
+    const {writes}=await page(t,{...options,storage,session})
+    assert.deepEqual(writes.sort(),['display/brightness','machine/state/idle'])
+    assert.equal(window.sessionStorage.getItem('trace-pro:resume-machine'),null)
+    assert.equal(localStorage.getItem('trace-pro:resume-machine'),null)
   })
   await t.test('a stale record cannot wake the machine on later navigation',async t=>{
     const later=Date.now()+2*86400000
@@ -1937,6 +2227,28 @@ test('unlock survives a listener recovery reload before the first new snapshot',
   })
   await t.test('the replacement page wakes the machine once',async t=>{
     const {writes}=await page(t,{...options,storage,resumedView:true})
+    assert.deepEqual(writes,['machine/state/idle'])
+  })
+})
+
+test('unlock when pagehide precedes hidden only wakes in the same WebView session',async t=>{
+  const options={platform:'android',initialState:'sleeping',endpoints:sleepingMachine()}
+  let session,storage
+  await t.test('the page unloads while still visible',async t=>{
+    const {visibility,writes}=await page(t,options)
+    window.dispatchEvent(new window.Event('blur'))
+    window.dispatchEvent(new window.Event('pagehide'))
+    await visibility('hidden')
+    session={...window.sessionStorage}
+    storage={...localStorage}
+    assert.deepEqual(writes,[])
+  })
+  await t.test('a different view with history stays asleep',async t=>{
+    const {writes}=await page(t,{...options,storage,resumedView:true})
+    assert.deepEqual(writes,[])
+  })
+  await t.test('reloading the skin in the original view wakes once',async t=>{
+    const {writes}=await page(t,{...options,session,storage,resumedView:true})
     assert.deepEqual(writes,['machine/state/idle'])
   })
 })
@@ -2018,9 +2330,9 @@ test('a failed wake on unlock leaves manual wake available without retrying',asy
   assert.deepEqual(writes,['machine/state/idle'])
 })
 
-for (const platform of [undefined,'android']) test('opening, tapping or reconnecting a sleeping '+(platform||'browser')+' panel does not wake it',async t=>{
+for (const platform of [undefined,'android']) test('opening or reconnecting a sleeping '+(platform||'browser')+' panel does not wake it',async t=>{
   const {get,machine,writes,visibility,advance}=await page(t,{platform,initialState:'sleeping',endpoints:sleepingMachine()})
-  get('#showPanel').click()
+  assert.equal(get('#standby').open,true)
   window.dispatchEvent(new window.Event('online'))
   window.dispatchEvent(new window.Event('pageshow'))
   machine('sleeping')
@@ -2052,7 +2364,7 @@ test('a replacement WebView can recover brightness after losing the session with
     const {get,writes,advance,api}=await page(t,{platform:'android',initialState:state,storage,endpoints:{...endpoints,'display/brightness':{}}})
     if (state==='sleeping') {
       assert.deepEqual(writes,[])
-      get('#showPanel').click()
+      get('#standby').dispatchEvent(new window.Event('cancel',{cancelable:true}))
     }
     await advance()
     assert.deepEqual(writes,['display/brightness'])

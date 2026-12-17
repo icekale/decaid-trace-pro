@@ -53,6 +53,11 @@ function unconfirmedWrite(error) {
 
 const stamp = info => JSON.stringify([info?.model, info?.serialNumber, info?.GHC])
 
+function validSerial(value) {
+  if (typeof value !== 'string' || !value.trim() || /^(0+|unknown)$/i.test(value.trim())) return null
+  return value
+}
+
 function hostTime(value) {
   const parts = /^(.+T\d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$/.exec(value)
   return parts ? Date.parse(parts[1] + parts[3]) + Number('0.' + (parts[2] || '0')) * 1000 : NaN
@@ -155,7 +160,11 @@ export class Gateway {
   }
 
   get idle() {
-    return this.fresh && idleState(this.state) && !['stopping', 'pouring', 'preheating'].includes(this.sequence)
+    return this.fresh && this.atRest
+  }
+
+  get atRest() {
+    return idleState(this.state) && !['stopping', 'pouring', 'preheating'].includes(this.sequence)
   }
 
   get sleeping() {
@@ -163,9 +172,13 @@ export class Gateway {
   }
 
   get machineSerial() {
-    const value = this.info?.serialNumber
-    if (typeof value !== 'string' || !value.trim() || /^(0+|unknown)$/i.test(value.trim())) return null
-    return value
+    return validSerial(this.info?.serialNumber)
+  }
+
+  get lastKnownSerial() {
+    if (this.machineDisconnected) return null
+    if (!this.info && this.machineId) return validSerial(this.lastSerial)
+    return this.machineSerial
   }
 
   get profileUnsynced() {
@@ -595,6 +608,14 @@ export class Gateway {
     }
   }
 
+  get checkingWake() {
+    return this.operation === 'wake' && !this.pending
+  }
+
+  cancelWakeCheck() {
+    if (this.checkingWake) this.attempt++
+  }
+
   async control(kind, expected, update = null) {
     const section = operations[kind]
     if (!Object.prototype.hasOwnProperty.call(operations, kind) && !['tare','sleeping','wake'].includes(kind)) throw localizedError('未知操作')
@@ -604,7 +625,8 @@ export class Gateway {
     const identity = stamp(this.info)
     const attempt = this.attempt
     const mark = this.machineStamp
-    this.operation = 'control'
+    const sleepOrWake = kind === 'sleeping' || kind === 'wake'
+    this.operation = sleepOrWake ? kind : 'control'
     if (section && !update) this.preflight = attempt
     try {
       const paths = ['machine/state','machine/info']
@@ -656,6 +678,7 @@ export class Gateway {
     } finally {
       this.operation = ''
       this.preflight = null
+      if (sleepOrWake) this.notify('status')
     }
   }
 

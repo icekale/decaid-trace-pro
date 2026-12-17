@@ -170,8 +170,10 @@ let panelTimer = 0
 let clockTimer = 0
 const resumeKey = 'trace-pro:resume-machine'
 const resumeWindow = 15000
+const minimumBlurTime = 2000
 const maximumBackgroundTime = 24 * 60 * 60 * 1000
 let hiddenMachine = null
+let blurredMachine = null
 let resumeWake = null
 
 const usable = plan => plan && !checkPlan(plan) ? plan : null
@@ -180,6 +182,7 @@ const conflict = () => working && fingerprint(original) !== fingerprint(gateway.
 const currentStep = () => working.profile.steps[selected]
 const validFields = () => !get('#fields input:invalid') && !get('#fields input[aria-invalid=true]')
 const isEmbedded = () => Boolean(window.__DECENT_HOST__ && window.decentApp?.exitToDashboard)
+const wakeOnTap = () => Boolean(window.__DECENT_HOST__) && !gateway.demo
 const mobileHost = () => ['android','ios'].includes(window.__DECENT_HOST__?.platform) && !gateway.demo
 const isEditingStage = () => editing && panel !== 'brew'
 const reading = value => Number.isFinite(value) ? value.toFixed(preferences.precision) : '—'
@@ -251,6 +254,7 @@ function syncStandby() {
       standbyImage.src = new URL('/api/v1/webui/skin-assets/streamline.js/src/ui/saver-1.jpg',gateway.origin).href
     }
     updateStandbyClock()
+    attribute(showPanel,'aria-label',wakeOnTap() ? t('唤醒') : t('查看面板'))
     if (standby.showModal) standby.showModal()
     else standby.setAttribute('open','')
     showPanel.focus({preventScroll:true})
@@ -275,58 +279,92 @@ function revealPanel() {
   }
 }
 
-function rememberMachine() {
-  if (!mobileHost()) return
-  hiddenMachine = resumeWake?.machine ?? null
-  if (!gateway.busy && !gateway.canStop && (gateway.idle || gateway.sleeping) && gateway.machineSerial) {
-    hiddenMachine = {serial:gateway.machineSerial,brightness:gateway.restoreBrightness,at:Date.now()}
-  }
-  try {
-    if (hiddenMachine) localStorage.setItem(resumeKey,JSON.stringify(hiddenMachine))
-    else localStorage.removeItem(resumeKey)
-  } catch {}
+function machineBeforeSuspend() {
+  const serial = gateway.lastKnownSerial
+  if (!serial || gateway.canStop) return null
+  if (!gateway.atRest && gateway.state !== 'sleeping') return null
+  if (gateway.busy && gateway.pending !== 'sleeping' && gateway.operation !== 'sleeping' && !gateway.checkingWake) return null
+  return {serial,brightness:gateway.restoreBrightness,at:Date.now()}
 }
 
-function prepareResumeWake() {
-  if (!mobileHost()) return
+function rememberMachine(event) {
+  const sessionOnly = event.type === 'pagehide' && !document.hidden && !event.persisted && !resumeWake
+  hiddenMachine = resumeWake?.machine ?? blurredMachine ?? machineBeforeSuspend()
+  for (const store of ['sessionStorage','localStorage']) {
+    if (sessionOnly && store === 'localStorage') continue
+    try {
+      if (hiddenMachine) window[store].setItem(resumeKey,JSON.stringify(hiddenMachine))
+      else window[store].removeItem(resumeKey)
+    } catch {}
+  }
+}
+
+function takeHiddenMachine() {
   let machine = hiddenMachine
   hiddenMachine = null
-  try {
-    const saved = localStorage.getItem(resumeKey)
-    localStorage.removeItem(resumeKey)
-    if (!machine && saved && window.history.length > 1) machine = JSON.parse(saved)
-  } catch {}
-  if (!machine?.serial) return
-  const age = Date.now() - machine.at
-  if (!(age >= 0 && age < maximumBackgroundTime)) return
-  resumeWake = {machine,timer:setTimeout(() => {
+  for (const store of ['sessionStorage','localStorage']) {
+    try {
+      const saved = window[store].getItem(resumeKey)
+      window[store].removeItem(resumeKey)
+      if (!machine && saved && (store === 'sessionStorage' || window.history.length > 1)) machine = JSON.parse(saved)
+    } catch {}
+  }
+  return machine
+}
+
+function prepareResumeWake(machine) {
+  if (resumeWake) return
+  if (machine) {
+    const age = Date.now() - machine.at
+    if (!machine.serial || !(age >= 0 && age < maximumBackgroundTime)) return
+    if (machine.brightness && !gateway.restoreBrightness) gateway.setDisplayDimmed(false,{previous:machine.brightness})
+  }
+  const timer = setTimeout(() => {
     cancelResumeWake()
     syncStandby()
-  },resumeWindow)}
-  if (machine.brightness && !gateway.restoreBrightness) gateway.setDisplayDimmed(false,{previous:machine.brightness})
+    requestDraw()
+  },resumeWindow)
+  resumeWake = {machine,timer,pendingSleep:gateway.pending === 'sleeping'}
+  if (gateway.sleeping) checkResumeWake()
 }
 
 function cancelResumeWake() {
   clearTimeout(resumeWake?.timer)
+  clearTimeout(resumeWake?.retry)
   resumeWake = null
 }
 
 function checkResumeWake() {
   if (!gateway.fresh) return
-  if (!gateway.sleeping || gateway.busy || document.visibilityState !== 'visible') return cancelResumeWake()
-  if (!gateway.info) return
-  const {serial} = resumeWake.machine
+  const {machine,pendingSleep} = resumeWake
+  if (document.visibilityState !== 'visible' || gateway.canStop) return cancelResumeWake()
+  if (pendingSleep && gateway.pending === 'sleeping' && gateway.idle) return
+  if (!gateway.sleeping) return cancelResumeWake()
+  if (!gateway.info || gateway.operation === 'sleeping' || gateway.checkingWake) return
+  if (machine && !gateway.machineSerial) {
+    resumeWake.retry ??= setTimeout(() => {
+      resumeWake.retry = null
+      if (gateway.sleeping && gateway.info && !gateway.machineSerial) void gateway.loadInfo()
+    },5000)
+    return
+  }
   cancelResumeWake()
-  if (serial !== gateway.machineSerial) return syncStandby()
+  if (gateway.busy || (machine && machine.serial !== gateway.machineSerial)) return syncStandby()
   revealPanel()
   const host = gateway
   const generation = host.generation
+  const attempt = host.attempt
   void host.control('wake').catch(error => {
-    if (host === gateway && generation === host.generation && host.sleeping) notice(error.localize || error.message,true)
+    if (host === gateway && generation === host.generation && attempt === host.attempt && host.sleeping) notice(error.localize || error.message,true)
   })
 }
 
-showPanel.onclick = revealPanel
+showPanel.onclick = () => {
+  if (!standby.open || document.visibilityState !== 'visible') return
+  blurredMachine = null
+  if (wakeOnTap()) prepareResumeWake(null)
+  if (standby.open) revealPanel()
+}
 standby.addEventListener('cancel',event => {
   event.preventDefault()
   revealPanel()
@@ -421,12 +459,13 @@ function receive(kind, frame, localize) {
   } else if (kind === 'shotGap') {
     workspace?.interruptStock()
   } else if (kind === 'gap') {
-    if (!gateway.online) cancelResumeWake()
+    if (!gateway.online || !resumeWake?.machine) cancelResumeWake()
     observedIdle = false
     workspace?.interruptStock(!gateway.online)
     if (recorder.active) recorder.gap = true
     if (['start','apply','control','special'].includes(sheet.dataset.type)) closeSheet()
   } else if (kind === 'machineChanged') {
+    blurredMachine = null
     cancelResumeWake()
     observedIdle = false
     clearReview()
@@ -441,6 +480,7 @@ function receive(kind, frame, localize) {
       else if (validFields()) rebaseDraft(false)
     }
   } else if (kind === 'warning') notice(localize || frame, true)
+  if (kind === 'machine' && !gateway.sleeping && !gateway.idle) blurredMachine = null
   if (resumeWake && (kind === 'machine' || kind === 'status')) checkResumeWake()
   if (kind === 'machine' || kind === 'gap' || kind === 'machineChanged') syncStandby()
   if (reviewRestore && preferences.review && (kind === 'status' || kind === 'machine')) void restoreReview(gateway)
@@ -1101,7 +1141,7 @@ function showHelp(view) {
     note = warning && tip ? (typeof tip === 'function' ? tip() : tip) : t('写入结果未确认。请检查机器和配方，再重新读取。')
     warn = true
   }
-  else if (gateway.sleeping && (resumeWake || gateway.operation === 'control' || gateway.pending === 'wake')) note = t('正在唤醒咖啡机…')
+  else if (gateway.sleeping && (resumeWake || gateway.checkingWake || gateway.pending === 'wake')) note = t('正在唤醒咖啡机…')
   else if (gateway.sleeping && !editing) note = t('机器已休眠，点「唤醒」恢复。')
   else if (view.statsSummary.issue==='unknown' && !scaleExpected && !recorder.scaleLost && view.points.length) note = t('无秤模式，请手动监看。')
   else if (view.statsSummary.issue && (view.points.length > 4 || !view.live)) { note = weightNotice(view.statsSummary.issue); warn = true }
@@ -1559,18 +1599,25 @@ for (const event of ['pointerdown','pointerup','keydown','click']) {
     }
   }, {capture:true, passive:true})
 }
-function resume() {
+function resume(event) {
   if (document.visibilityState === 'hidden') return
   void bell.prepare(preferences.chime)
   if (!gateway.online) {
     gateway.connect()
-    prepareResumeWake()
+    const machine = mobileHost() && takeHiddenMachine()
+    if (machine) prepareResumeWake(machine)
+  } else if (mobileHost() && event && event.type !== 'online') {
+    const restored = event.type === 'resume' || event.persisted || event.type === 'visibilitychange'
+    const machine = blurredMachine ?? (restored && !gateway.checkingWake ? machineBeforeSuspend() : null)
+    blurredMachine = null
+    if (machine && !gateway.canStop && (restored || Date.now() - machine.at >= minimumBlurTime)) prepareResumeWake(machine)
   }
   void workspace.loadReference()
   requestDraw()
 }
 function suspend(event) {
-  if (gateway.online && (document.hidden || event.persisted || resumeWake)) rememberMachine()
+  if (gateway.online && mobileHost()) rememberMachine(event)
+  blurredMachine = null
   completion.reset()
   if (['control','special','start','apply','reset','choose'].includes(sheet.dataset.type)) closeSheet()
   drag = null
@@ -1579,8 +1626,17 @@ function suspend(event) {
 }
 document.addEventListener('visibilitychange', event => {
   if (document.visibilityState === 'hidden') suspend(event)
-  else resume()
+  else resume(event)
 })
+document.addEventListener('freeze',suspend)
+document.addEventListener('resume',resume)
+window.addEventListener('blur',() => {
+  if (!mobileHost() || !gateway.online || document.hidden) return
+  blurredMachine = resumeWake?.machine ?? machineBeforeSuspend()
+  cancelResumeWake()
+  gateway.cancelWakeCheck()
+})
+window.addEventListener('focus',event => { if (blurredMachine) resume(event) })
 window.addEventListener('pagehide',suspend)
 window.addEventListener('pageshow', resume)
 window.addEventListener('online', resume)

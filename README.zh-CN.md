@@ -2,7 +2,7 @@
 
 **[推荐通过 GitHub Release 安装](#安装与首次使用)**。以后在 Decaid 里点 **Skins → 齿轮菜单 → Check for updates** 即可更新 Trace Pro。
 
-[English](README.md)　·　[手动安装包（v0.100.0 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[English](README.md)　·　[手动安装包（v0.100.1 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局用双表盘看时间和液重，在**经典**布局看杯中液面随萃取上升。切到**专业**布局，还能叠加上一杯的曲线，调整下一杯的压力和进水流量。
 
@@ -65,14 +65,19 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.100.1 更新
+
+- 在 Decaid 应用中轻触一次待机屏，即可唤醒咖啡机并回到工作页。
+- 修复 Android 和 iOS 解锁或切回应用时可能漏掉唤醒的问题。重连时最多等待 15 秒，确认同一台机器仍在休眠后再请求唤醒。
+
+<details>
+<summary>查看往期更新 · 0.100.0 至 0.7.1</summary>
+
 ## 0.100.0 更新
 
 - **极简**布局的计时表会标出估算首滴。液重表显示距离目标还差或超出多少克，实测液重达到目标时会出现对勾。
 - 萃取结束后，配方设有粉量时，液重表会显示粉液比。压力和杯流走势仍可直接查看。
 - 在较高的竖屏手机上，上排看时间和压力，下排看液重和杯流。小表盘会减少刻度，圆弧动画跟随系统的「减少动态效果」设置。
-
-<details>
-<summary>查看往期更新 · 0.99.0 至 0.7.1</summary>
 
 ## 0.99.0 更新
 
@@ -216,15 +221,15 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 #### 中国大陆备用下载
 
-如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.100.0** 安装包。
+如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.100.1** 安装包。
 
-- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.100.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.100.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.100.0/downloads/Decaid-Trace-Pro.zip)
-- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)
-- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)
+- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.100.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.100.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.100.1/downloads/Decaid-Trace-Pro.zip)
+- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.1/Decaid-Trace-Pro.zip)
+- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.1/Decaid-Trace-Pro.zip)
 
 保留 ZIP 压缩格式，在 Decaid 中打开 **Skins → 齿轮菜单 → Install skin → ZIP file**，从「下载」中选中 `Decaid-Trace-Pro.zip`。通过 ZIP 安装后，每次更新都需手动下载并安装新版。
 
-**SHA-256**　`d59a54c24a49382bf6abcf21b8a05296022acc6a98c3f8fae1c252cdfbf07573`
+**SHA-256**　`481633a228f319f0da7dcda740e1eb60a8c218607f777cdee2d929afdfa2d48d`
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
@@ -339,9 +344,9 @@ Trace Pro 在**跟踪**模式下应用配方和启动萃取。连接兼容主秤
 
 启动确认期间也可点 **停止**。机器实时数据中断时，皮肤会先通过 Decaid 核对上次连接的机器序列号，匹配后再尝试停机。萃取中蓝牙断开时，首页会提醒你立即检查机器。同一台机器重连后，曲线在中断处留空，换机才清空本杯数据。蒸汽收尾阶段最多等待 8 秒确认。看到 **已确认停机** 表示机器已回报空闲。配方写入结果未确认时，检查机器和配方后点提示栏的 **重新读取**。萃取时请观察机器。连接中断、秤掉线或停机未确认时，请在机身核对并按需停机。调整蒸汽、热水或冲洗参数后，先保存，再打开面板确认启动。秤归零、休眠和唤醒也在首页底部。
 
-**休眠与唤醒**　无论机器自动休眠，还是在首页点 **休眠 → 确认休眠**，Trace Pro 收到休眠状态后都会显示 Decaid 自带的 Streamline.js 默认待机图，并在底部显示时间和日期。待机图无法读取时，仍会显示时间与日期。在支持调节亮度的 Decaid 内嵌界面中，待机亮度最高为 10%，返回面板时会恢复原亮度。轻触待机屏即可查看面板。若咖啡机仍在休眠，停止操作 30 秒后会再次显示待机屏。机身或定时唤醒会自动恢复面板。
+**休眠与唤醒**　无论机器自动休眠，还是在首页点 **休眠 → 确认休眠**，Trace Pro 收到休眠状态后都会显示 Decaid 自带的 Streamline.js 默认待机图，并在底部显示时间和日期。待机图无法读取时，仍会显示时间与日期。在支持调节亮度的 Decaid 内嵌界面中，待机亮度最高为 10%，返回面板时会恢复原亮度。在 Decaid 应用内，轻触一次待机屏即可唤醒咖啡机并返回面板。在浏览器中，轻触待机屏可查看面板。若咖啡机仍在休眠，停止操作 30 秒后会再次显示待机屏。机身或定时唤醒会自动恢复面板。
 
-在 Android 或 iOS 上解锁回到 Decaid，或从其他应用切回时，Trace Pro 会等待重新连接。若离开时机器空闲或休眠，回来时确认同一台咖啡机正在休眠，皮肤会自动请求唤醒一次。首次打开皮肤、在浏览器中使用或自动唤醒失败时，可点底部 **唤醒 → 确认唤醒**。
+在 Android 或 iOS 上解锁回到 Decaid，或从其他应用切回时，Trace Pro 最多等待 15 秒获取机器状态和序列号。若离开时机器空闲或休眠，回来时确认同一台咖啡机正在休眠，皮肤会自动请求唤醒一次。要手动唤醒，可点底部 **唤醒 → 确认唤醒**。
 
 如需平板按系统超时自动锁屏，在机器空闲时进入 **设置 → 萃取与秤**，关闭 **保持屏幕常亮**，点 **保存到 Decaid**。此设置对所有皮肤生效。
 
