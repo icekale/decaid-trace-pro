@@ -73,7 +73,7 @@ button[data-layer][aria-pressed=false] .label{color:var(--faint);text-decoration
 .scale{height:.57cqw;background:var(--surface);overflow:hidden;border-radius:4cqw}
 #weightBar{width:100%;height:100%;background:var(--weight);border-radius:inherit;transform:scaleX(0);transform-origin:left}
 .weight-hint{font-size:1.74cqw;color:var(--muted);justify-content:space-between;gap:.8cqw}#remaining{font-weight:510;color:var(--soft)}
-.tune{font-size:1.92cqw;width:11cqw;height:5.85cqw;gap:.62cqw}.primary{justify-content:center;gap:1.11cqw;border-radius:20cqw;width:21.4cqw;height:6.45cqw;flex:none;font-size:2.21cqw;font-weight:600;letter-spacing:.015em;background:var(--buttonBlue);color:white}.primary.stop{background:var(--danger)}.square{display:block;width:1.6cqw;height:1.6cqw;border-radius:.4cqw;background:currentColor}
+.tune{font-size:1.92cqw;width:11cqw;height:5.85cqw;gap:.62cqw}.primary{justify-content:center;gap:1.11cqw;border-radius:20cqw;width:21.4cqw;height:6.45cqw;flex:none;font-size:2.21cqw;font-weight:600;letter-spacing:.015em;background:var(--buttonBlue);color:white}.primary.stop{background:#b12b23}.primary.stop:enabled:active{opacity:1}.square{display:block;width:1.6cqw;height:1.6cqw;border-radius:.4cqw;background:currentColor}
 .editor-controls{margin-left:auto;gap:1.04cqw;justify-content:flex-end}.editor-controls button{font-size:1.82cqw;border-radius:40cqw;height:5.48cqw;text-align:center;font-weight:560;padding-inline:1.44cqw;color:var(--soft)}.editor-controls #restore{color:var(--muted)}.editor-controls #cancel{background:var(--surface);padding-inline:1.85cqw}.editor-controls #save{background:var(--draft);color:var(--ringInk);padding-inline:2.15cqw}#instrument[data-theme=day] #save{color:white}
 .screen.editing .summary,.screen.editing #tune{display:none}
 .screen.editing #planTime,.screen.editing .stage-times h2{color:var(--draft)}.screen.editing .stage-times h2{display:flex;align-items:center;gap:.66cqw}.screen.editing .stage-times h2:before{content:'';width:2.45cqw;border-top:.32cqw solid var(--draft)}
@@ -177,7 +177,7 @@ button[disabled].profile,button[disabled].chip{opacity:1}
 #home svg{width:2.44cqw;min-width:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .screen .chart-shell{height:auto;min-height:18cqw;flex:1 0 auto}
 #chart{position:absolute;inset:0}
-.node{min-width:30px;min-height:30px}
+.node{min-width:var(--touch);min-height:var(--touch)}
 .nodes-busy .node{pointer-events:none}
 .stage-times #contextLine{flex:0 1 auto}
 #phaseHint { flex:none; color:var(--soft); font-size:var(--caption) }
