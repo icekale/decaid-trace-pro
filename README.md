@@ -1,16 +1,25 @@
 # Trace Pro for Decaid
 
-**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.100.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.100.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.0/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
 One ZIP includes all three layouts, light and dark themes, and **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
 
+![One shot in Trace Pro v0.100.0, from Minimal’s twin dials to the filling glass in Classic and the pressure decline in Pro, then back to the final yield and a replay from first drop.](media/trace-pro.gif?v=0.100.0)
+
 ## Minimal
+
+The orange dot on the timer marks the estimated first drop. The yield dial counts down the grams left and shows a check mark when the shot reaches its goal.
+
+<details>
+<summary>See the readings at 15.5 seconds</summary>
 
 ![Minimal at 15.5 seconds. The left dial marks first drop at 4.3 seconds and the right shows 19.0 g in the cup with 17.0 g left.](media/en-minimal-live.png)
 
-After **15.5 s**, the shot is **17.0 g** short of its **36 g** goal. The orange dot marks the estimated first drop. The traces below show pressure holding near **9 bar** and cup flow steady at **1.65 g/s**.
+After **15.5 s**, the shot is **17.0 g** short of its **36 g** goal. The traces below show pressure holding near **9 bar** and cup flow steady at **1.65 g/s**.
+
+</details>
 
 ## Classic and Pro
 
@@ -19,7 +28,7 @@ After **15.5 s**, the shot is **17.0 g** short of its **36 g** goal. The orange 
 | ![Classic in light mode. The glass is 71% of the way to the target, with a dashed line above the crema.](media/en-classic-light.png) | ![Pro in dark mode. The highlighted hold stage shows 9.05 bar against a 9 bar target, 12 seconds into a 15-second stage.](media/en-pro-live.png) |
 | Tap the glass to enlarge it. Scrub the chart after brewing to see the fill level at any point. | Compare the solid trace with the dashed target. Drag a handle up or down to adjust pressure or flow, and sideways to change the stage duration. |
 
-These screenshots follow one **Daybreak · Lever** shot in the v0.100.0 offline demo. Tap the layout button to cycle through **Pro → Classic → Minimal**, or choose **Settings → Display → Home layout**.
+The animation and screenshots use the **Daybreak · Lever** profile in the v0.100.0 offline demo. Tap the layout button to cycle through **Pro → Classic → Minimal**, or choose **Settings → Display → Home layout**.
 
 <details>
 <summary>Minimal on a phone · Portrait and landscape</summary>
@@ -44,13 +53,11 @@ With **Replay after brewing** enabled, the dials keep the final readings. The ch
 
 </details>
 
-## Classic and Pro in action
-
-[![The handleless cup fills, then rewinds to first drop. Drag a pressure node and align two shots. Click for the full video with sound.](media/trace-pro.gif)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+## Full walkthrough · Earlier interface
 
 Same beans, two pressure settings. How different are the yields? Follow a Daybreak · Lever shot, align it with yesterday’s low-pressure shot at first drop, then drag the slider to compare them.
 
-Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin narration plays by default. In players that support audio selection, choose **Music and effects** for just the pour, shot chime and original score. Both tracks share English and Chinese captions.
+The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 MB). Synthesized Mandarin narration plays by default. In players that support audio selection, choose **Music and effects** for just the pour, shot chime and original score. Both tracks share English and Chinese captions.
 
 **Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
