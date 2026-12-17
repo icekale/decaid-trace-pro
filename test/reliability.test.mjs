@@ -638,6 +638,50 @@ test('a device dropout preserves the current shot until another machine is ident
   host.disconnect()
 })
 
+test('a pour that outlasts a stop Decaid made itself warns only after the stop has had time to land', async t => {
+  const { machineWarning } = await import('../src/machine.js')
+  let clock = 1000
+  t.mock.method(performance,'now',() => clock)
+  const host = connected('idle')
+  t.after(() => host.disconnect())
+  host.loadInfo = () => {}
+  host.request = async () => {}
+  t.mock.property(globalThis,'WebSocket',class { close() {} })
+  for (const kind of ['machine','devices','shot']) host.subscribe(kind,kind)
+  const emit = (kind,frame) => host.links.get(kind).socket.onmessage({data:JSON.stringify(frame)})
+  const shot = (state,extra) => emit('shot',{event:'state',state,shotId:'cup',...extra})
+  let index = 0
+  const frame = (state,substate) => emit('machine',{timestamp:stamp(index++),state:{state,substate}})
+  emit('devices',{devices:[{id:'machine-a',state:'connected',type:'machine'}]})
+  frame('idle','idle')
+  frame('idle','idle')
+  shot('preheating')
+  frame('espresso','preparingForShot')
+  shot('pouring')
+  frame('espresso','pouring')
+  assert.equal(machineWarning(host),'')
+  shot('pouring',{event:'decision',decision:{kind:'stop',reason:'targetVolume'}})
+  shot('finished')
+  shot('idle',{shotId:null})
+  for (const step of [0,1500,3900]) {
+    clock = 1000 + step
+    frame('espresso','pouring')
+    assert.equal(machineWarning(host),'',String(step))
+  }
+  clock = 5100
+  frame('espresso','pouring')
+  assert.match(machineWarning(host),/未跟踪本杯/)
+  frame('idle','idle')
+  assert.equal(machineWarning(host),'')
+  shot('preheating',{shotId:'next'})
+  frame('espresso','preparingForShot')
+  shot('pouring',{shotId:'next'})
+  frame('espresso','pouring')
+  shot('pouring',{shotId:'next',event:'terminal',decision:{kind:'terminal',reason:'disconnected'}})
+  frame('espresso','pouring')
+  assert.match(machineWarning(host),/未跟踪本杯/)
+})
+
 test('a shot that keeps pouring after host tracking ends asks for a manual stop without a command', async t => {
   const { machineWarning } = await import('../src/machine.js')
   const host = connected('idle')

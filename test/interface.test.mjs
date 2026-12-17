@@ -1292,7 +1292,7 @@ test('while a start is unanswered Stop stays available and later idle snapshots 
   assert.deepEqual(writes,['machine/state/espresso','machine/state/idle'])
 })
 
-test('a failed profile upload for this machine warns and blocks Brew until a devices frame clears it',async t=>{
+test('a failed profile upload for this machine warns and blocks Brew only while Decaid reports it',async t=>{
   const {get,api,emit,machine,writes,advance}=await page(t,{GHC:false})
   Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/espresso':{}})
   const devices=[{type:'machine',id:'A',state:'connected'}]
@@ -1309,7 +1309,6 @@ test('a failed profile upload for this machine warns and blocks Brew until a dev
   assert.equal(get('#action').disabled,true)
   assert.match(get('#action').textContent,/配方未同步/)
   emit('devices',{devices})
-  emit('devices',{devices,connectionStatus:{phase:'ready',error:{...failure('A'),kind:'scaleDisconnected'}}})
   machine('idle')
   await advance()
   assert.equal(get('#action').disabled,true)
@@ -1317,6 +1316,15 @@ test('a failed profile upload for this machine warns and blocks Brew until a dev
   get('#confirm')?.click()
   await advance()
   assert.deepEqual(writes,[])
+  emit('devices',{devices,connectionStatus:{phase:'ready',error:{...failure('A'),kind:'scaleDisconnected'}}})
+  machine('idle')
+  await advance()
+  assert.doesNotMatch(get('#hint').textContent,/配方尚未写入咖啡机/)
+  assert.equal(get('#action').disabled,false)
+  emit('devices',{devices,connectionStatus:{phase:'ready',error:failure('A')}})
+  machine('idle')
+  await advance()
+  assert.equal(get('#action').disabled,true)
   emit('devices',{devices,connectionStatus:{phase:'ready',error:null}})
   machine('idle')
   await advance()
@@ -1408,6 +1416,31 @@ test('a live shot without shot-state tracking frames warns to stop manually unti
   assert.match(get('#hint').textContent,/Decaid 未跟踪本杯，不会自动停机/)
   assert.deepEqual(writes,[])
 })
+
+for (const decision of [{kind:'stop',reason:'targetVolume'},{kind:'stop',reason:'targetWeight'},{kind:'abort',reason:'tareUnconfirmed'}]) {
+  test(`a shot Decaid ends by ${decision.reason} does not flash a manual stop warning while the machine winds down`,async t=>{
+    const {get,emit,machine,writes,advance}=await page(t)
+    const shot=(state,extra)=>emit('machine/shotState',{event:'state',state,shotId:'x',scaleConnected:true,scaleLost:false,...extra})
+    shot('preheating')
+    machine('espresso',0,'preparingForShot')
+    shot('pouring')
+    for (let i=0;i<10;i++) machine('espresso',i*.3,'pouring')
+    await advance()
+    assert.doesNotMatch(get('#hint').textContent,/跟踪本杯/)
+    shot('pouring',{event:'decision',decision})
+    shot('finished')
+    shot('idle',{shotId:null})
+    for (let i=0;i<3;i++) {
+      machine('espresso',3+i*.3,'pouring')
+      await advance(100)
+      assert.doesNotMatch(get('#hint').textContent,/跟踪本杯/)
+    }
+    machine('idle',4)
+    await advance()
+    assert.doesNotMatch(get('#hint').textContent,/跟踪本杯/)
+    assert.deepEqual(writes,[])
+  })
+}
 
 test('Tracking read in the settings panel re-enables Brew after Full was set elsewhere',async t=>{
   const {get,api,emit,machine,advance}=await page(t,{GHC:false})
