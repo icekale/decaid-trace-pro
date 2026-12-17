@@ -1,10 +1,10 @@
 # Trace Pro for Decaid
 
-**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.98.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.98.1 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.1/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
-Trace Pro v0.98.0 includes all three layouts, light and dark themes, and six languages in one ZIP — **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
+Trace Pro v0.98.1 includes all three layouts, light and dark themes, and six languages in one ZIP — **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
 
 ## Minimal
 
@@ -28,14 +28,20 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.98.1
+
+- Japanese distinguishes espresso preinfusion from pour-over bloom. Korean labels distinguish dark and very dark roasts, calibration and compensation, and stage numbers and totals. Spanish distinguishes flow into the cup from stage conditions.
+- Stage names now follow the pump mode for flow and pressure declines. Specialty profile previews include mL/s or bar for each target.
+- The editor explains how stage weight advances the recipe and where to set the final stop weight. Save confirmations now name the operation in a complete sentence.
+
+<details>
+<summary>Earlier releases · 0.98.0 to 0.7.1</summary>
+
 ## Changes in 0.98.0
 
 - Choose **Español**, **日本語** or **한국어** in **Settings → Display → Language**. Trace Pro also recognizes regional variants when you follow the system language.
 - Search the 94 stock profiles in Decaid 0.9.5 by name in any of the six languages or by author. Spanish searches work with or without accents.
 - The ZIP now includes the [MIT license](LICENSE). The installation guide recommends **GitHub Release** for new users.
-
-<details>
-<summary>Earlier releases · 0.9.7 to 0.7.1</summary>
 
 ## Changes in 0.9.7
 
@@ -159,7 +165,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
