@@ -144,7 +144,14 @@ html.standby main { visibility:hidden }
 #standby:not([open]) { display:none }
 #standby[open] { position:fixed; inset:0; z-index:10; width:100%; height:100%; max-width:none; max-height:none; padding:0; border:0; margin:0; background:#000 }
 #standby::backdrop { background:#000 }
-#showPanel { display:block; width:100%; height:100%; outline:none; touch-action:none; cursor:default }
+#showPanel {
+  position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
+  width:100%; height:100%; padding-bottom:max(8vh, env(safe-area-inset-bottom)); gap:min(1vh, 8px);
+  color:#fff; text-shadow:0 2px 12px #000b; outline:none; touch-action:none; cursor:default;
+}
+#standbyImage { position:absolute; inset:0; margin:auto; width:min(100%, 200vh); height:min(100%, 160vw); object-fit:cover; pointer-events:none }
+#standbyTime { position:relative; font-size:min(15vh, 18vw, 120px); font-weight:700; line-height:1 }
+#standbyDate { position:relative; font-size:min(4.5vh, 6vw, 36px); font-weight:500 }
 .screen[data-status=sleeping] .state:before,.screen[data-status=sleeping] #linkState:before { background:var(--faint) }
 .screen[data-status=sleeping] #tools [data-command=sleeping] { color:var(--pressure); background:var(--active) }
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}

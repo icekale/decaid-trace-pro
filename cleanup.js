@@ -8,11 +8,6 @@ const periods = [7,30,90,180,365]
 
 export function historyCleanup(ui,protectedShots,deleteShot) {
   const {gateway,sheet,button,append,close,notice,error} = ui
-  function serial() {
-    const value = gateway.info?.serialNumber
-    if (typeof value!=='string' || !value.trim() || /^(0+|unknown)$/i.test(value.trim())) return null
-    return value
-  }
   const idle = ()=>gateway.idle && !gateway.busy && !gateway.canStop && !document.hidden
   let demoRule = null
   let running = false
@@ -115,7 +110,7 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
     const panel = sheet('cleanup',t('自动清理'))
     if (!panel) return
     const saved = rule()
-    const machine = serial()
+    const machine = gateway.machineSerial
     button(panel,t('返回历史'),back)
     const feedback = append('div','',panel)
     if (saved) {
@@ -157,7 +152,7 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
       if (!periods.includes(days)) return
       const policy = {days,serial:machine,checked:0}
       const generation = gateway.generation
-      const sameMachine = ()=>!document.hidden && gateway.fresh && generation===gateway.generation && serial()===machine
+      const sameMachine = ()=>!document.hidden && gateway.fresh && generation===gateway.generation && gateway.machineSerial===machine
       const refresh = ()=>setup(back,policy)
       const status = append('p',t('读取中…'),preview)
       status.setAttribute('role','status')
@@ -195,7 +190,7 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
   async function clean(policy) {
     const generation = gateway.generation
     const active = ()=>idle() && !ui.get('#sheet').open && generation===gateway.generation &&
-      serial()===policy.serial && storedRule()===policy.raw
+      gateway.machineSerial===policy.serial && storedRule()===policy.raw
     if (!active()) return
     const rows = await candidates(policy,active)
     let deleted = 0
@@ -215,7 +210,7 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
   function check() {
     const now = Date.now()
     if (running || now<nextCheck || !idle() || ui.get('#sheet').open) return
-    const machine = serial()
+    const machine = gateway.machineSerial
     if (!machine) return
     const policy = rule()
     nextCheck = now+60000

@@ -4,7 +4,7 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta name="theme-color" content="#0c0e11">
- <meta name="version" content="0.9.6">
+ <meta name="version" content="0.9.7">
  <title>Trace Pro · 全景调压 | Decaid</title>
  <link rel="stylesheet" href="./fonts.css">
  <link rel="stylesheet" href="./style.css">
@@ -101,7 +101,11 @@
  </section>
 </main>
 <dialog id="standby" aria-label="机器已休眠">
- <button id="showPanel" type="button" aria-label="点亮屏幕" autofocus></button>
+ <button id="showPanel" type="button" aria-label="查看面板" aria-describedby="standbyTime standbyDate" autofocus>
+  <img id="standbyImage" crossorigin="anonymous" alt="" hidden>
+  <time id="standbyTime"></time>
+  <span id="standbyDate"></span>
+ </button>
 </dialog>
 </body>
 </html>
