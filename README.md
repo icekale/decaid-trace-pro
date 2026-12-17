@@ -1,12 +1,10 @@
 # Trace Pro for Decaid
 
-**[Download v0.9.7 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.7/Decaid-Trace-Pro.zip)**　·　[Installation guide](#install-and-try-it)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+**[Install via GitHub Release](#install-and-try-it)**　·　[Download v0.98.0 · ZIP](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip)　·　[简体中文说明](README.zh-CN.md)　·　[Download the full demo (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Watch time and yield on the twin dials in **Minimal**, follow the cup filling beside the chart in **Classic**, or use **Pro** to overlay a reference shot and edit the next shot’s pressure and flow curves.
 
-The v0.9.7 release includes all three layouts, light and dark themes, and **English, Simplified Chinese and Traditional Chinese**.
-
-The [development ZIP](downloads/Decaid-Trace-Pro.zip) also includes **Español, 日本語 and 한국어**. Install it as a local ZIP to try the six-language build.
+Trace Pro v0.98.0 includes all three layouts, light and dark themes, and six languages in one ZIP — **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
 
 ## Minimal
 
@@ -30,13 +28,19 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.98.0
+
+- Choose **Español**, **日本語** or **한국어** in **Settings → Display → Language**. Trace Pro also recognizes regional variants when you follow the system language.
+- Search the 94 stock profiles in Decaid 0.9.5 by name in any of the six languages or by author. Spanish searches work with or without accents.
+- The ZIP now includes the [MIT license](LICENSE). The installation guide recommends **GitHub Release** for new users.
+
+<details>
+<summary>Earlier releases · 0.9.7 to 0.7.1</summary>
+
 ## Changes in 0.9.7
 
 - On Android and iOS, Trace Pro now tries to wake the machine once when you unlock your device and return to Decaid or switch back from another app. The machine must have been idle or asleep when you left, and the same machine must be asleep when you return.
 - When the machine sleeps, Trace Pro shows the default Streamline.js standby image bundled with Decaid, along with the time and date. Tap to check the panel while the machine sleeps. The standby screen returns after 30 seconds of inactivity.
-
-<details>
-<summary>Earlier releases · 0.9.6 to 0.7.1</summary>
 
 ## Changes in 0.9.6
 
@@ -126,7 +130,7 @@ Click the animation to download the video (MP4, 39 MB). Synthesized Mandarin nar
 
 ## Install and try it
 
-Choose one source for Trace Pro. Both GitHub options support **Check for updates**. If you already have Trace Pro, see [Update or switch sources](#update-or-switch-sources). Screenshots show Decaid 0.9.5 on Linux.
+For a first install, we recommend **GitHub Release**. Decaid downloads the latest stable version and can check for updates. If you already have Trace Pro, see [Update or switch sources](#update-or-switch-sources). Screenshots show Decaid 0.9.5 on Linux.
 
 ### 1. Return to the Decaid dashboard
 
@@ -136,31 +140,26 @@ Scroll down to the grid and tap the palette icon labeled **Skins** to open **Web
 
 <img src="media/install-dashboard.png" width="625" alt="Decaid dashboard with the Skins palette icon at the left of the second row in this layout">
 
-### 2. Choose one installation method
+### 2. Install via GitHub Release
 
-Tap the gear at the top right of **Web Interface** and expand **Install skin**. For a first install, choose **GitHub Branch** and leave Decaid’s **Branch** field set to `main`.
+Tap the gear at the top right of **Web Interface** and choose **Install skin → GitHub Release**.
 
-<img src="media/install-menu.png" width="625" alt="The Install skin menu with GitHub Branch highlighted between GitHub Release and ZIP file">
-
-| Method | Repository | Second field |
-| --- | --- | --- |
-| **GitHub Branch** | `icekale/decaid-trace-pro` | Leave **Branch** set to `main` |
-| **GitHub Release** | `icekale/decaid-trace-pro` | Leave **Asset name (optional)** blank |
-
-Copy the repository name exactly as shown and tap **Install**. If Decaid reports that the repository or download could not be found, remove any URL prefix, `.git` suffix or trailing slash.
-
-<img src="media/install-branch.png" width="365" alt="GitHub Branch dialog with icekale/decaid-trace-pro in Repository and main in Branch">
-
-GitHub Branch installs the skin files from `main`, which can include updates ahead of a release. GitHub Release downloads the latest published stable ZIP. GitHub Actions syncs each stable release to `main`. The repository opens on `trunk`, the development branch.
-
-<details>
-<summary>See the GitHub Release dialog</summary>
+Enter `icekale/decaid-trace-pro` in **Repository**, leave **Asset name (optional)** blank and tap **Install**. If Decaid cannot find the repository or download, remove any URL prefix, `.git` suffix or trailing slash.
 
 <img src="media/install-github.png" width="375" alt="GitHub Release dialog with icekale/decaid-trace-pro in Repository and the optional asset name blank">
 
+<details>
+<summary>Alternative installation via GitHub Branch</summary>
+
+Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in **Repository**, leave **Branch** set to `main` and tap **Install**. GitHub Actions syncs each stable release to `main`. The repository opens on `trunk`, the development branch.
+
+<img src="media/install-menu.png" width="625" alt="The Install skin menu with GitHub Branch highlighted between GitHub Release and ZIP file">
+
+<img src="media/install-branch.png" width="365" alt="GitHub Branch dialog with icekale/decaid-trace-pro in Repository and main in Branch">
+
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.9.7/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.98.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -172,19 +171,19 @@ After a GitHub install, wait for **Skin installed from GitHub**, then select **T
 
 ### Update or switch sources
 
-- **GitHub Branch or GitHub Release**　Tap the gear → **Check for updates**. Decaid checks the source you installed from.
+- **GitHub Release or GitHub Branch**　Tap the gear → **Check for updates**. Decaid treats Release and Branch as separate sources, even for the same repository. If you installed from `main`, you can keep updating from that branch.
 - **Local ZIP**　Download the new ZIP and install it again using **ZIP file**.
 - **Switching sources**　If you see `already installed from`, Decaid has a copy from another source. To switch, first choose **Settings → Display → Favorites and bookmarks → Back up to Decaid** in Trace Pro. Once you can access the new source, open **Active Skin** in Decaid, tap the trash icon beside Trace Pro, confirm **Remove**, then repeat step 2. If needed, use **Restore from Decaid** under **Favorites and bookmarks**.
 
 ### First use
 
-**Language**　Choose **Settings → Display → Language**. In Chinese, open **設定 → 介面與讀數 → 語言** or **设置 → 界面与读数 → 语言**. The development build also offers the following choices.
+**Language**　Choose **Settings → Display → Language**. In Chinese, open **設定 → 介面與讀數 → 語言** or **设置 → 界面与读数 → 语言**. In Spanish, Japanese or Korean, follow the menu labels below.
 
 - **Español** · Ajustes → Pantalla → Idioma
 - **日本語** · 設定 → 表示 → 言語
 - **한국어** · 설정 → 화면 → 언어
 
-**System default**　Traditional Chinese and Cantonese locales use Traditional Chinese. An explicit Simplified Chinese script takes priority. Other Chinese locales use Simplified Chinese. The development build recognizes regional variants of Spanish, Japanese and Korean. Other languages use English. Your manual choice is saved on this device.
+**System default**　Traditional Chinese and Cantonese locales use Traditional Chinese. An explicit Simplified Chinese script takes priority. Other Chinese locales use Simplified Chinese. Trace Pro recognizes regional variants of Spanish, Japanese and Korean. Other languages use English. Your manual choice is saved on this device.
 
 **Offline demo**　Disconnect the machine in Decaid and select **Settings → About → Enter demo**. Try a profile, pull a simulated shot and open History. Exiting clears the sample data and keeps your display preferences.
 
@@ -203,7 +202,7 @@ On smaller screens, tap **Expand** to give the chart more room. Hold a purple ha
 
 **Revert one parameter.** Tap **Revert** at the bottom of the editor. If you changed preinfusion from 5 to 8 seconds and target yield from 36 to 40 g, tap **Revert** beside **Preinfusion → Max time · 8 s → 5 s**. The target yield stays at 40 g. When you load another profile, its values become the starting point for individual edits. To discard the whole draft, tap **Revert all** and confirm.
 
-**Keep five profiles within reach.** Tap an empty pin to assign a profile. Hold a pin to replace or clear it, or drag it to reorder. On a small screen, select an assigned pin in **Settings → Chart → Pinned profiles** and tap **Move left** or **Move right**. The development build lets you search all 94 stock profiles from Decaid 0.9.5 in any of the six languages. For example, search for *palanca tradicional* or *전통 레버* to find *Traditional lever machine*. Custom names, beans and notes keep their original spelling. The library opens on Espresso. Swipe the category bar for pour-over, tea and service profiles. Those use their dedicated Decaid tools or machine controls.
+**Keep five profiles within reach.** Tap an empty pin to assign a profile. Hold a pin to replace or clear it, or drag it to reorder. On a small screen, select an assigned pin in **Settings → Chart → Pinned profiles** and tap **Move left** or **Move right**. You can search all 94 stock profiles from Decaid 0.9.5 in any of the six languages. For example, search for *palanca tradicional* or *전통 레버* to find *Traditional lever machine*. Custom names, beans and notes keep their original spelling. The library opens on Espresso. Swipe the category bar for pour-over, tea and service profiles. Those use their dedicated Decaid tools or machine controls.
 
 Open **···** beside a profile to review its versions or copy it to a draft. Change a stage and save a copy to keep the previous version. Decaid reuses profiles with identical execution parameters. Rename or archive custom profiles here and use **Archived** to bring them back. Usage counts and the latest rating come from shot history.
 
@@ -290,4 +289,4 @@ npm test
 npm run build
 ```
 
-The reproducible build writes [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip) with all six languages, local fonts and [font and icon licenses](src/FONT-LICENSES.txt).
+The reproducible build writes [downloads/Decaid-Trace-Pro.zip](downloads/Decaid-Trace-Pro.zip) with all six languages and local fonts. The ZIP includes the [MIT license for Trace Pro](LICENSE) and the separate [font and icon licenses](src/FONT-LICENSES.txt).

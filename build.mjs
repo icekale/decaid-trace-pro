@@ -50,9 +50,10 @@ try {
   const html = template.replace('__VERSION__', version).replace('__BREAKPOINTS__', [...breakpoints].join(' '))
   await writeFile(join(folder, 'index.html'), html)
   await writeFile(join(folder, 'skin-manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+  await copyFile(join(project, 'LICENSE'), join(folder, 'LICENSE'))
   for (const name of assets) await copyFile(source(name), join(folder, name))
   await writeFile(join(folder, 'classic.css'), ':root{--u:1vw}' + classic)
-  const entries = ['index.html', 'skin-manifest.json', 'classic.css', ...assets]
+  const entries = ['index.html', 'skin-manifest.json', 'classic.css', 'LICENSE', ...assets]
   for (const name of entries) {
     const path = join(folder, name)
     await chmod(path, 0o644)
