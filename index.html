@@ -4,7 +4,7 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta name="theme-color" content="#0c0e11">
- <meta name="version" content="0.100.2">
+ <meta name="version" content="0.101.0">
  <title>Trace Pro · 全景调压 | Decaid</title>
  <link rel="stylesheet" href="./fonts.css">
  <link rel="stylesheet" href="./style.css">
@@ -12,14 +12,14 @@
 </head>
 <body>
 <main>
- <section id="instrument" data-breakpoints="min-600 max-899 max-599 max-358 max-375 max-760 max-380 max-520 max-349 max-1040 min-1150" data-theme="night" aria-label="Decaid 萃取面板">
+ <section id="instrument" data-breakpoints="min-600 max-899 max-599 max-358 max-375 max-760 max-380 max-1040 max-520 max-349 max-419" data-theme="night" aria-label="Decaid 萃取面板">
   <div class="screen" data-status="offline">
    <header class="top">
     <button class="nav-action" id="library" aria-haspopup="dialog" disabled>
      <svg class="signature" viewBox="0 0 36 30" aria-hidden="true"><path d="M2 23h4c6 0 4-17 11-17h4c5 0 5 9 13 9"/><path d="M2 29h5c8 0 6-17 11-17h2c4 0 5 9 14 9" opacity=".48"/></svg>
      曲线库
     </button>
-    <h1><button class="profile" id="profiles" aria-haspopup="dialog" title="从 Decaid 曲线库选择" disabled>
+    <h1><span id="demoBadge" hidden>演示</span><button class="profile" id="profiles" aria-haspopup="dialog" title="从 Decaid 曲线库选择" disabled>
      <span id="profileName">Trace Pro</span><i>expand_more</i>
     </button></h1>
     <button class="chip" id="recipe" aria-label="编辑粉量、目标液重与水温" aria-expanded="false" disabled><span id="planLabel">配方</span><span id="brewText">未读取</span><i>expand_more</i></button>
@@ -32,8 +32,10 @@
    </header>
    <div id="shortcuts">
    <nav id="workbar" aria-label="工作台">
-    <button id="recap" hidden>萃取总结</button><button id="beans">咖啡豆</button><button id="shots">历史</button><button id="ghost" hidden>参考曲线</button>
-    <button id="layout">专业</button><button id="demo" hidden>离线演示</button>
+    <div id="workActions">
+     <button id="recap" hidden>萃取总结</button><button id="beans">咖啡豆</button><button id="shots">历史</button><button id="ghost" hidden>参考曲线</button>
+     <button id="layout">专业</button><button id="demo" hidden>离线演示</button>
+    </div>
     <span id="devices"><span id="waterLevel"></span><span id="scaleStatus"><span id="scaleName"></span><span id="battery"></span></span></span>
    </nav>
    <nav id="slots" aria-label="常用曲线"></nav>
@@ -49,12 +51,12 @@
      </span>
     </button>
     <div class="numbers" aria-label="本杯读数">
-     <div class="kpi pressure"><span class="label">实测压力</span><div class="value"><b data-read="pressure">—</b><small>bar</small></div></div>
-     <div class="kpi goal"><span class="label" id="targetName">目标压力</span><div class="value"><b data-read="target">—</b><small id="targetUnit">bar</small></div></div>
-     <div class="kpi deviation"><span class="label" id="differenceName">压力偏差</span><div class="value"><b data-read="difference">—</b><small id="differenceUnit">bar</small></div></div>
-     <button class="kpi inlet" data-layer="inlet" aria-pressed="true" title="切换进水流量曲线"><span class="label">进水</span><div class="value"><b data-read="inlet">—</b><small>mL/s</small></div></button>
+     <div class="kpi pressure"><span class="label">实测压力</span><div class="value"><b data-read="pressure">—</b><small>bar</small></div><small class="control-mode">控压段</small></div>
+     <div class="kpi goal"><span class="label" id="targetName">目标压力</span><div class="value"><b data-read="target">—</b><small id="targetUnit">bar</small></div><small id="controlLimit" hidden></small></div>
+     <div class="kpi deviation"><span class="label" id="differenceName">压力偏差</span><div class="value"><b data-read="difference">—</b><small id="differenceUnit">bar</small></div><small id="deviationState" hidden></small></div>
+     <button class="kpi inlet" data-layer="inlet" aria-pressed="true" title="切换进水流量曲线"><span class="label">进水</span><div class="value"><b data-read="inlet">—</b><small>mL/s</small></div><small class="control-mode">控流段</small></button>
      <button class="kpi outlet" data-layer="outlet" aria-pressed="true" title="切换杯中流速曲线"><span class="label">杯流</span><div class="value"><b data-read="outlet">—</b><small>g/s</small></div></button>
-     <button class="kpi temperature" data-layer="temperature" aria-pressed="true" title="切换水温曲线"><span class="label">水温</span><div class="value"><b data-read="temperature">—</b><small>°C</small></div><small id="tempDelta" hidden></small></button>
+     <button class="kpi temperature" data-layer="temperature" aria-pressed="true" title="切换水温曲线"><span class="label">混水实测</span><div class="value"><b data-read="temperature">—</b><small>°C</small></div><small class="temp-details"><span id="mixTarget" hidden></span><span id="tempDelta" hidden></span><span id="recipeTemp" hidden></span></small></button>
     </div>
     <div class="chart-shell" id="plot">
      <div id="bigReadings"></div>
@@ -66,6 +68,7 @@
     <div class="workflow">
      <div class="stage-times">
       <h2 id="stepsTitle">分段调压</h2><span id="phaseHint" hidden></span><span id="contextLine"></span>
+      <button id="draftCount" aria-haspopup="dialog" hidden></button>
       <button id="enlarge" hidden>放大</button>
       <button id="compare" hidden></button>
       <button id="history" hidden></button>
@@ -93,7 +96,11 @@
      <div class="editor-controls" hidden>
       <button id="restore" title="还原参数或全部调整" aria-haspopup="dialog">还原</button><button id="cancel">收起</button><button id="save">应用配方</button>
      </div>
-     <button class="primary" id="action" disabled><span>连接中</span></button>
+     <div class="shot-state" hidden>
+      <button id="returnLive" hidden>仍在萃取 · 返回实时</button>
+      <span id="stopStatus" role="status" hidden></span>
+     </div>
+     <button class="primary" id="action" aria-describedby="stopStatus" disabled><span>连接中</span></button>
     </footer>
     <div class="support"><span class="link-state" id="linkState">Decaid</span><span id="hint" role="status"></span><button id="verify" hidden>重新读取</button></div>
    </div>

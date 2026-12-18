@@ -1,6 +1,6 @@
 import { operationName, t } from './i18n.js'
 import { operations, steamCeiling } from './gateway.js'
-import { copy, one, pretty } from './recipe.js'
+import { copy, one, pretty, tenth } from './recipe.js'
 
 const titles = { cleaning:'清洁', descaling:'除垢', steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam:'蒸汽', hotWater:'热水', flush:'冲洗', sleeping:'休眠', wake:'唤醒', tare:'秤归零' }
 
@@ -10,13 +10,17 @@ export function idleStatus(gateway) {
   return [gateway.state,gateway.workflowReady,Boolean(scale),scale?.battery,gateway.scaleName].join('|')
 }
 
+export function mixDelta(actual,target) {
+  return Number.isFinite(actual) && Number.isFinite(target) && target > 0 ? tenth(actual-target) : null
+}
+
 export function idleReadings(gateway, precision, status = idleStatus(gateway)) {
   if (!status) return null
   const scale = gateway.latestScale()
   const frame = gateway.snapshot
   const reading = value => Number.isFinite(value) ? value.toFixed(precision) : '—'
-  return [status,reading(frame?.pressure),reading(frame?.flow),one(frame?.mixTemperature),
-    one(scale?.weight),reading(scale?.weightFlow)].join('|')
+  return [status,reading(frame?.pressure),reading(frame?.flow),one(frame?.mixTemperature),one(frame?.targetMixTemperature),
+    mixDelta(frame?.mixTemperature,frame?.targetMixTemperature),one(scale?.weight),reading(scale?.weightFlow)].join('|')
 }
 
 export function machineWarning(gateway) {
@@ -37,11 +41,17 @@ export function machinePanel(ui,kind) {
   const name = t(titles[kind])
   const section = operations[kind]
   if (!section) {
-    const panel = sheet('control',t('确认{op}？',{op:name}),t('确认{op}',{op:name}),async()=>{
+    const send = async()=>{
       await gateway.control(kind)
       notice(t('已发送{op}请求。',{op:name}))
-    })
-    if (panel) append('p',kind === 'tare' ? t('确认秤上只有空杯或空容器。') : t('请确认咖啡机状态。'),panel)
+    }
+    if (kind === 'tare') {
+      void send().catch(error=>notice(error.localize || error.message,true))
+      ui.draw()
+      return
+    }
+    const panel = sheet('control',t('确认{op}？',{op:name}),t('确认{op}',{op:name}),send)
+    if (panel) append('p',t('请确认咖啡机状态。'),panel)
     return
   }
   const panel = sheet('control',t('{op}设置',{op:name}))
@@ -122,10 +132,37 @@ export function renderMachine(gateway,preferences,get,put) {
   put(get('#battery'), gateway.fresh ? battery : '')
 }
 
+const de1TankMl = [
+  0,16,43,70,97,124,151,179,206,233,
+  261,288,316,343,371,398,426,453,481,509,
+  537,564,592,620,648,676,704,732,760,788,
+  816,844,872,900,929,957,985,1013,1042,1070,
+  1104,1138,1172,1207,1242,1277,1312,1347,1382,1417,
+  1453,1488,1523,1559,1594,1630,1665,1701,1736,1772,
+  1808,1843,1879,1915,1951,1986,2022,2058
+]
+const uptakeOffsetMm = 5
+const de1Models = new Set(['DE1','DE1PLUS','DE1+','DE1PRO','DE1XL','DE1CAFE','DE1XXL','DE1XXXL'])
+
+export function tankReading(gateway) {
+  if (!gateway.fresh) return {}
+  const {currentLevel:level,refillLevel} = gateway.water ?? {}
+  if (!Number.isFinite(level) || level < 0 || level >= 256) return {}
+  if (level === 0 && refillLevel === 0) return {}
+  const refill = Number.isFinite(refillLevel) && level <= refillLevel
+  const model = gateway.info?.model
+  const name = typeof model === 'string' ? model.trim().toUpperCase().replace(/^DE1 /,'DE1') : ''
+  const stockTank = gateway.demo || (!gateway.hasIntegratedScale && de1Models.has(name))
+  if (!stockTank) return {level,refill}
+  const ml = de1TankMl[Math.min(Math.trunc(level + uptakeOffsetMm),de1TankMl.length - 1)]
+  return {level,refill,volume:'≈'+ml+' mL'}
+}
+
 export function waterLevel(gateway,preferences) {
   if (!gateway.fresh) return t('等待连接')
-  const level = gateway.water?.currentLevel
+  const {level,refill,volume} = tankReading(gateway)
+  if (level == null) return t('水位 ')+'—'
   const full = preferences.fullLevel
-  const water = !Number.isFinite(level) ? '—' : full ? Math.min(100,Math.round(level/full*100))+'%' : pretty(level)+' mm'
-  return (level <= gateway.water?.refillLevel ? t('请加水 ') : t('水位 ')) + water
+  const height = full ? Math.min(100,Math.round(level/full*100))+'%' : pretty(level)+' mm'
+  return (refill ? t('请加水 ') : t('水位 ')) + height + (volume ? '\n'+volume : '')
 }

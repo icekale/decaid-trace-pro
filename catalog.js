@@ -99,7 +99,7 @@ export const titles = {
 export const uses = { espresso: '意式', pourover: '手冲与茶', cleaning: '清洁', manual: '手动', calibrate: '校准' }
 export const categoryLabels = {
   all: '全部', favorites: '收藏', recent: '最近', custom: '自定义', espresso: uses.espresso,
-  lever: '杠杆', flat: '恒压', flow: '控流', low: '低压', lungo: '长萃', ...uses, other: '其他'
+  pressure: '控压', flow: '控流', lever: '杠杆', flat: '恒压', low: '低压', lungo: '长萃', ...uses, other: '其他'
 }
 
 export function categories(profile) {
@@ -117,6 +117,7 @@ export function categoryIds(profile) {
   const hasFlow = extraction.some(step => step.pump === 'flow' && +step.flow > 0)
   const pressures = extraction.filter(step => step.pump === 'pressure').map(step => Math.round(+step.pressure * 100) / 100)
   const peak = Math.max(...pressures)
+  if (peak > 0) ids.push('pressure')
   if (hasFlow) ids.push('flow')
   if (peak > 0 && peak <= 6) ids.push('low')
   if (!hasFlow && peak > 0 && new Set(pressures).size === 1) ids.push('flat')

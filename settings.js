@@ -1,6 +1,8 @@
 import { languageNames, t } from './i18n.js'
 import { dyeManagesStock, stockOwner, setStockDevice, compactStock } from './inventory.js'
 import { defaults } from './preferences.js'
+import { tankReading } from './machine.js'
+import { pretty } from './recipe.js'
 
 export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, bell }) {
   const modes = { tracking: t('跟踪'), disabled: t('关闭'), full: t('完整') }
@@ -334,18 +336,22 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     const scaleState = append('span', '', scale)
     const mode = append('span', '', gatewayMode)
     const tank = group(t('水箱'))
-    const level = () => gateway.water?.currentLevel
-    const tankNote = () => t('加满水后标定，按高度估算百分比。当前 ')+(level() ?? '—')+' mm'
+    const remaining = row(tank,t('剩余水量'),t('按 DE1 原厂水箱的水位与容积对照表估算。满水位标定只影响百分比。'),'div')
+    const volume = append('span','',remaining,'tank-volume')
+    const calibrationNote = t('加满水后标定，按高度估算百分比。当前 ')
     const calibrate = action(tank,t('将当前水位标为满水位'),()=>{
-      const height = level()
-      if (height>0) {update({fullLevel:height});menu.children[3].click()}
-    },tankNote())
+      const {level} = tankReading(gateway)
+      if (level>0) {update({fullLevel:level});menu.children[3].click()}
+    },calibrationNote)
     const refresh = () => {
       machineState.textContent = gateway.fresh ? (gateway.info?.model || t('已连接')) : t('未连接')
       scaleState.textContent = gateway.latestScale() ? t('已连接') : t('未收到数据')
       mode.textContent = modes[gateway.settings?.gatewayMode] || t('未读取')
-      calibrate.querySelector('small').textContent = tankNote()
-      calibrate.disabled = !(level()>0)
+      const reading = tankReading(gateway)
+      remaining.hidden = !reading.volume
+      volume.textContent = reading.volume || ''
+      calibrate.querySelector('small').textContent = calibrationNote + (reading.level == null ? '—' : pretty(reading.level)+' mm')
+      calibrate.disabled = !(reading.level>0)
     }
     refresh()
     const timer = setInterval(() => {

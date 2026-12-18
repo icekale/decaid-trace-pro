@@ -7,42 +7,72 @@ function searchText(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase()
 }
 
-function preview(canvas, profile) {
-  canvas.width = 220
-  canvas.height = 90
+function preview(profile) {
   const stages = segments({profile})
   const peaks = { pressure:0, flow:0 }
   for (const stage of stages) peaks[stage.mode] = Math.max(peaks[stage.mode], stage.from, stage.to)
   const limits = []
   if (peaks.pressure) limits.push(pretty(peaks.pressure) + ' bar')
   if (peaks.flow) limits.push(pretty(peaks.flow) + ' mL/s')
-  canvas.title = [t('按本条曲线峰值缩放'), ...limits].join(' · ')
-  return {stages,peak:Math.max(peaks.pressure,peaks.flow,0),limits:limits.join(' · ')}
+  return {stages,peak:Math.max(peaks.pressure,peaks.flow,0),duration:stages[stages.length-1]?.finish || 0,limits:limits.join(' · ')}
 }
 
-function paintPreview(canvas, {stages,peak}, colors) {
+function chartColors(node) {
+  const styles = getComputedStyle(node)
+  return {line:styles.getPropertyValue('--line'),inlet:styles.getPropertyValue('--inlet'),pressure:styles.getPropertyValue('--pressure')}
+}
+
+function paintPreview(canvas, chart, colors, current = null) {
   const pen = canvas.getContext('2d')
-  const duration = stages[stages.length - 1]?.finish || 1
-  const y = value => 84 - 78 * value / (peak || 1)
-  pen.lineWidth = 4
+  const duration = Math.max(chart.duration,current?.duration || 0,1)
+  const peak = Math.max(chart.peak,current?.peak || 0) || 1
+  const inset = canvas.height / 15
+  const x = time => inset + time * (canvas.width - 2*inset) / duration
+  const y = value => canvas.height - inset - (canvas.height - 2*inset) * value / peak
+  pen.lineWidth = canvas.height > 90 ? 6 : 4
   pen.lineJoin = 'round'
-  let prior
-  for (const stage of stages) {
-    if (stage.start) {
-      pen.fillStyle = colors.line
-      pen.fillRect(4+stage.start*210/duration,0,2,90)
-    }
-    pen.strokeStyle = stage.mode === 'flow' ? colors.inlet : colors.pressure
-    const x = 4 + stage.start * 210 / duration
-    pen.beginPath()
-    if (!prior || prior.mode === stage.mode) {
-      pen.moveTo(x, y(prior?.to ?? 0))
-      pen.lineTo(x, y(stage.from))
-    } else pen.moveTo(x, y(stage.from))
-    pen.lineTo(4 + stage.finish * 210 / duration, y(stage.to))
-    pen.stroke()
-    prior = stage
+  pen.fillStyle = colors.line
+  for (const stage of chart.stages) {
+    if (stage.start) pen.fillRect(x(stage.start),0,2,canvas.height)
   }
+  function trace(stages) {
+    let prior
+    for (const stage of stages) {
+      pen.strokeStyle = stage.mode === 'flow' ? colors.inlet : colors.pressure
+      pen.beginPath()
+      if (!prior || prior.mode === stage.mode) {
+        pen.moveTo(x(stage.start), y(prior?.to ?? 0))
+        pen.lineTo(x(stage.start), y(stage.from))
+      } else pen.moveTo(x(stage.start), y(stage.from))
+      pen.lineTo(x(stage.finish), y(stage.to))
+      pen.stroke()
+      prior = stage
+    }
+  }
+  if (current) {
+    pen.setLineDash([16,12])
+    pen.globalAlpha = .65
+    trace(current.stages)
+    pen.setLineDash([])
+    pen.globalAlpha = 1
+  }
+  trace(chart.stages)
+}
+
+export function profilePreview(panel, profile, current, append) {
+  const figure = append('figure','',panel,'profile-preview')
+  const chart = preview(profile)
+  const overlay = current?.steps?.length ? preview(current) : null
+  const legend = append('figcaption','',figure)
+  const describe = (item,plot)=>[shortName(item.title),plot.limits,pretty(plot.duration)+' s'].filter(Boolean).join(' · ')
+  append('strong',describe(profile,chart),legend)
+  if (overlay) append('span',t('当前')+' · '+describe(current,overlay),legend)
+  const canvas = append('canvas','',figure)
+  canvas.width = 1100
+  canvas.height = 360
+  canvas.setAttribute('role','img')
+  canvas.setAttribute('aria-label',overlay ? t('实线为所选曲线，虚线为当前配方。') : t('配方预览'))
+  paintPreview(canvas,chart,chartColors(figure),overlay)
 }
 
 export function library(ui) {
@@ -163,12 +193,12 @@ export function library(ui) {
     } catch (error) { ui.error(panel,error) }
   }
 
-  function choose(item) {
+  function choose(item,back) {
     const profile = item.profile
     if (!gateway.workflowReady) { close(); notice(() => t('请等待读取当前工作流。'),true); return }
-    if (profile.beverage_type === 'espresso') return selectProfile(profile, null, () => remember(item.id), item.id)
+    if (profile.beverage_type === 'espresso') return selectProfile(profile, null, () => remember(item.id), item.id,back)
     if (ui.changed()) {
-      const message = sheet('draft',t('请先处理当前草稿'))
+      const message = sheet('draft',t('请先处理当前草稿'),'',null,back)
       if (message) append('p',t('请先应用或还原意式草稿，再切换专用方案。'),message)
       return
     }
@@ -177,9 +207,10 @@ export function library(ui) {
       await gateway.loadSpecial(profile,key)
       remember(item.id)
       notice(t('已切换专用方案。请按设备要求在 Decaid 或机头操作。'))
-    })
+    },back)
     if (!panel) return
     append('p',t('将替换当前工作流方案。请先核对所需配件、用途和步骤。载入后由机头或对应专用工具执行。'),panel)
+    profilePreview(panel,profile,gateway.plan?.profile,append)
     append('p',profile.notes || profile.title,panel)
     for (const [i,step] of profile.steps.entries()) {
       const title = stageName(step,profile.beverage_type)
@@ -223,13 +254,13 @@ export function library(ui) {
     })
   }
 
-  async function versions(item) {
+  async function versions(item,back) {
     const {id,profile} = item
     const path = 'profiles/'+encodeURIComponent(id)
     const panel = sheet('versions',shortName(profile.title))
     if (!panel) return
-    button(panel,t('返回曲线库'),()=>open())
-    if (profile.beverage_type==='espresso') button(panel,t('复制到草稿'),()=>choose(item))
+    button(panel,t('返回曲线库'),back || (()=>open()))
+    if (profile.beverage_type==='espresso') button(panel,t('复制到草稿'),()=>choose(item,back))
     if (!item.isDefault) {
       const name = ui.field(panel,t('曲线名称'),profile.title)
       ui.submit(panel,t('重命名'),async()=>{
@@ -262,7 +293,7 @@ export function library(ui) {
         const draft = row.profile
         if (!draft?.steps || row.visibility==='deleted') continue
         const title = (row.id===id ? t('当前 · ') : '')+shortName(draft.title)
-        const entry = button(panel,title,()=>choose(row),'journal-row')
+        const entry = button(panel,title,()=>choose(row,back),'journal-row')
         append('small',countLabel(draft.steps.length,'段')+' · '+pretty(baseline({profile:draft}))+' °C · '+row.id.slice(0,8),entry)
         entry.disabled = draft.beverage_type!=='espresso'
       }
@@ -272,7 +303,8 @@ export function library(ui) {
 
   async function open(slot = null, archived = false) {
     const pinning = Number.isInteger(slot)
-    const panel = sheet('profiles', pinning ? t('绑定常用曲线 ') + (slot + 1) : t('曲线库'))
+    const heading = pinning ? t('绑定常用曲线 ') + (slot + 1) : t('曲线库')
+    const panel = sheet('profiles',heading)
     if (!panel) return
     const toolbar = append('div','',panel,'library-toolbar')
     const search = append('input','',toolbar)
@@ -282,12 +314,24 @@ export function library(ui) {
     search.setAttribute('aria-label',t('搜索曲线'))
     if (!pinning && !checkPlan(ui.draftPlan())) button(toolbar,t('另存当前曲线'),saveCustom)
     if (!pinning) button(toolbar,archived ? t('返回曲线库') : t('已归档'),()=>open(null,!archived))
-    const tabs = append('div','',panel,'filters')
-    const status = append('p',t('读取中…'),panel)
+    function filterGroup(label,className) {
+      const group = append('div','',panel,'filters '+className)
+      group.setAttribute('role','group')
+      group.setAttribute('aria-label',label)
+      append('strong',label,group)
+      return group
+    }
+    const sources = filterGroup(t('来源'),'profile-sources')
+    const types = filterGroup(t('类型'),'profile-types')
+    const status = append('p',t('读取中…'),panel,'library-status')
+    status.setAttribute('role','status')
     const list = append('div','',panel,'profile-list')
     list.id = 'list'
-    let filter = archived ? 'all' : 'espresso'
+    let source = 'all'
+    let type = archived ? 'all' : 'espresso'
+    let typeSelected = false
     let usage = null
+    let loadingUsage = false
     const token = ++serial
     let records
     try {
@@ -300,8 +344,7 @@ export function library(ui) {
       button(panel,t('重新读取'),()=>open(slot,archived))
       return
     }
-    const styles = getComputedStyle(list)
-    const colors = {line:styles.getPropertyValue('--line'),inlet:styles.getPropertyValue('--inlet'),pressure:styles.getPropertyValue('--pressure')}
+    const colors = chartColors(list)
     const pending = new Map()
     function paint(canvas) {
       if (!pending.has(canvas) || !canvas.isConnected) return
@@ -320,6 +363,21 @@ export function library(ui) {
     panel.dispose = ()=>{
       clearTimeout(searchTimer)
       observer?.disconnect()
+    }
+    function returnToList(entry) {
+      const body = panel.parentElement
+      const top = body.scrollTop
+      const left = types.scrollLeft
+      return ()=>{
+        if (!ui.openSheet('profiles',heading)) return
+        body.append(panel)
+        for (const canvas of pending.keys()) observer?.observe(canvas)
+        populate()
+        loadUsage()
+        body.scrollTop = top
+        types.scrollLeft = left
+        entry.focus({preventScroll:true})
+      }
     }
     function populate() {
       clearTimeout(searchTimer)
@@ -342,15 +400,17 @@ export function library(ui) {
           }
           if (!queries.get(item).includes(query)) return false
         }
-        if (filter === 'all') return true
-        if (filter === 'favorites') return stars.has(item.id)
-        if (filter === 'recent') return recent.includes(item.id)
-        if (filter === 'custom') return !item.isDefault
-        return groups.get(item).includes(filter)
+        if (source === 'favorites' && !stars.has(item.id)) return false
+        if (source === 'recent' && !recent.includes(item.id)) return false
+        if (source === 'custom' && item.isDefault) return false
+        return type === 'all' || groups.get(item).includes(type)
       })
-      if (filter === 'recent') results.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id))
-      for (const tab of tabs.children) tab.setAttribute('aria-pressed',tab.dataset.category === filter)
-      status.textContent = (gateway.demo ? t('离线示例') : 'Decaid') + ' · ' + results.length + ' / ' + countLabel(records.length,'条') + (results.length ? '' : t(' · 暂无匹配'))
+      if (source === 'recent') results.sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id))
+      for (const [group,selected] of [[sources,source],[types,type]]) {
+        for (const tab of group.querySelectorAll('button')) tab.setAttribute('aria-pressed',tab.dataset.category===selected)
+      }
+      const active = [source,type].filter(key=>key!=='all').map(key=>t(categoryLabels[key]))
+      status.textContent = [gateway.demo ? t('离线示例') : 'Decaid',...active,results.length+' / '+countLabel(records.length,'条')].join(' · ') + (results.length ? '' : t(' · 暂无匹配'))
       const fragment = document.createDocumentFragment()
       for (const item of results) {
         if (rows.has(item)) {
@@ -361,17 +421,20 @@ export function library(ui) {
         const row = append('div','',fragment,'profile-row')
         rows.set(item,row)
         const entry = button(row,'',()=>{
-          if (!pinning) return choose(item)
+          if (!pinning) return choose(item,returnToList(entry))
           const old = pins.findIndex(pin => pin?.id === item.id)
           if (old >= 0) pins[old] = pins[slot]
           pins[slot] = {id:item.id,title:profile.title}
           save()
           close()
         })
-        if (archived) entry.onclick = ()=>versions(item)
+        if (archived) entry.onclick = ()=>versions(item,returnToList(entry))
         entry.setAttribute('aria-current',item.id === currentProfile)
         const canvas = append('canvas','',entry)
-        const chart = preview(canvas,profile)
+        const chart = preview(profile)
+        canvas.width = 220
+        canvas.height = 90
+        canvas.title = [t('按本条曲线峰值缩放'),chart.limits].filter(Boolean).join(' · ')
         pending.set(canvas,chart)
         observer?.observe(canvas)
         const label = append('div','',entry)
@@ -387,7 +450,7 @@ export function library(ui) {
         used.dataset.profileTitle = profile.title
         if (usage) fillUsage(used)
         if (!pinning) {
-          const more = button(row,'···',()=>versions(item),'profile-more')
+          const more = button(row,'···',()=>versions(item,returnToList(more)),'profile-more')
           more.setAttribute('aria-label',t('曲线版本')+' · '+title)
         }
         const fav = button(row,'',()=>{
@@ -395,7 +458,7 @@ export function library(ui) {
           else stars.add(item.id)
           save(false)
           showFavorite()
-          if (filter==='favorites') populate()
+          if (source==='favorites') populate()
         },'favorite')
         function showFavorite() {
           const active = stars.has(item.id)
@@ -412,14 +475,20 @@ export function library(ui) {
         for (const canvas of pending.keys()) paint(canvas)
       }
     }
-    for (const [key, label] of Object.entries(categoryLabels)) {
+    const sourceKeys = ['all','favorites','recent','custom']
+    for (const key of sourceKeys) {
+      const tab = button(sources,t(categoryLabels[key]),()=>{ source = key; populate() })
+      tab.dataset.category = key
+    }
+    for (const [key,label] of Object.entries(categoryLabels)) {
+      if (key !== 'all' && sourceKeys.includes(key)) continue
       if (key === 'other' && !records.some(item => groups.get(item).includes(key))) continue
-      const tab = button(tabs,t(label),()=>{ filter = key; populate() })
+      if (key === 'pourover') append('strong',t('专用'),types,'special-types')
+      const tab = button(types,t(label),()=>{ typeSelected = true; type = key; populate() })
       tab.dataset.category = key
     }
     search.oninput = () => {
-      filter = 'all'
-      tabs.scrollLeft = 0
+      if (!typeSelected) type = 'all'
       clearTimeout(searchTimer)
       searchTimer = setTimeout(populate,120)
     }
@@ -428,11 +497,18 @@ export function library(ui) {
       const stats = usage.get(node.dataset.profileId) || usage.get(node.dataset.profileTitle)
       node.textContent = countLabel(stats?.count || 0,'杯')+' · '+t('上次评分')+' '+pretty(stats?.rating)
     }
-    if (!pinning) profileUsage(gateway,()=>panel.isConnected && token===serial).then(stats=>{
-      if (!panel.isConnected || !stats) return
-      usage = stats
-      for (const row of rows.values()) fillUsage(row.querySelector('[data-profile-id]'))
-    }).catch(()=>{})
+    async function loadUsage() {
+      if (pinning || usage || loadingUsage) return
+      loadingUsage = true
+      const active = ()=>panel.isConnected && token===serial
+      try {
+        const stats = await profileUsage(gateway,active)
+        if (!active() || !stats) return
+        usage = stats
+        for (const row of rows.values()) fillUsage(row.querySelector('[data-profile-id]'))
+      } catch {} finally { loadingUsage = false }
+    }
+    loadUsage()
   }
   renderSlots()
   return { open: () => open(), manage, renderSlots, snapshot, restore }

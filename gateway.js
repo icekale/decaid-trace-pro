@@ -104,6 +104,7 @@ export class Gateway {
     this.uploadFailure = null
     this.lastSerial = null
     this.stopInFlight = false
+    this.stopUnconfirmed = false
     this.records = new Map()
     this.recentRecords = new Set()
     this.nextHeartbeat = 0
@@ -117,9 +118,11 @@ export class Gateway {
     this.scaleConnected = false
     this.state = ''
     this.sequence = ''
+    this.shotGap = false
     this.trackingEnded = false
     this.hostStop = null
     this.info = null
+    this.hasIntegratedScale = false
     this.settings = null
     this.workflow = null
     this.plan = null
@@ -157,6 +160,10 @@ export class Gateway {
 
   get untracked() {
     return this.brewing && ['preinfusion', 'pouring'].includes(this.snapshot?.state.substate) && (this.sequence === 'idle' || this.trackingEnded) && !this.hostStopping
+  }
+
+  get trackingConfirmed() {
+    return !this.shotGap && !this.trackingEnded && ['preheating','pouring','stopping'].includes(this.sequence)
   }
 
   get idle() {
@@ -259,6 +266,7 @@ export class Gateway {
       if (this.scaleTime != null && !this.latestScale()) this.clearScale()
       if (this.pending && performance.now() > this.deadline) {
         const was = this.pending
+        if (was === 'stop') this.stopUnconfirmed = this.dispensing
         if (!this.fresh && this.canStop) this.unconfirmedStart = true
         this.pending = ''
         const message = timeouts[was] || '启动状态未确认，请检查机器，勿重复启动'
@@ -303,6 +311,7 @@ export class Gateway {
     this.water = null
     this.generation++
     this.info = null
+    this.hasIntegratedScale = false
     this.settings = null
     this.notify('gap')
   }
@@ -341,7 +350,8 @@ export class Gateway {
       const [info, settings, capabilities] = await Promise.all([this.request('machine/info'), this.request('settings'),
         this.request('machine/capabilities').catch(() => null)])
       if (generation !== this.generation || revision !== this.settingsRevision) return
-      setFlowLimit(capabilities?.capabilities?.includes?.('integratedScale') ? 20 : 12)
+      this.hasIntegratedScale = capabilities?.capabilities?.includes?.('integratedScale') ?? false
+      setFlowLimit(this.hasIntegratedScale ? 20 : 12)
       this.info = info
       this.lastSerial = info?.serialNumber || null
       this.settings = settings
@@ -370,7 +380,10 @@ export class Gateway {
     const retry = () => {
       if (!current()) return
       if (kind === 'machine') this.forgetMachine()
-      if (kind === 'shot') this.notify('shotGap')
+      if (kind === 'shot') {
+        this.shotGap = true
+        this.notify('shotGap')
+      }
       if (kind === 'scale') this.clearScale()
       if (kind === 'water') {
         this.water = null
@@ -390,10 +403,11 @@ export class Gateway {
     item.socket.onmessage = message => {
       if (!current()) return
       let frame
-      try { frame = JSON.parse(message.data) } catch { return }
-      if (!frame || typeof frame !== 'object') return
-      delay = 650
+      try { frame = JSON.parse(message.data) } catch { frame = null }
+      if (frame && typeof frame === 'object') delay = 650
+      else if (kind !== 'water') return
       if (kind === 'water') {
+        if (this.machineDisconnected || item.timer != null) return
         this.water = frame
         this.notify('water')
       } else if (kind === 'workflow') {
@@ -426,6 +440,8 @@ export class Gateway {
           this.lastSerial = null
           this.state = ''
           this.pending = ''
+          this.stopUnconfirmed = false
+          this.hostStop = null
           this.unconfirmedStart = false
           this.sequence = 'idle'
           this.cancelRecords()
@@ -447,6 +463,8 @@ export class Gateway {
         }
         const wasBrewing = this.brewing
         this.state = frame.state.state
+        if (!this.dispensing) this.stopUnconfirmed = false
+        if (!this.brewing) this.hostStop = null
         if (first) this.loadInfo()
         else if (this.brewing && !wasBrewing && this.pending !== 'start' && this.operation !== 'settings') this.loadSettings().catch(() => {})
         const sleeping = this.state === 'sleeping'
@@ -468,6 +486,7 @@ export class Gateway {
         this.scale = frame
         this.notify(kind, frame)
       } else if (kind === 'shot') {
+        this.shotGap = false
         this.sequence = frame.state
         this.trackingEnded = frame.decision?.kind === 'terminal'
         if (frame.decision?.kind === 'stop' || frame.decision?.kind === 'abort') this.hostStop = performance.now()
@@ -690,6 +709,7 @@ export class Gateway {
       await this.request('machine/state/' + state, 'PUT', undefined, 30000)
       answered = true
       if (this.dispatch === job && this.pending === 'stop') {
+        this.stopUnconfirmed = this.dispensing
         this.pending = ''
         this.notify('warning', t(timeouts.stop), () => t(timeouts.stop))
       }
@@ -791,6 +811,7 @@ export class Gateway {
     const previous = this.pending
     const priorDeadline = this.deadline
     this.stopInFlight = true
+    this.stopUnconfirmed = false
     this.pending = 'stop'
     this.deadline = performance.now() + (this.state === 'steam' || previous === 'steam' ? 8000 : 4000)
     try {
@@ -804,6 +825,7 @@ export class Gateway {
       await this.request('machine/state/idle', 'PUT', undefined, 2300)
     } catch {
       if (this.pending === 'stop') {
+        this.stopUnconfirmed = this.dispensing
         this.pending = this.dispensing ? '' : previous
         this.deadline = priorDeadline
       }

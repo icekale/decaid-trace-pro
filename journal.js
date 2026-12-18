@@ -1,5 +1,5 @@
 import { dyeManagesStock, beanPatch, remaining, saveMark, shotDose, deduct } from './inventory.js'
-import { countLabel, dateLocale, t } from './i18n.js'
+import { countLabel, dateLocale, t, translateExample } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
 import { analyze, detailsFor, invalidateUsage, metadata, statsFor } from './analysis.js'
 import { compareShots, exportActions, numbers, ratioText, shotChart, shotPreview, trends } from './reports.js'
@@ -532,6 +532,41 @@ export function journal(ui) {
     } catch (err) { error(panel,err) }
   }
 
+  function tasteFeedback(panel,actions,form,notes) {
+    const group = append('div','',panel,'filters taste-feedback')
+    panel.prepend(group)
+    group.setAttribute('role','group')
+    group.setAttribute('aria-label',t('口感反馈'))
+    const choices = ['满意，想复现','还想调']
+    const later = t('稍后再说')
+    let previous = notes.value
+    function feedback(text) {
+      const line = text.slice(text.lastIndexOf('\n')+1)
+      return choices.find(key=>translateExample(line,key)===t(key))
+    }
+    function select(label) {
+      for (const item of group.children) item.setAttribute('aria-pressed',item.textContent===label)
+    }
+    for (const label of [...choices.map(key=>t(key)),later]) {
+      button(group,label,()=>{
+        if (notes.readOnly) return
+        const lines = previous ? previous.split('\n') : []
+        if (feedback(previous)) lines.pop()
+        notes.value = label===later ? previous : [...lines,label].join('\n')
+        panel.remember()
+        select(label)
+        if (label===later) actions.after(form)
+        else group.after(form)
+      })
+    }
+    function sync() {
+      previous = notes.value
+      select(t(feedback(previous)))
+    }
+    notes.addEventListener('input',sync)
+    sync()
+  }
+
   async function shot(shotId,recap=false,stockMessage='') {
     if (recap) { pick=null; filters={}; offset=0 }
     const panel = sheet('record',recap ? t('萃取总结') : t('萃取详情'))
@@ -578,6 +613,12 @@ export function journal(ui) {
       if (points.length) button(actions,t('叠加参考曲线'),()=>{setGhost(data);close()})
       button(actions,t('选为 A 对比'),()=>{pick=data;offset=0;list()})
       button(actions,t('复用配方'),()=>selectProfile(plan.profile,plan,null,record.workflow?.profileHash))
+      const form = append('div','',panel,'shot-notes')
+      const rating = field(form,t('评分 · 0–10'),record.annotations?.enjoyment,'number',0,10,.1)
+      const notes = field(form,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
+      const written = notes.value
+      ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
+      if (recap) tasteFeedback(panel,actions,form,notes)
       const batchId = plan.context.beanBatchId
       const bucket = batchId ? (await request('bean-batches/'+id(batchId)).catch(()=>null))?.beanId : null
       if (!panel.isConnected) return
@@ -610,11 +651,7 @@ export function journal(ui) {
           } catch { error(panel,Error(t('本机存储空间不足，标记未保存。'))) }
         })
       }
-      const rating = field(panel,t('评分 · 0–10'),record.annotations?.enjoyment,'number',0,10,.1)
-      const notes = field(panel,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
-      const written = notes.value
-      ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
-      submit(panel,t('保存评分与笔记'),async commit=>{
+      const saveNotes = submit(panel,t('保存评分与笔记'),async commit=>{
         if (!rating.checkValidity()) throw Error(t('请填写 0 至 10 的分数。'))
         const fresh = await request(path)
         if (!commit()) return
@@ -632,6 +669,7 @@ export function journal(ui) {
           ui.notice(t('评分和笔记已保存。'))
         }
       })
+      form.append(saveNotes)
       if (!recap) comparison(panel,stats,current())
       exportActions(ui,panel,[data])
     } catch (err) { error(panel,err) }
