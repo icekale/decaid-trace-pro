@@ -46,6 +46,9 @@ function strictContext(calls, log = []) {
       path.push({name:'arc',start:args[3],end:args[4]})
     },
     setLineDash(list) {finite('setLineDash',list)},
+    measureText(text) {return {width:String(text).length*8}},
+    fillText(text,left,top) {draw('fillText',{text,left,top})},
+    roundRect(left,top,width,height) {draw('roundRect',{left,top,width,height})},
     save() {stack.push({...state})},
     restore() {if (stack.length) state = stack.pop()},
     setTransform(...args) {finite('setTransform',args);state.matrix = args},
@@ -157,6 +160,29 @@ test('Pro keeps the pressure scale usable as the chart grows through the annotat
   assert.equal(normal.levelMax,10)
   assert.ok(normal.levelAt(0)-normal.levelAt(10)>=138)
   assert.equal(normal.timeAt(15),short.timeAt(15))
+}))
+
+test('Classic keeps stage names, time labels and the replay marker inside short charts',()=>withCanvasGlobals(()=>{
+  const steps=[2,6,3,32].map((seconds,index)=>({
+    name:['提温','预浸','升压','升压保持'][index],pump:'pressure',pressure:9,transition:'fast',seconds
+  }))
+  const scene={layout:'classic',points:[],plan:{profile:{steps}},layers:new Set(['temperature','weight']),ghost:[]}
+  for (const width of [360,588]) {
+    let previous=0
+    for (const height of [98,133,169,170,205]) {
+      const {canvas,log}=cup(width,height)
+      const bounds=drawGraph(canvas,{...scene,inspector:true,cursorTime:17.1})
+      const title=log.find(entry=>entry.text==='升压保持')
+      const time=log.find(entry=>entry.text==='0' && entry.top>bounds.bottom)
+      const marker=log.find(entry=>entry.name==='roundRect')
+      assert.ok(title.top>=12 && title.top<bounds.top-10)
+      assert.ok(height-time.top>=12)
+      assert.ok(marker.top>bounds.bottom && marker.top+marker.height<=height-3)
+      assert.ok(bounds.bottom-bounds.top>previous)
+      assert.equal(bounds.extent,45)
+      previous=bounds.bottom-bounds.top
+    }
+  }
 }))
 
 test('the Classic time scale adds subdivisions inside the plot without moving samples',()=>withCanvasGlobals(()=>{

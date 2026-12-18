@@ -2,7 +2,7 @@
 
 We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.102.1 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.102.2 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.2/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
@@ -65,13 +65,19 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.102.2
+
+- **Classic** puts readings in a single row on short landscape tablets, leaving more room for pressure and flow curves. Stage names, time labels and the replay marker now have space around them.
+- The active pressure or flow reading stands out from units and secondary text. Chinese labels use fonts already on the device, with no additional font assets or network requests.
+- When comparing a reference shot or running the demo on a landscape tablet, tap first drop, peak pressure or another milestone in the toolbar to replay it. Milestones return below the chart when the shot ends.
+
+<details>
+<summary>Earlier releases · 0.102.1 to 0.7.1</summary>
+
 ## Changes in 0.102.1
 
 - **Pro** gives pressure and flow curves more vertical space by default. More compact readings and stage cards leave room for the trace before, during and after a shot without changing the pressure or time scales.
 - Tap **Expand** in the stage editor on phones and tablets to hide readings and drag curve handles. Live yield, stop warnings and the Stop button remain available during a shot.
-
-<details>
-<summary>Earlier releases · 0.102.0 to 0.7.1</summary>
 
 ## Changes in 0.102.0
 
@@ -243,7 +249,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.2/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -338,7 +344,7 @@ Tap the current layout name while idle to open the four previews. The check mark
 
 - **Pro**. On wide screens the default layout groups the active pressure or inlet flow reading with its target and deviation. Hiding or reordering readings takes precedence over this grouping. Tap a reading with an eye icon to toggle its trace without hiding the value. Before brewing, the chart labels pressure and inlet flow targets where space allows. During a shot, the strip above the chart and the stage card highlight the same stage. A reading of **4.9 / 5 s** means that 4.9 seconds separate the first and latest samples in a stage with a 5-second limit. In replay the stage times follow the cursor. The crosshair shows measured pressure or inlet flow for the selected sample. When the channel is hidden or the sample is missing, the cursor shows time alone.
 - **Classic**. Before brewing, check the recipe’s maximum time and target yield by the glass and the scale weight in the footer. During a shot, the large digits show elapsed time and net yield. Set a dose to see the brew ratio. The brass arc and percentage track progress toward the dashed line. A check appears at the goal. Turning off stop by weight hides the target markings. The stream and ripples in the crema follow cup flow and stay still with reduced motion enabled. Tap the glass to enlarge it and tap again to shrink it. Tablets keep the chart in view. On phones the glass fills the chart area. Custom colors in **Chart** take precedence over the Classic palette.
-- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time. In Pro on wide screens, these markers sit beside the timer during extraction. If extraction is still in progress, the **Live** timer and yield keep updating while the chart cursor marks the selected time. Classic shows the cup level and readings at the selected moment. Minimal and the Daybreak summary temporarily open the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal or Daybreak also exits replay.
+- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time. In Pro on wide screens, these markers sit beside the timer during extraction. In Classic on landscape tablets, look in the toolbar when using a reference shot or the demo. If extraction is still in progress, the **Live** timer and yield keep updating while the chart cursor marks the selected time. Classic shows the cup level and readings at the selected moment. Minimal and the Daybreak summary temporarily open the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal or Daybreak also exits replay.
 - **[Minimal](#minimal)**. At rest, check the scale weight, maximum profile time and target yield. During a shot the timer marks the estimated first drop and flow time, extending its range in one-minute increments. The yield dial shows progress, grams left or over, and a check mark at the goal. After the shot it shows the brew ratio when the recipe includes a dose. With reduced motion enabled, the arcs update directly with each sample. Tall phones pair time with pressure above yield and cup flow. Scroll down for shortcuts on very short landscape screens.
 
 [Compare Classic and Pro during the shot](#classic-and-pro)

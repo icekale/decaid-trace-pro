@@ -3754,6 +3754,28 @@ test('wide live header keeps the same milestones through editing, replay and lay
   assert.deepEqual(writes,[])
 })
 
+test('Classic shares the live reference row with milestones and restores them after the shot',async t=>{
+  const {history}=sampleHistory()
+  const ui=await page(t,{history,preferences:{layout:'classic'},storage:{'trace-pro:reference':'previous'}})
+  const {get,advance}=ui
+  await advance()
+  const milestones=get('.extraction #milestones')
+  assert.equal(get('#ghost').hidden,false)
+  await pourNearGoal(ui)
+  assert.equal(get('#shortcuts #milestones'),milestones)
+  assert.equal(get('#shortcuts').hidden,false)
+  assert.ok(get('.top .status-time'))
+  const first=get('#events [data-event=first]')
+  first.click()
+  assert.equal(get('#returnLive').hidden,false)
+  get('#returnLive').click()
+  ui.machine('idle',154.2)
+  ui.emit('machine/shotState',{state:'finished',shotId:'live'})
+  await tick()
+  assert.equal(get('.extraction #milestones'),milestones)
+  assert.equal(get('#events [data-event=first]'),first)
+})
+
 test('Daybreak renders the current recipe, live net readings, replay and a separate next-shot draft',async t=>{
   const ui=await page(t,{preferences:{layout:'daybreak'},GHC:false})
   const {get,api,emit,writes}=ui
