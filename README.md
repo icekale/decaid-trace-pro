@@ -2,7 +2,7 @@
 
 We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.100.2 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.2/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.101.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.101.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
@@ -65,13 +65,21 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.101.0
+
+- During a shot, replay the trace or edit the next recipe without losing sight of the live yield, current target or Stop button. Warnings beside Stop flag a missing scale or an unconfirmed stop.
+- On recognized DE1 models with the stock porcelain tank, the dashboard and device settings estimate water remaining in mL. Full-level calibration stays available above the volume table’s range.
+- **Tare** now works with one tap. Sleep and Wake still ask for confirmation.
+- Targets and deviations follow pressure or flow control. The editor marks changed stages and shows values and stage order before you apply a draft.
+- Filter profiles by source and type, then compare a preview with the current profile. The shot recap offers quick taste feedback that updates notes only when you save.
+
+<details>
+<summary>Earlier releases · 0.100.2 to 0.7.1</summary>
+
 ## Changes in 0.100.2
 
 - The Stop shot button uses a darker red so its white label retains at least 4.5:1 contrast, including hover and pressed states, in all three layouts and both themes.
 - Curve-editing handles share a minimum 44 × 44 px touch area, including the compatibility stylesheet used by older WebViews.
-
-<details>
-<summary>Earlier releases · 0.100.1 to 0.7.1</summary>
 
 ## Changes in 0.100.1
 
@@ -224,7 +232,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.100.2/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.101.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -265,7 +273,7 @@ On smaller screens, tap **Expand** to give the chart more room. Hold a purple ha
 
 **Set the whole recipe** by tapping the dose, yield and temperature at the top. Check the stage limits, then choose **Apply → Apply recipe** to update the Decaid workflow. **Brew → Start** is a separate confirmation. To keep a variation, use **Profiles → Save a copy**.
 
-**Revert one parameter.** Tap **Revert** at the bottom of the editor. If you changed preinfusion from 5 to 8 seconds and target yield from 36 to 40 g, tap **Revert** beside **Preinfusion → Max time · 8 s → 5 s**. The target yield stays at 40 g. When you load another profile, its values become the starting point for individual edits. To discard the whole draft, tap **Revert all** and confirm.
+**Revert one parameter.** Tap **Revert** at the bottom of the editor. If you changed preinfusion from 5 to 8 seconds and target yield from 36 to 40 g, tap **Revert** beside **Preinfusion → Max time · 8 s → 5 s**. The target yield stays at 40 g. For profiles with the same name and stage count, the apply dialog compares the draft with the current workflow. Reverting an individual edit still restores the value from the loaded profile. To discard the whole draft, tap **Revert all** and confirm.
 
 **Keep five profiles within reach.** Tap an empty pin to assign a profile. Hold a pin to replace or clear it, or drag it to reorder. On a small screen, select an assigned pin in **Settings → Chart → Pinned profiles** and tap **Move left** or **Move right**. You can search all 94 stock profiles from Decaid 0.9.5 in any of the six languages. For example, search for *palanca tradicional* or *전통 레버* to find *Traditional lever machine*. Custom names, beans and notes keep their original spelling. The library opens on Espresso. Swipe the category bar for pour-over, tea and service profiles. Those use their dedicated Decaid tools or machine controls.
 
@@ -303,6 +311,7 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 - **Solid lines** map pressure (green, bar), inlet flow (blue, mL/s), cup flow (amber, g/s), yield (violet, g) and mix temperature (pink, °C). Tap inlet flow, cup flow, temperature or yield to toggle its trace. Missing samples leave gaps.
 - **Dashed lines** show the active pressure or inlet-flow target. The plan ahead uses the configured maximum stage times. Exit conditions may shorten a stage.
 - **Amber shading** marks pressure error above the threshold in **Settings → Chart**. Each stage card shows its own average absolute error in the active control unit.
+- **Flow control** shows **Check** when inlet flow differs from the target by more than 0.5 mL/s. If pressure has reached the stage cap and flow is more than 0.5 mL/s below target, the display shows **Pressure cap** instead.
 - **Purple nodes** show the next-shot draft. The recorded shot stays available beneath the edit. **Dotted lines** add reference pressure, inlet flow, cup flow and yield. The temperature axis follows this shot alone.
 - **First drop** is estimated from sustained weight gain. **Flow time** starts then. The comparison uses the displayed precision. A disconnected scale or machine can leave an incomplete record.
 
@@ -316,7 +325,7 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-wid
 
 - **Pro**. Before brewing, the chart labels pressure and inlet flow targets where space allows. During a shot, the strip above the chart and the stage card highlight the same stage. A reading of **4.9 / 5 s** means that 4.9 seconds separate the first and latest samples in a stage with a 5-second limit. In replay the stage times follow the cursor. The crosshair shows measured pressure or inlet flow for the selected sample. When the channel is hidden or the sample is missing, the cursor shows time alone.
 - **Classic**. Before brewing, check the recipe’s maximum time and target yield by the glass and the scale weight in the footer. During a shot, the large digits show elapsed time and net yield. Set a dose to see the brew ratio. The brass arc and percentage track progress toward the dashed line. A check appears at the goal. Turning off stop by weight hides the target markings. The stream and ripples in the crema follow cup flow and stay still with reduced motion enabled. Tap the glass to enlarge it and tap again to shrink it. Tablets keep the chart in view. On phones the glass fills the chart area. Custom colors in **Chart** take precedence over the Classic palette.
-- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
+- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time below it. If extraction is still in progress, the **Live** timer and footer yield keep updating while the chart cursor marks the selected time. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
 - **[Minimal](#minimal)**. At rest, check the scale weight, maximum profile time and target yield. During a shot the timer marks the estimated first drop and flow time, extending its range in one-minute increments. The yield dial shows progress, grams left or over, and a check mark at the goal. After the shot it shows the brew ratio when the recipe includes a dose. With reduced motion enabled, the arcs update directly with each sample. Tall phones pair time with pressure above yield and cup flow. Scroll down for shortcuts on very short landscape screens.
 
 [Compare Classic and Pro during the shot](#classic-and-pro)
@@ -328,6 +337,7 @@ Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-wid
 - **History** stores ratings and tasting notes. Mark a favorite shot for a bean to find it again from the bean details.
 - **Shot sound** is on by default. In **Settings → Display → Shot sound**, choose Classic ding, Soft bell, Wood tap, Double chime or Rising trio and tap **Preview sound**. Muting keeps your choice. Trace Pro tries to enable audio on opening or resuming, including for shots started at the group head. If the browser requires a gesture, tap the page or choose **Preview sound**. The selected sound plays once after sustained weight gain, a matching shot completion event and an idle machine. Preheat cancellations, maintenance, disconnects and history playback stay silent. The demo supports the same sounds. Use your device’s media volume.
 - **Display** controls language, theme, layout, reading visibility and order, precision, focus during shots and automatic replay. **Chart** controls trace visibility, colors, line weight, pressure error and pins. **Devices** shows connections and offers tank-level calibration after a refill.
+- **Water remaining** appears beside the level and in **Settings → Devices** on recognized DE1 models with the stock porcelain tank, including DE1 PRO. Trace Pro adds 5 mm to the reported level, rounds down to whole millimeters and looks up the volume in Decent’s CAD table. For example, 48 mm gives ≈1559 mL. Above the table range, the estimate stays at ≈2058 mL and the raw level remains available for calibration. Calibration affects only the percentage. The refill warning uses the raw level. Bengle and unknown models show the level alone. [Tank comparison](https://decentespresso.com/compare) · [Height correction](https://github.com/decentespresso/de1app/blob/2748bbcd98fb5db5ee3055fece9b9ae3c915fce6/de1plus/de1_comms.tcl#L559-L565) · [Volume table](https://github.com/decentespresso/de1app/blob/2748bbcd98fb5db5ee3055fece9b9ae3c915fce6/de1plus/vars.tcl#L4285-L4367)
 
 Decaid stores profiles, beans, batches, grinders and shot records. This device stores display preferences, pins, favorites, recently used profiles and best-shot marks under the skin ID `trace-pro`. Before switching tablets or browsers, choose **Settings → Display → Favorites and bookmarks → Back up to Decaid**. Connect to the same Decaid instance and choose **Restore from Decaid** to recover pins, favorites, recent profiles and best-shot marks. Each backup replaces the previous one. If this device has no pins, favorites or best-shot marks, Trace Pro asks again before replacing the backup, even when recent profiles are present. New backups include display preferences, colors, sound, tank calibration and the reference shot. After restoring on another device, check tank calibration and enable automatic deduction only on your chosen device. Earlier backups restore bookmarks only.
 
@@ -335,7 +345,7 @@ Decaid stores profiles, beans, batches, grinders and shot records. This device s
 
 Trace Pro uses **Tracking** to apply recipes and start shots. Decaid handles the saved yield target with a compatible primary scale. In **Full** mode, the skin is responsible for stopping and Trace Pro requires manual stopping. **Disabled** blocks applying profiles and starting shots. On GHC machines, use the group-head button to start.
 
-**Stop** stays available while a start is pending. If live data stalls, Trace Pro first checks that Decaid is connected to the same machine serial number. A Bluetooth disconnect during a shot triggers a warning. Reconnecting the same machine preserves the trace with a gap. Changing machines clears the trace. Steam shutdown allows up to eight seconds for confirmation. **Machine stopped** requires an idle snapshot. If a recipe write is unconfirmed, check the machine and recipe and use **Reload** in the message bar. Watch the machine during extraction. If the connection or scale drops, or a stop is unconfirmed, check the machine and stop it at its controls if needed. For steam, hot water and flushing, save changed settings and reopen the panel to start. Tare, sleep and wake are also on the dashboard.
+**Stop** stays available while a start is pending. If live data stalls, Trace Pro first checks that Decaid is connected to the same machine serial number. A Bluetooth disconnect during a shot triggers a warning. Reconnecting the same machine preserves the trace with a gap. Changing machines clears the trace. Steam shutdown allows up to eight seconds for confirmation. **Machine stopped** requires an idle snapshot. If a recipe write is unconfirmed, check the machine and recipe and use **Reload** in the message bar. Watch the machine during extraction. If the connection or scale drops, or a stop is unconfirmed, check the machine and stop it at its controls if needed. For steam, hot water and flushing, save changed settings and reopen the panel to start. On the dashboard, **Tare** acts immediately. **Sleep** and **Wake** still require confirmation.
 
 **Sleep and wake**　When the machine reports sleep, Trace Pro shows the default Streamline.js standby image bundled with Decaid, whether sleep started automatically or you chose **Sleep → Confirm Sleep**. The time and date appear at the bottom even if the image is unavailable. On supported devices, the embedded Decaid view caps standby brightness at 10% and restores the previous brightness when the panel returns. In the Decaid app, tap the standby screen once to wake the machine and return to the panel. In a browser, tapping opens the panel. While the machine sleeps, the standby screen returns after 30 seconds of inactivity. A scheduled wake or a wake at the machine restores the panel automatically.
 

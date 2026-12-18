@@ -77,6 +77,7 @@ export class Recorder {
     this.partial = false
     this.reason = ''
     this.scaleLost = false
+    this.lastScaleBeforeLoss = null
     this.endedAt = null
     this.finalMass = null
     this.tail = []
@@ -112,6 +113,15 @@ export class Recorder {
     return true
   }
 
+  loseScale() {
+    this.scaleLost = true
+    this.lastScaleBeforeLoss = this.points[this.points.length - 1]?.scaleTime
+  }
+
+  get awaitingScale() {
+    return this.lastScaleBeforeLoss != null && this.points[this.points.length - 1]?.scaleTime === this.lastScaleBeforeLoss
+  }
+
   shotEvent(frame) {
     if (frame.state === 'idle') this.upcoming = this.upcomingEvent = null
     if (frame.shotId && frame.shotId !== this.shotId && this.active && this.shotId && (this.gap || this.resumed)) {
@@ -127,7 +137,8 @@ export class Recorder {
     if (this.shotId && frame.shotId && frame.shotId !== this.shotId) return
     if (frame.shotId) this.resumed = false
     if (frame.state === 'finished' && this.shotId && frame.shotId === this.shotId) this.finished = true
-    if (frame.scaleLost) this.scaleLost = true
+    const disconnected = frame.scaleConnected === false && frame.shotId && this.active && this.plan?.weight > 0
+    if (disconnected || frame.scaleLost && !this.scaleLost) this.loseScale()
     const decision = frame.decision
     if (['stop', 'abort', 'terminal'].includes(decision?.kind)) this.reason = decision.reason
     if (decision?.kind === 'finalize' && !this.reason) this.reason = decision.reason

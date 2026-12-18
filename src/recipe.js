@@ -1,7 +1,8 @@
-import { language, t, translateLabel, translateStage } from './i18n.js'
+import { countLabel, language, t, translateLabel, translateStage } from './i18n.js'
 import { titles } from './catalog.js'
 
 const contextKeys = ['beanBatchId', 'coffeeName', 'coffeeRoaster', 'grinderId', 'grinderModel', 'grinderSetting', 'grinderBurrs', 'grinderRpm']
+const contextGroups = [contextKeys.slice(0,3),contextKeys.slice(3)]
 
 export const copy = data => JSON.parse(JSON.stringify(data))
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
@@ -44,8 +45,7 @@ export function mergePlan(original, draft, workflow, keepLocal = false) {
     if (!keepLocal && !equal(base[key],next[key]) && !equal(draft[key],next[key])) return null
     next[key] = draft[key]
   }
-  const groups = [contextKeys.slice(0,3),contextKeys.slice(3)]
-  for (const keys of groups) {
+  for (const keys of contextGroups) {
     const changed = keys.some(key=>draft.context[key] !== base.context[key])
     if (!changed) continue
     const remoteChanged = keys.some(key=>next.context[key] !== base.context[key])
@@ -56,7 +56,10 @@ export function mergePlan(original, draft, workflow, keepLocal = false) {
 }
 
 export function patchOf(workflow, plan) {
-  const before = planOf(workflow)
+  return planPatch(planOf(workflow),plan)
+}
+
+function planPatch(before,plan) {
   const patch = {}
   const context = {}
   for (const key of contextKeys) {
@@ -154,8 +157,14 @@ export class DraftEdits {
   constructor(plan) {
     this.dose = plan.dose
     this.weight = plan.weight
+    this.captureProfile(plan.profile)
+  }
+
+  captureProfile(profile) {
     this.stages = new WeakMap()
-    for (const step of plan.profile.steps) this.capture(step)
+    this.initial = [...profile.steps]
+    for (const step of this.initial) this.capture(step)
+    this.loaded = copy(profile)
   }
 
   capture(step, copiedFrom = null) {
@@ -171,9 +180,7 @@ export class DraftEdits {
     for (const key of ['dose','weight']) {
       if (previous[key] !== remote[key]) this[key] = remote[key]
     }
-    for (const step of merged.profile.steps) {
-      if (!this.stages.has(step)) this.capture(step)
-    }
+    if (merged.profile.steps.some(step=>!this.stages.has(step))) this.captureProfile(merged.profile)
   }
 
   matchSource(step, key) {
@@ -224,14 +231,80 @@ export class DraftEdits {
     }
   }
 
-  changes(plan) {
+  summary(workflow, plan, {restoring = false} = {}) {
+    const base = planOf(workflow)
+    const patch = planPatch(base,plan)
     const rows = []
-    const add = (key, label, from, to, revert, index = null) => rows.push({key, label, from, to, revert, index})
-    const steps = plan.profile.steps
-    for (const [key, label] of [['dose', t('粉量')], ['weight', t('目标液重')]]) {
-      if (plan[key] === this[key]) continue
-      add(key, label, withUnit(plan[key], 'g'), withUnit(this[key], 'g'), () => { plan[key] = this[key] })
+    const stages = new Set()
+    const context = patch.context || {}
+    rows.push(...this.brewChanges(plan,base))
+    for (const [i,keys] of contextGroups.entries()) {
+      const changed = keys.filter(key=>key in context)
+      if (!changed.length) continue
+      const display = item=>changed.map(key=>item.context[key] ?? t('未设置')).join(' · ')
+      rows.push({key:i ? 'grinder' : 'beans',label:i ? t('研磨信息') : t('豆批次'),from:display(plan),to:display(base),
+        revert:()=>{ for (const key of keys) plan.context[key]=base.context[key] }})
     }
+    if (patch.profile) rows.push(...this.profileChanges(base.profile,plan,stages,restoring))
+    return {rows,stages}
+  }
+
+  profileChanges(base, plan, stages, restoring) {
+    const {profile} = plan
+    const steps = profile.steps
+    const rows = []
+    const replaced = !equal(this.loaded,base)
+    const describe = item=>shortName(item.title)+' · '+countLabel(item.steps.length,'段')
+    const compareStages = replaced && describe(this.loaded)===describe(base)
+    const original = this.initial.filter(step=>steps.includes(step))
+    const existing = steps.filter(step=>this.initial.includes(step))
+    const number = step=>this.initial.indexOf(step)+1
+    const name = (step,i)=>(i+1)+' · '+stageName(step,profile.beverage_type)
+    for (const [i,step] of this.initial.entries()) {
+      if (!steps.includes(step)) rows.push({key:'removed',label:t('删除阶段'),from:'—',to:name(step,i)})
+    }
+    for (const [index,step] of steps.entries()) {
+      const added = !this.initial.includes(step)
+      if (added) rows.push({key:'added',label:t('新增分段'),from:name(step,index),to:'—',index})
+      const loaded = this.stages.get(step).source
+      const source = compareStages ? base.steps[this.initial.indexOf(step)] : replaced ? base.steps[index] : loaded
+      if (added || !equal(step,source) || existing.indexOf(step)!==original.indexOf(step)) stages.add(index)
+      if (compareStages && !added) {
+        const changes = this.stepChanges(restoring ? loaded : step,source,index)
+        for (const row of changes) if (row.from!==row.to) rows.push({...row,revert:undefined})
+      }
+    }
+    if (existing.some((step,i)=>step!==original[i])) {
+      const order = list=>list.map(number).join('·')
+      rows.push({key:'order',label:t('分段顺序'),from:order(existing),to:order(original)})
+    }
+    if (!compareStages || restoring) rows.push(...this.stageChanges(plan))
+    if (replaced && !compareStages) {
+      rows.unshift({key:'profile',label:t('更换曲线'),from:describe(this.loaded),to:describe(base)})
+    } else if (!rows.length) {
+      const changed = [...stages].map(index=>index+1).join(t('、'))
+      const detail = changed ? ' · '+t('第 {n} 段',{n:changed}) : ''
+      rows.push({key:'profile',label:t('配方变更')+detail})
+    }
+    return rows
+  }
+
+  brewChanges(plan,base) {
+    const rows = []
+    for (const [key, label] of [['dose', t('粉量')], ['weight', t('目标液重')]]) {
+      if (plan[key] == null || plan[key] === base[key]) continue
+      rows.push({key,label,from:withUnit(plan[key],'g'),to:withUnit(base[key],'g'),index:null,revert:()=>{plan[key]=base[key]}})
+    }
+    return rows
+  }
+
+  changes(plan) {
+    return [...this.brewChanges(plan,this),...this.stageChanges(plan)]
+  }
+
+  stageChanges(plan) {
+    const rows = []
+    const steps = plan.profile.steps
     const shifted = steps.filter(step => this.stages.get(step).shift?.after === step.temperature)
     if (shifted.length) {
       const shifts = shifted.map(step => this.stages.get(step).shift)
@@ -239,34 +312,40 @@ export class DraftEdits {
       const numbers = shifted.map(step => steps.indexOf(step) + 1).join(t('、'))
       const label = same && shifted.length === steps.length ? t('水温') : t('水温 · 第 {stages} 段', {stages:numbers})
       const values = key => same ? withUnit(shifts[0][key], '°C') : shifts.map(item => pretty(+item[key])).join(' / ') + ' °C'
-      add('temperature', label, values('after'), values('before'), () => {
+      rows.push({key:'temperature', label, from:values('after'), to:values('before'), index:null, revert:() => {
         for (const step of shifted) step.temperature = this.stages.get(step).shift.before
         for (const step of steps) {
           this.stages.get(step).shift = null
           this.matchSource(step, 'stageTemp')
         }
-      })
+      }})
     }
     for (const [index, step] of steps.entries()) {
       const {source, shift} = this.stages.get(step)
-      const field = (key, label, property, format, base = source) => {
-        if (equal(step[property], base[property])) return
-        add(key, label, format(step), format(base), () => restoreProperty(step, base, property), index)
-      }
-      if (step.pump !== source.pump) {
-        add('mode', t('控制方式与目标'), controlText(step), controlText(source), () => restoreControl(step, source), index)
-      } else {
-        field('goal', t('目标'), step.pump, item => withUnit(item[item.pump], units[item.pump]))
-        field('limit', step.pump === 'flow' ? t('压力上限') : t('进水上限'), 'limiter', limitText)
-      }
-      field('duration', t('最长时长'), 'seconds', item => withUnit(item.seconds, 's'))
-      field('transition', t('过渡方式'), 'transition', item => item.transition === 'smooth' ? t('平滑') : t('快速'))
-      field('threshold', t('退出条件'), 'exit', exitText)
       const temperature = shift && shifted.length ? shift.after : source.temperature
-      field('stageTemp', t('段温'), 'temperature', item => withUnit(item.temperature, '°C'), {temperature})
-      field('stageWeight', t('段液重'), 'weight', item => withUnit(item.weight ?? 0, 'g'))
-      field('volume', t('段水量'), 'volume', item => withUnit(item.volume, 'mL'))
+      rows.push(...this.stepChanges(step,source,index,temperature))
     }
+    return rows
+  }
+
+  stepChanges(step, source, index, temperature = source.temperature) {
+    const rows = []
+    const field = (key, label, property, format, base = source) => {
+      if (equal(step[property], base[property])) return
+      rows.push({key, label, from:format(step), to:format(base), index, revert:() => restoreProperty(step, base, property)})
+    }
+    if (step.pump !== source.pump) {
+      rows.push({key:'mode', label:t('控制方式与目标'), from:controlText(step), to:controlText(source), index, revert:() => restoreControl(step, source)})
+    } else {
+      field('goal', t('目标'), step.pump, item => withUnit(item[item.pump], units[item.pump]))
+      field('limit', step.pump === 'flow' ? t('压力上限') : t('进水上限'), 'limiter', limitText)
+    }
+    field('duration', t('最长时长'), 'seconds', item => withUnit(item.seconds, 's'))
+    field('transition', t('过渡方式'), 'transition', item => item.transition === 'smooth' ? t('平滑') : t('快速'))
+    field('threshold', t('退出条件'), 'exit', exitText)
+    field('stageTemp', t('段温'), 'temperature', item => withUnit(item.temperature, '°C'), {temperature})
+    field('stageWeight', t('段液重'), 'weight', item => withUnit(item.weight ?? 0, 'g'))
+    field('volume', t('段水量'), 'volume', item => withUnit(item.volume, 'mL'))
     return rows
   }
 }

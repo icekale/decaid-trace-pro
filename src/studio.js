@@ -1,4 +1,4 @@
-import { t } from './i18n.js'
+import { language, t } from './i18n.js'
 import { saveBookmarks, loadBookmarks, restoreBookmarks } from './preferences.js'
 import { library } from './library.js'
 import { journal } from './journal.js'
@@ -29,8 +29,8 @@ export function studio(options) {
   const slots = get('#slots')
   let ghost = null
   const current = () => recorder.summary()
-  function sheet(type,title,label,confirm) {
-    if (!openSheet(type,title,label,confirm)) return null
+  function sheet(type,title,label,confirm,back) {
+    if (!openSheet(type,title,label,confirm,back)) return null
     return append('section','',get('#sheetBody'),'workspace')
   }
   function button(parent,label,click,style='') {
@@ -286,7 +286,12 @@ export function studio(options) {
     const times = shotEvents(view.statsSummary)
     const [description,durations] = milestones(view.statsSummary,ending && view.layout !== 'simple',times)
     get('#milestones').toggleAttribute('hidden',hidden || (!description && !durations))
-    put(get('#durations'),durations)
+    const duration = get('#durations')
+    put(duration,durations)
+    const output = view.statsSummary.output
+    const flowTime = language==='zh' ? '出液' : t('出液计时')
+    attribute(duration,'data-compact',output == null ? '' : flowTime+' '+one(output)+'s')
+    const compact = {first:t('滴≈'),main:t('主段'),peakTime:t('峰'),decline:t('降压段')}
     for (const [index,[time,label,key]] of times.entries()) {
       let node = events.children[index]
       if (!node) {
@@ -298,6 +303,8 @@ export function studio(options) {
       attribute(node,'data-time',time)
       const selected = view.inspector && view.point.time === time
       attribute(node,'title',selected ? t('退出回看') : t('回看{event}',{event:label}))
+      attribute(node,'aria-label',label+' '+one(time)+'s')
+      attribute(node.firstElementChild,'data-compact',language==='zh' ? label : compact[key])
       attribute(node,'aria-pressed',selected)
       put(node.firstElementChild,label)
       put(node.lastElementChild,one(time)+'s')
@@ -379,13 +386,13 @@ export function studio(options) {
   function renderMeters(view) {
     const {first,peak,average} = view.statsSummary
     const preview = !view.live && !view.points.length && view.plan && !view.proposal
-    const labels = [t('时间'),get('#massLabel').textContent,t('压力'),t('杯流')]
+    const labels = [t('时间'),view.live ? t('液重') : get('#massLabel').textContent,t('压力'),t('杯流')]
     const drop = first == null ? '' : t('首滴≈')+' '+one(first)+' s'
     const goal = view.plan?.weight
     const measured = Number.isFinite(view.netYield)
     const reached = measured && reachedGoal(view.netYield,goal)
     const showStatus = measured && (goal > 0 || (!view.live && view.plan?.dose > 0))
-    remaining.toggleAttribute('hidden',showStatus)
+    remaining.toggleAttribute('hidden',showStatus && !(view.live && view.hasChanges))
     const weightDetail = showStatus ? remaining.textContent : ''
     const details = [
       preview ? get('#planTime').textContent : drop,
@@ -421,6 +428,7 @@ export function studio(options) {
     screen.classList.toggle('cup-expanded',expanded)
     attribute(cup,'aria-pressed',expanded)
     screen.classList.toggle('focused',preferences.focus && view.live && !editing)
+    screen.classList.toggle('brewing',view.live)
     screen.classList.toggle('inspecting',view.inspector)
     const recap = get('#recap')
     recap.toggleAttribute('hidden',(!recapId() && !stockMessage && !issues.size) || editing || busy || gateway.canStop)
@@ -430,6 +438,7 @@ export function studio(options) {
     } else if (issues.size || stockMessage) put(recap,issues.size ? t('核对库存') : stockMessage())
     screen.classList.toggle('aux',aux)
     screen.classList.toggle('demoing',!!gateway.demo)
+    get('#demoBadge').toggleAttribute('hidden',!gateway.demo)
     slots.toggleAttribute('hidden',editing || busy)
     get('.dock').classList.toggle('dispensing', gateway.canStop)
     get('#tools').toggleAttribute('hidden',editing || gateway.canStop)

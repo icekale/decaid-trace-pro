@@ -283,7 +283,10 @@ export function renderCup(view, get, put, expanded, stopped, reduceMotion) {
   const timeLabel = preview ? t('最长') : t('时间')
   const timeline = preview && segments(plan)
   const time = preview ? pretty(timeline[timeline.length-1]?.finish) : one(point?.time ?? (view.live ? 0 : null))
-  const massLabel = showGoal ? t('目标液重') : point ? get('#massLabel').textContent : t('液重')
+  let massLabel = t('液重')
+  if (showGoal) massLabel = t('目标液重')
+  else if (view.inspector) massLabel = t('回看液重')
+  else if (point && !view.live) massLabel = get('#massLabel').textContent
   const mass = one(netYield)
   const targetText = goal > 0 ? pretty(goal) : ''
   const yieldForRatio = showGoal ? goal : netYield

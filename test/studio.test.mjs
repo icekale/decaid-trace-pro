@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { titles, categories } from '../src/catalog.js'
-import { planOf, patchOf, fingerprint, stageName, shortName } from '../src/recipe.js'
+import { DraftEdits, planOf, patchOf, fingerprint, stageName, shortName, rearrange } from '../src/recipe.js'
 import { firstDrop, summary, recordedPoints } from '../src/session.js'
 import { Gateway } from '../src/gateway.js'
 import { Demo } from '../src/demo.js'
@@ -9,6 +9,56 @@ import { journal } from '../src/journal.js'
 import * as studio from '../src/studio.js'
 import * as graph from '../src/graph.js'
 import { cupLevel } from '../src/cup.js'
+import { tankReading, waterLevel } from '../src/machine.js'
+
+test('DE1 tank volume uses the corrected whole millimeter in the CAD table, independently of calibration and refill',()=>{
+  const host = {fresh:true,info:{model:'DE1Pro'}}
+  for (const [currentLevel,ml] of [[0,124],[4,233],[6,288],[12,453],[18,620],[34,1070],[35,1104],[48,1559],[48.75,1559],[50,1630],[62,2058]]) {
+    host.water = {currentLevel,refillLevel:6}
+    const label = currentLevel <= 6 ? '请加水 ' : '水位 '
+    assert.equal(waterLevel(host,{}).replace(/\s+/g,' '),label+currentLevel+' mm ≈'+ml+' mL')
+  }
+  host.water = {currentLevel:18,refillLevel:18}
+  assert.match(waterLevel(host,{fullLevel:36}),/^请加水 50%\s+≈620 mL$/)
+  host.water.refillLevel = 17.99
+  assert.match(waterLevel(host,{fullLevel:12}),/^水位 100%\s+≈620 mL$/)
+})
+
+test('a water level above the DE1 table keeps its height, refill threshold and calibration',()=>{
+  const host = {fresh:true,info:{model:'DE1Pro'}}
+  for (const currentLevel of [62.996,63,70,255.996,65535/256]) {
+    host.water = {currentLevel,refillLevel:6}
+    assert.deepEqual(tankReading(host),{level:currentLevel,refill:false,volume:'≈2058 mL'})
+    assert.match(waterLevel(host,{fullLevel:currentLevel}),/^水位 100%\s+≈2058 mL$/)
+  }
+  host.water = {currentLevel:63,refillLevel:64}
+  assert.match(waterLevel(host,{}),/^请加水 63 mm\s+≈2058 mL$/)
+})
+
+test('the stock tank estimate is limited to known DE1 models and valid live readings',()=>{
+  const host = {fresh:true,water:{currentLevel:48,refillLevel:6}}
+  for (const model of ['DE1','DE1Plus','DE1+','DE1Pro','DE1 PRO','DE1XL','DE1Cafe','DE1XXL','DE1XXXL']) {
+    host.info = {model}
+    assert.match(waterLevel(host,{}),/≈1559 mL$/,model)
+  }
+  for (const model of [undefined,null,'Unknown','Bengle','DE1 Bengle','DE10','DE1Custom','Trace Pro Demo']) {
+    host.info = {model}
+    assert.equal(waterLevel(host,{}),'水位 48 mm',model)
+    assert.equal(waterLevel(host,{fullLevel:60}),'水位 80%',model)
+  }
+  host.info = {model:'DE1Pro'}
+  host.fresh = false
+  assert.equal(waterLevel(host,{}),'等待连接')
+  host.fresh = true
+  for (const currentLevel of [undefined,null,'48','',true,NaN,Infinity,-Infinity,-0.1,256,999]) {
+    host.water = {currentLevel,refillLevel:6}
+    assert.equal(waterLevel(host,{fullLevel:48}),'水位 —',String(currentLevel))
+  }
+  host.water = {currentLevel:0,refillLevel:0}
+  assert.equal(waterLevel(host,{}),'水位 —')
+  host.water = {currentLevel:4,refillLevel:'6'}
+  assert.match(waterLevel(host,{}),/^水位 4 mm\s+≈233 mL$/)
+})
 
 test('cup level reaches the target only at the goal, with headroom for extra yield',()=>{
   const empty = cupLevel(null,36)
@@ -87,13 +137,63 @@ test('library filters distinguish flow preinfusion, flat extraction and a pressu
   const fill = {pump:'flow', flow:8}
   const peak = {pump:'pressure', pressure:9}
   const profile = {beverage_type:'espresso', target_volume_count_start:1, steps:[fill,peak,peak]}
-  assert.deepEqual(categories(profile), ['意式','恒压'])
+  assert.deepEqual(categories(profile), ['意式','控压','恒压'])
   profile.steps.push({pump:'pressure',pressure:0})
-  assert.deepEqual(categories(profile), ['意式'])
+  assert.deepEqual(categories(profile), ['意式','控压'])
   profile.steps = [fill,{pump:'pressure', pressure:6.000000000000003}]
-  assert.deepEqual(categories(profile), ['意式','低压','恒压'])
+  assert.deepEqual(categories(profile), ['意式','控压','低压','恒压'])
   profile.steps = [fill,{pump:'flow',flow:3}]
   assert.deepEqual(categories(profile), ['意式','控流'])
+  assert.deepEqual(categories({...profile,beverage_type:'cleaning'}),['清洁'])
+})
+
+test('draft summary covers every workflow patch including a loaded plan and changes with no editable field',()=>{
+  const demo=new Demo(()=>{})
+  const plan=planOf(demo.workflow)
+  const edits=new DraftEdits(plan)
+  const summary=()=>edits.summary(demo.workflow,plan)
+  assert.equal(summary().rows.length,0)
+  rearrange(plan,0,'right')
+  assert.deepEqual(summary().rows.map(row=>row.key),['order'])
+  assert.deepEqual([...summary().stages],[0,1])
+  rearrange(plan,1,'left')
+  const added=rearrange(plan,1,'copy')
+  edits.capture(plan.profile.steps[added],plan.profile.steps[1])
+  assert.deepEqual(summary().rows.map(row=>row.key),['added'])
+  rearrange(plan,added,'remove')
+  assert.equal(summary().rows.length,0)
+  rearrange(plan,0,'remove')
+  assert.deepEqual(summary().rows.map(row=>row.key),['removed'])
+  const loaded=planOf({...demo.workflow,profile:demo.library[1].profile})
+  const selection=new DraftEdits(loaded)
+  assert.deepEqual(selection.changes(loaded),[])
+  assert.deepEqual(selection.summary(demo.workflow,loaded).rows.map(row=>row.key),['profile'])
+  const history=planOf(demo.workflow)
+  Object.assign(history,{dose:17,weight:34})
+  Object.assign(history.context,{coffeeName:'Other',beanBatchId:'new',grinderId:'g',grinderSetting:'4.1'})
+  const restored=new DraftEdits(history)
+  const changes=restored.summary(demo.workflow,history).rows
+  assert.deepEqual(changes.map(row=>row.key),['dose','weight','beans','grinder'])
+  for (const row of changes) row.revert()
+  assert.deepEqual(patchOf(demo.workflow,history),{})
+  assert.equal(restored.summary(demo.workflow,history).rows.length,0)
+  for (const key of Object.keys(history.context)) {
+    const draft=planOf(demo.workflow)
+    draft.context[key]='new'
+    assert.ok(new DraftEdits(draft).summary(demo.workflow,draft).rows.length,key)
+  }
+  history.profile.notes='Changed'
+  assert.equal(restored.summary(demo.workflow,history).rows.length,1)
+  const swapped=planOf(demo.workflow)
+  swapped.profile.steps[0].seconds=8
+  const sameTitle=new DraftEdits(swapped).summary(demo.workflow,swapped)
+  assert.equal(sameTitle.rows.length,1)
+  assert.equal(sameTitle.rows[0].index,0)
+  assert.equal(sameTitle.rows[0].label,'最长时长')
+  assert.equal(sameTitle.rows[0].to,'5 s')
+  assert.equal(sameTitle.rows[0].from,'8 s')
+  assert.equal(sameTitle.rows[0].revert,undefined)
+  assert.deepEqual([...sameTitle.stages],[0])
 })
 
 test('translate numbered stages and scans without renaming custom recipes', () => {
@@ -227,6 +327,13 @@ test('idle frames redraw only for visible changes while live frames always redra
   host.scale.weight = 1.03
   host.snapshot.mixTemperature = 92.02
   assert.equal(idleReadings(host,2),initial)
+  host.snapshot.targetMixTemperature = 94
+  assert.notEqual(idleReadings(host,2),initial)
+  host.snapshot.targetMixTemperature = 93.04
+  const sameTarget = idleReadings(host,2)
+  host.snapshot.targetMixTemperature = 92.96
+  assert.notEqual(idleReadings(host,2),sameTarget)
+  delete host.snapshot.targetMixTemperature
   host.scale.weight = 1.2
   assert.notEqual(idleReadings(host,2),initial)
   host.pending = 'start'

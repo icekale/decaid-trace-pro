@@ -38,3 +38,78 @@ test('curve handles use the shared 44px touch minimum in every layout', () => {
   assert.equal(minimum[1], 'var(--touch)')
   assert.equal(minimum[2], 'var(--touch)')
 })
+
+test('live replay provides a full-size return button and keeps the live summary in the editor', () => {
+  const button = css.match(/#returnLive\s*\{([^}]+)\}/)[1]
+  assert.match(button, /min-width:\s*var\(--touch\)/)
+  assert.match(button, /min-height:\s*var\(--touch\)/)
+  assert.doesNotMatch(css, /\.screen\.editing \.summary[^{]*\{[^}]*display:\s*none/)
+})
+
+test('milestones and replay have separate 44px targets and a visible selection on a single mobile strip',()=>{
+  for (const selector of ['#events button','.screen .stage-times #history']) {
+    const rule=css.split(selector+' {').slice(1).map(block=>block.split('}')[0])
+    assert.ok(rule.some(body=>body.includes('min-width:var(--touch)') && body.includes('min-height:var(--touch)')),selector)
+  }
+  assert.doesNotMatch(css,/#(?:events button|history)\s*\{[^}]*min-height:(?:1\d|2\d|3\d)px/)
+  assert.match(css,/#events button\[aria-pressed=true\]\s*\{[^}]*box-shadow/)
+  const phone=[...css.matchAll(/@container\s*\(max-width:599px\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)].map(match=>match[1]).join(' ')
+  assert.match(phone,/\.screen\[data-layout=simple\]\.brewing #shortcuts[^{}]*\{[^}]*display:none/)
+  assert.match(phone,/#milestones\s*\{[^}]*white-space:nowrap[^}]*overflow-x:auto/)
+  assert.doesNotMatch(phone,/#durations:not\(:empty\)\s*\{[^}]*display:block/)
+})
+
+test('tool groups and layer buttons retain feedback and full-strength readings when toggled off',()=>{
+  assert.match(css,/#tools button[^{}]*\{[^}]*border:1px solid/)
+  assert.match(css,/#tools \[data-command=tare\][^{]*\{[^}]*margin-inline/)
+  assert.match(css,/#tools button:enabled:active[^{}]*\{[^}]*box-shadow/)
+  assert.match(css,/button\[data-layer\]:active\s*\{[^}]*box-shadow/)
+  assert.match(css,/button\[data-layer\]\[aria-pressed=false\][^{]*\{[^}]*dashed/)
+  assert.doesNotMatch(css,/\[data-layer\]\[aria-pressed=false\] (?:b|\.value)\s*\{/)
+  assert.match(css,/\.numbers\[data-control=flow\][^{]*\{[^}]*var\(--inlet\)/)
+  assert.match(css,/\.numbers\[data-control=pressure\][^{]*\{[^}]*var\(--pressure\)/)
+})
+
+function palette(theme, layout) {
+  const colors = {}
+  const screen = '.screen[data-layout=' + layout + ']'
+  const day = '#instrument[data-theme=day] '
+  const selectors = ['.screen',screen]
+  if (theme === 'day') selectors.push(day+'.screen',day+screen)
+  for (const selector of selectors) {
+    for (const [,rule,body] of css.matchAll(/^([^{}\n]+)\{([^{}]+)\}/gm)) {
+      if (rule.trim() !== selector) continue
+      for (const [,key,hex] of body.matchAll(/--(\w+):\s*#([\da-f]{6})\b/gi)) {
+        colors[key] = hex.match(/../g).map(value=>parseInt(value,16))
+      }
+    }
+  }
+  return colors
+}
+
+test('demo, reference and stop status use colors independent of draft and yield', () => {
+  assert.doesNotMatch(css, /[^{}]*(?:#demo|#ghost|\.demoing|#stopStatus)[^{}]*\{[^{}]*var\(--(?:draft|draftBg|weight)\)/)
+  assert.match(css, /#workbar #ghost::before\s*\{[^}]*dotted/)
+  assert.match(css, /#weightBar\s*\{[^}]*background:var\(--weight\)/)
+})
+
+for (const theme of ['night','day']) for (const layout of ['pro','classic','simple']) {
+  test(theme+' '+layout+' demo, reference, stop status and draft text meet 4.5:1 contrast', () => {
+    const colors = palette(theme,layout)
+    const pairs = [['draft','draftBg']]
+    for (const selector of ['#workbar #demo','#demoBadge','#workbar #ghost','#stopStatus','#returnLive']) {
+      const rule = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].find(([,selectors,body])=>
+        selectors.split(',').some(item=>item.trim() === selector) && body.includes('background:'))
+      assert.ok(rule,selector)
+      const foreground = rule[2].match(/\bcolor:\s*var\(--(\w+)\)/)[1]
+      const background = rule[2].match(/\bbackground:\s*var\(--(\w+)\)/)[1]
+      pairs.push([foreground,background])
+    }
+    for (const [foreground,background] of pairs) {
+      const a = luminance(colors[foreground]) + .05
+      const b = luminance(colors[background]) + .05
+      const ratio = Math.max(a/b,b/a)
+      assert.ok(ratio >= 4.5, foreground+' on '+background+' is '+ratio.toFixed(3)+':1')
+    }
+  })
+}
