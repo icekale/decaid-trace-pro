@@ -285,11 +285,11 @@ export function shotChart(ui,panel,shot) {
   }
 }
 
-export function compareShots(ui,a,b,comparison,back,coach) {
+export function compareShots(ui,a,b,comparison,back,coach,backLabel=t('返回历史')) {
   const {append,button,sheet} = ui
   const panel = sheet('pair',t('两杯对比'))
   if (!panel) return
-  button(panel,t('返回历史'),back)
+  button(panel,backLabel,back)
   const shots = [a,b]
   for (const [i,shot] of shots.entries()) {
     const name = (i ? 'B · ' : 'A · ')+shortName(shot.title)+' · '+new Date(shot.record.timestamp).toLocaleString(dateLocale())

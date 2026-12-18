@@ -7,20 +7,19 @@ import { spokenFields } from './dictation.js'
 
 const join = parts=>parts.filter(Boolean).join(' · ')
 const seconds = value=>Number.isFinite(value) ? pretty(value)+' s' : '—'
-const labels = ()=>({classic:shortName('Classic Italian espresso'),gentle:t('温和香甜'),adaptive:shortName('Adaptive v3'),e61:t('E61 降压')})
-const roastLabels = ()=>({'medium-light':t('中浅烘焙'),medium:t('中度烘焙'),'medium-dark':t('中深烘焙')})
+const roastLabels = ()=>({light:t('浅烘焙'),'medium-light':t('中浅烘焙'),medium:t('中度烘焙'),'medium-dark':t('中深烘焙'),dark:t('深烘焙')})
 const tasteLabels = ()=>({repeat:t('满意，想复现'),adjust:t('还想调'),ok:t('还行')})
 const speedLabels = ()=>({fast:t('偏快'),right:t('刚好'),slow:t('偏慢')})
 
 function guide(facts,observation) {
   if (observation.excluded || !facts.usable) return t('已排除。保留原始记录，跳过调磨建议。')
   if (facts.conflict) return t('段号和目标不一致，请核对原始曲线。')
-  if (facts.phaseStart==null) return t('主段证据不足，先对照时间和原始曲线。')
+  if (facts.family && facts.phaseStart==null) return t('主段证据不足，先对照时间和原始曲线。')
   if (facts.family==='adaptive') return t('先看加压末尾的进水，再看控流起点和压力响应。杯流由秤测量。')
   if (facts.family==='classic') return t('对照 9 bar 保压段的进水和杯流，再看压力能否跟上目标。')
   if (facts.family==='gentle') return t('先看 6 bar 保压时杯流是否已加快，再看降压走了多久。')
-  if (facts.family==='e61') return t('先看 8.4 bar 保压。6 bar 是完整降压段的终点。')
-  return t('先对齐同一阶段，再比较压力、进水和杯流。')
+  if (facts.family==='overall') return t('先看 8.4 bar 保压。6 bar 是完整降压段的终点。')
+  return t('此曲线使用通用读图。对照同一阶段的压力、进水和杯流。')
 }
 
 function nextStep(facts,observation) {
@@ -84,7 +83,7 @@ function displayWindow(ui,container,window,inspect) {
 
 function reviewCard(ui,container,shot,facts,observation,inspect,roast) {
   const {append,button}=ui
-  const heading = join([labels()[facts.family],observation.bag,roastLabels()[observation.roast] || roast,
+  const heading = join([shortName(shot.title),observation.bag,roastLabels()[roastLevel(observation.roast || roast)] || roast,
     tasteLabels()[observation.taste],speedLabels()[observation.speed]])
   if (heading) append('h3',heading,container)
   append('strong',timing(facts),container)
@@ -103,7 +102,7 @@ function reviewCard(ui,container,shot,facts,observation,inspect,roast) {
     append('p',t('加压末进水 {inlet} → 控流起点目标 {target} mL/s',{inlet:pretty(inlet),target:pretty(target)}),container)
     append('small',t('控流段')+' '+seconds(facts.duration-facts.phaseStart),container)
   }
-  if (facts.family==='gentle' || facts.family==='e61') {
+  if (facts.family==='gentle' || facts.family==='overall') {
     const drop=facts.decline
     append('p',drop ? join([t('降压')+' '+seconds(drop.seconds),t('目标压力')+' '+pretty(drop.target)+' bar',t('压力')+' '+pretty(drop.pressure)+' bar']) : t('未确认进入降压段。'),container)
   }
@@ -122,7 +121,8 @@ function selectField(ui,parent,label,choices) {
   const row=ui.append('label','',parent,'form-row')
   ui.append('span',label,row)
   const field=ui.append('select','',row,'entry')
-  for (const [key,text] of Object.entries({'':'—',...choices})) ui.append('option',text,field).value=key
+  ui.append('option','—',field).value=''
+  for (const [key,text] of Object.entries(choices)) ui.append('option',text,field).value=key
   return field
 }
 
@@ -227,31 +227,36 @@ function isFavorite(earlier,current) {
     !!earlier.batch && earlier.batch===current.batch && !!earlier.recipe && earlier.recipe===current.recipe
 }
 
-function chartRows(ui,panel,rows,back,openShot,compare,signal,summaryFor) {
+function chartRows(ui,panel,state,back,openShot,compare,summaryFor) {
   const {append,button}=ui
+  const {rows,picked}=state
   const filters=append('div','',panel,'brew-fields')
-  const profiles=labels()
-  for (const row of rows) {
-    row.profile=row.facts.family || 'custom:'+row.title
-    if (!row.facts.family) profiles[row.profile]=row.title
-  }
-  const profile=selectField(ui,filters,t('曲线名称'),profiles)
-  const roast=selectField(ui,filters,t('烘焙程度'),roastLabels())
+  const profiles=new Map()
+  const roasts=new Map(Object.entries(roastLabels()))
   const batches=new Map()
-  for (const row of rows) if (row.batch) batches.set(row.batch,row.name)
+  for (const row of rows) {
+    if (row.profile) profiles.set(row.profile,row.title)
+    if (row.roast && !roasts.has(row.roast)) roasts.set(row.roast,row.roast)
+    if (row.batch) batches.set(row.batch,row.name)
+  }
+  const profile=selectField(ui,filters,t('曲线名称'),Object.fromEntries(profiles))
+  const roast=selectField(ui,filters,t('烘焙程度'),Object.fromEntries(roasts))
   const batch=selectField(ui,filters,t('豆批次'),Object.fromEntries(batches))
+  if (profiles.has(state.profile)) profile.value=state.profile
+  if (roasts.has(state.roast)) roast.value=state.roast
+  if (batches.has(state.batch)) batch.value=state.batch
   const summary=append('p','',panel)
   const actions=append('div','',panel,'filters')
-  const picked=new Set()
   let pending,favorite,latest
   const pair=button(actions,t('两杯对比'),()=>compareRows([...picked]))
   const favoritePair=button(actions,t('对比同批满意杯'),()=>compareRows([favorite,latest],true))
   async function compareRows(entries,automatic=false) {
-    if (signal.aborted || pending || !entries[0] || !entries[1]) return
-    pending=entries
+    if (pending || !entries[0] || !entries[1] || !panel.isConnected || ui.gateway.canStop || document.hidden) return
+    pending=new AbortController()
+    const {signal}=pending
     pair.disabled=favoritePair.disabled=true
     const shots=[]
-    const active=()=>panel.isConnected && !signal.aborted && !ui.gateway.canStop && !document.hidden && pending===entries
+    const active=()=>panel.isConnected && !signal.aborted && !ui.gateway.canStop && !document.hidden
     try {
       await readShots(ui.gateway,entries.map(row=>row.id),active,(record,i)=>{
         if (record) shots[i]=analyze(record)
@@ -261,7 +266,8 @@ function chartRows(ui,panel,rows,back,openShot,compare,signal,summaryFor) {
       const changed=entries.some((row,i)=>!fresh[i]?.included || fresh[i].timestamp!==row.timestamp ||
         fresh[i].batch!==row.batch || fresh[i].recipe!==row.recipe)
       if (changed || automatic && !isFavorite(fresh[0],fresh[1])) throw Error(t('记录已更新，请重新打开。'))
-      compare(shots[0],shots[1],back)
+      for (const [i,row] of entries.entries()) Object.assign(row,fresh[i])
+      compare(shots[0],shots[1],()=>back())
     } catch (error) { if (active()) ui.error(panel,error) }
     finally { if (active()) refresh() }
   }
@@ -269,17 +275,19 @@ function chartRows(ui,panel,rows,back,openShot,compare,signal,summaryFor) {
   const pages=append('div','',panel,'filters')
   const picks=new Map()
   function refresh() {
+    pending?.abort()
     pending=null
     for (const [row,node] of picks) {
       const index=[...picked].indexOf(row)
       node.textContent=index<0?t('选择对比'):index===0?'A':'B'
       node.setAttribute('aria-pressed',index>=0)
     }
-    pair.disabled=signal.aborted || picked.size!==2
+    pair.disabled=picked.size!==2
     favoritePair.hidden=!favorite
-    favoritePair.disabled=signal.aborted || !favorite
+    favoritePair.disabled=!favorite
   }
-  signal.addEventListener('abort',refresh,{once:true})
+  panel.dispose=()=>pending?.abort()
+  panel.interrupt=refresh
   function render(offset=0) {
     chart.replaceChildren()
     pages.replaceChildren()
@@ -287,6 +295,7 @@ function chartRows(ui,panel,rows,back,openShot,compare,signal,summaryFor) {
     const filtered=rows.filter(row=>(!profile.value || profile.value===row.profile) &&
       (!roast.value || roast.value===row.roast) && (!batch.value || batch.value===row.batch))
     const valid=filtered.filter(row=>row.included)
+    for (const row of picked) if (!valid.includes(row)) picked.delete(row)
     const average=valid.length ? valid.reduce((sum,row)=>sum+row.facts.duration,0)/valid.length : null
     const maximum=valid.reduce((max,row)=>Math.max(max,row.facts.duration),1)
     summary.textContent=join([countLabel(valid.length,'杯')+' / '+countLabel(filtered.length,'杯'),t('平均')+' '+seconds(average),t('首滴')+' → '+t('出液时长')])
@@ -298,12 +307,14 @@ function chartRows(ui,panel,rows,back,openShot,compare,signal,summaryFor) {
       break
     }
     const size=40
+    offset=Math.min(offset,Math.max(0,Math.floor((filtered.length-1)/size)*size))
+    Object.assign(state,{profile:profile.value,roast:roast.value,batch:batch.value,offset})
     for (const row of filtered.slice(offset,offset+size)) {
       const {id,facts,observation}=row
       const line=append('div','',chart,'brew-row')
       const view=button(line,'',()=>openShot(id,false,'',null,back),'brew-open')
       append('strong',join([seconds(facts.duration),row.title,!row.included && t('已排除')]),view)
-      append('small',join([row.date,row.name,roastLabels()[row.roast],row.setting,tasteLabels()[observation.taste],speedLabels()[observation.speed]]),view)
+      append('small',join([row.date,row.name,roasts.get(row.roast),row.setting,tasteLabels()[observation.taste],speedLabels()[observation.speed]]),view)
       if (row.included) {
         const bar=append('span','',view,'brew-bar')
         bar.style.width=facts.duration/maximum*100+'%'
@@ -333,7 +344,7 @@ function chartRows(ui,panel,rows,back,openShot,compare,signal,summaryFor) {
     if (filtered.length>size) actions.scrollIntoView({block:'start'})
   }
   filters.addEventListener('change',()=>{picked.clear();render()})
-  render()
+  render(state.offset)
 }
 
 function traceDelta(a,b) {
@@ -508,57 +519,70 @@ export function shotCoach(ui,date,openShot,compare) {
     const observation=log.read(record)
     const {beanBatchId:batchId,coffeeName}=plan.context
     const batch=batchId ? 'id:'+batchId : observation.bag ? 'bag:'+observation.bag : ''
-    return {id:record.id,title:shortName(shot.title),timestamp:Date.parse(record.timestamp),date:date(record.timestamp),
-      facts,batchId,batch,name:batchId ? coffeeName : observation.bag,setting:settingLine(plan.context,observation),
+    return {id:record.id,profile:shot.title,title:shortName(shot.title),timestamp:Date.parse(record.timestamp),date:date(record.timestamp),
+      facts,batchId,batch,coffee:batchId ? coffeeName : observation.bag,setting:settingLine(plan.context,observation),
       observation:confirmedFeedback(observation),included:facts.usable && !observation.excluded,recipe:recipeKey(shot)}
   }
 
-  async function dashboard(ids,back,selected=false) {
+  async function dashboard(ids,back,selected=false,state) {
     const panel=ui.sheet('brewHistory',t('分析中心'))
     if (!panel) return
     button(panel,selected?t('返回选择'):t('返回历史'),back)
-    const reload=()=>dashboard(ids,back,selected)
     const wait=append('p','',panel)
     const scope=selected?t('已选 {n} 杯',{n:ids.length}):t('本页 {n} 杯',{n:ids.length})
     wait.textContent=scope
-    let loaded=0
-    const controller=new AbortController()
-    const {signal}=controller
-    const active=()=>!signal.aborted && panel.isConnected && !gateway.canStop && !document.hidden
-    panel.dispose=()=>controller.abort()
-    panel.interrupt=()=>{
-      if (signal.aborted) return
-      controller.abort()
-      wait.replaceChildren()
-      button(wait,t('重新读取'),reload)
-    }
-    const rows=[]
-    try {
-      await readShots(gateway,ids,active,(record)=>{
-        wait.textContent=join([scope,t('读取中…')+' '+(++loaded)+' / '+ids.length])
-        if (record) rows.push(summaryFor(analyze(record)))
-      },signal)
-      if (!active()) return
-      const batches=new Map()
-      if (rows.some(row=>row.batchId)) {
-        const list=await gateway.request('bean-batches','GET',undefined,5000,signal).catch(()=>[])
-        if (!active()) return
-        if (Array.isArray(list)) for (const batch of list) batches.set(batch.id,batch)
+    if (!state) {
+      const controller=new AbortController()
+      const {signal}=controller
+      const active=()=>!signal.aborted && panel.isConnected && !gateway.canStop && !document.hidden
+      panel.dispose=()=>controller.abort()
+      panel.interrupt=()=>{
+        if (signal.aborted) return
+        controller.abort()
+        wait.replaceChildren()
+        button(wait,t('重新读取'),()=>dashboard(ids,back,selected))
       }
-      for (const row of rows) {
-        const info=batches.get(row.batchId)
-        row.roast=row.observation.roast || roastLevel(info?.roastLevel)
-        if (row.batchId) row.name=join([row.name,info?.roastDate?.slice(0,10),String(row.batchId).slice(-6)])
+      state={rows:[],batches:new Map(),picked:new Set()}
+      let loaded=0
+      try {
+        await readShots(gateway,ids,active,record=>{
+          wait.textContent=join([scope,t('读取中…')+' '+(++loaded)+' / '+ids.length])
+          if (record) state.rows.push(summaryFor(analyze(record)))
+        },signal)
+        if (!active()) return
+        if (state.rows.some(row=>row.batchId)) {
+          const list=await gateway.request('bean-batches','GET',undefined,5000,signal).catch(()=>[])
+          if (!active()) return
+          if (Array.isArray(list)) for (const batch of list) state.batches.set(batch.id,batch)
+        }
+      } catch (error) {
+        if (active()) ui.error(panel,error)
+        return
       }
       wait.textContent=scope
-      if (rows.length<ids.length) append('p',t('部分记录读取失败，请返回选择后重试。'),panel)
-      rows.sort((a,b)=>a.timestamp-b.timestamp)
-      chartRows(ui,panel,rows,reload,openShot,compare,signal,summaryFor)
-    } catch (error) { if (active()) ui.error(panel,error) }
+    }
+    const {rows,batches}=state
+    for (const row of rows) {
+      const info=batches.get(row.batchId)
+      row.roast=row.observation.roast || roastLevel(info?.roastLevel) || String(info?.roastLevel || '').trim()
+      row.name=row.batchId ? join([row.coffee,info?.roastDate?.slice(0,10),String(row.batchId).slice(-6)]) : row.coffee
+    }
+    if (rows.length<ids.length) append('p',t('部分记录读取失败，请返回选择后重试。'),panel)
+    rows.sort((a,b)=>a.timestamp-b.timestamp)
+    function resume(shot,batch) {
+      if (shot) {
+        const row=rows.find(item=>item.id===shot.record.id)
+        if (row) Object.assign(row,summaryFor(shot))
+        if (batch?.id) batches.set(batch.id,batch)
+      }
+      dashboard(ids,back,selected,state)
+    }
+    chartRows(ui,panel,state,resume,openShot,compare,summaryFor)
   }
   function remove(id) {
     log.remove(id)
     if (saved?.id===id) resetReview()
   }
-  return {attach,pair,phaseOffsets,dashboard,resetReview,autoReview,savedRecord,remove}
+  const markedForRepeat=record=>log.read(record).taste==='repeat'
+  return {attach,pair,phaseOffsets,dashboard,resetReview,autoReview,savedRecord,remove,markedForRepeat}
 }

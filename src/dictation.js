@@ -1,9 +1,20 @@
+import { roastLevel } from './espresso.js'
+
+const traditional = {
+  點:'点',轉:'转',兩:'两',調:'调',從:'从',換:'换',淺:'浅',這:'这',個:'个',還:'还',剛:'刚',覺:'觉',
+  實:'实',際:'际',記:'记',試:'试',適:'适',應:'应',線:'线',極:'极',為:'为',設:'设',時:'时',動:'动',
+  計:'计',劃:'划',沒:'没',確:'确',間:'间',會:'会',約:'约',許:'许',備:'备',過:'过',較:'较',繼:'继',續:'续',細:'细',嗎:'吗'
+}
 const numerals = '0-9零〇一二三四五六七八九十百千万两'
 const readout = '['+numerals+']+(?:[.点]['+numerals+']+)?'
+const correction = '(?:调(?:细|粗|高|低|整)|调|改|换)(?:至|回|成|为|到)'
+const correctionPause = new RegExp('(['+numerals+'](?:转|rpm)?)\\s*,\\s*(?=(?:又|再)?'+correction+')','g')
+const superseded = new RegExp('(?:从|由)?'+readout+'(?:转(?!速)|rpm)?(?:又|再)?'+correction+'了?','g')
 const label = '(?:研磨刻度|研磨度?|磨豆刻度|刻度|磨到|磨回|调(?:细|粗)到|^(?:我|这杯|本杯|今天|这次|现在|已经|刚才)*调回)'
-const assignment = '(?:(?:从'+readout+'转?)?(?:也)?(?:是|还是|为|用了|用|在|到|调到|设在|设为|调回)?了?)'
-const dial = new RegExp(label+assignment+'('+readout+')(?!['+numerals+'.点秒克度号毫巴摄]|转(?!速)|rpm|bar|ml)','g')
-const motor = new RegExp('(?:转速'+assignment+'('+readout+')|('+readout+')(?:转(?!速)|rpm))','g')
+const assignment = '也?(?:是|还是|为|用了|用|在|到|设在|设为|'+correction+')?了?'
+const complete = '(?!['+numerals+'.点]|转(?!速)|rpm|(?:又|再)?(?:调|改|换))'
+const dial = new RegExp(label+assignment+'('+readout+')'+complete+'(?![秒克度号毫巴摄]|bar|ml)','g')
+const motor = new RegExp('(?:转速'+assignment+'('+readout+')(?:转(?!速)|rpm)?|('+readout+')(?:转(?!速)|rpm))'+complete,'g')
 const ambiguous = new RegExp(label+'(?:是|为|用了|用|在|了)?'+readout+'(?:转(?!速)|rpm)')
 
 function spokenNumber(value) {
@@ -35,9 +46,12 @@ function spokenNumber(value) {
 export function spokenFields(value) {
   const candidates = {grind:new Set(),rpm:new Set(),speed:new Set(),taste:new Set(),roast:new Set()}
   const cleaned = value.slice(0,2000)
+    .replace(/[\u3400-\u9fff]/g,char=>traditional[char] || char)
     .replace(/(转速\s*\d{1,2}),(?=\d{3}(?:\D|$))/g,'$1')
     .replace(/((?:刻度|研磨度?)\s*\d+),(\d{1,4})(?=\s*[,，。\n]|$)/g,'$1.$2')
     .normalize('NFKC').toLowerCase()
+    .replace(correctionPause,'$1')
+    .replace(/\?/g,'吗,')
     .replace(/(如果|假如|要是)(这杯|这一杯|本杯|今天|这次)/g,'$1')
     .replace(/([0-9零〇一二三四五六七八九十百千万两])\s+(?=[0-9零〇一二三四五六七八九十百千万两]+\s*(?:转(?!速)|rpm))/g,'$1,')
   const parts = cleaned.split(/[,，。！？!?;；、\n]+|(?=下一杯|下杯|下次|明天|今天|这杯|这一杯|本杯|这次|现在|实际用了|我想试|打算)/g)
@@ -51,12 +65,12 @@ export function spokenFields(value) {
     recent.push(key)
   }
   for (const part of parts) {
-    const text = part.replace(/\s+/g,'')
+    const text = part.replace(/\s+/g,'').replace(superseded,'')
     if (!text) continue
     if (/^(今天|这杯|这一杯|这次|本杯|实际用了|现在|口感|喝起来|味道)/.test(text)) context='now'
     if (/^我?(昨天|前天|上回|上次|上一杯|上杯|之前)/.test(text)) context='history'
-    if (/是不是|会不会|会怎样|会怎么样|能不能|要不要|如果|假如|要是|有没有|几号刻度/.test(text)) context='question'
-    if (/下次|下一杯|下杯|下一把|改天|明天|准备|打算|计划|想试|试试|想调|想磨|建议|希望|想让|想把|考虑试|想用/.test(text)) context='plan'
+    if (/吗|是不是|会不会|会怎样|会怎么样|能不能|要不要|如果|假如|要是|有没有|几号刻度/.test(text)) context='question'
+    if (/下次|下一杯|下杯|下一把|改天|明天|准备|打算|计划|想试|试试|想调|想磨|建议|希望|想让|想把|考虑试|想用/.test(text.replace(/还想调$/,''))) context='plan'
     if (context!=='now') continue
     if (/不确定|记不清|记不得|忘了|先留空|不记得/.test(text)) {
       const keys=[]
@@ -78,9 +92,8 @@ export function spokenFields(value) {
     if (/^(还行|还可以)|(?:喝起来|味道|口感|这杯|喝着|感觉)(?:也|挺)?(?:还行|还可以|一般般)/.test(clause)) candidates.taste.add('ok')
     if (/还想再?调|想继续调/.test(clause)) candidates.taste.add('adjust')
     if (!/烘焙v[23]|自适应|曲线|配方/.test(clause)) {
-      if (clause.includes('中浅烘')) candidates.roast.add('medium-light')
-      if (clause.includes('中度烘')) candidates.roast.add('medium')
-      if (clause.includes('中深烘')) candidates.roast.add('medium-dark')
+      for (const match of clause.matchAll(/(?:^|[^极超特偏中])((?:中[浅深]?|浅|深)度?烘焙?)/g)) candidates.roast.add(roastLevel(match[1]))
+      for (const match of clause.matchAll(/(?:^|[^a-z])((?:medium[-_]?(?:light|dark)|light|medium|dark)roast)\b/g)) candidates.roast.add(roastLevel(match[1]))
     }
   }
   const result={}

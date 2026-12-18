@@ -39,7 +39,7 @@ export function journal(ui) {
   const best = new Map()
   const coach = shotCoach(ui,date,shot,compare)
   function compare(a,b,back=list) {
-    compareShots(ui,a,b,comparison,back,coach)
+    compareShots(ui,a,b,comparison,back,coach,back===list?t('返回历史'):t('分析中心'))
   }
   try {
     if (!gateway.demo) {
@@ -55,7 +55,7 @@ export function journal(ui) {
     }
     return ids
   }
-  const cleanup = historyCleanup(ui,protectedShots,deleteShot)
+  const cleanup = historyCleanup(ui,protectedShots,deleteShot,coach.markedForRepeat)
 
   function item(container, title, description, click, value = '', meta = '') {
     const row = button(container, '', click, 'journal-row')
@@ -376,14 +376,14 @@ export function journal(ui) {
       refresh()
     })
     const download = button(bar,t('导出所选'),()=>exportSelected(selected))
-    const analyze = button(bar,t('分析所选'),()=>coach.dashboard([...selected.keys()],()=>showHistory(selected),true))
+    const analyzeSelected = button(bar,t('分析所选'),()=>coach.dashboard([...selected.keys()],()=>showHistory(selected),true))
     button(bar,t('取消'),list)
     const remove = button(bar,t('删除'),()=>confirmDelete(selected),'delete-shots')
     function refresh() {
       count.textContent = t('已选 {n} 杯',{n:selected.size})
       all.disabled = !rows.size
       all.textContent = rows.size && allSelected() ? t('取消全选本页') : t('全选本页')
-      analyze.disabled = download.disabled = remove.disabled = !selected.size
+      analyzeSelected.disabled = download.disabled = remove.disabled = !selected.size
       for (const [record,row] of rows) row.setAttribute('aria-pressed',selected.has(record.id))
     }
     refresh()
@@ -582,16 +582,18 @@ export function journal(ui) {
     if (recap) { pick=null; filters={}; offset=0 }
     const panel = sheet('record',recap ? t('萃取总结') : t('萃取详情'))
     if (!panel) return
+    let data,batch
+    const goBack = ()=>back(data,batch)
     if (stockMessage) append('p',stockMessage,panel)
     if (recap) button(panel,t('收起'),close)
-    else button(panel,back===list?t('返回历史'):t('分析中心'),back)
+    else button(panel,back===list?t('返回历史'):t('分析中心'),goBack)
     try {
       const path = 'shots/'+id(shotId)
       const record = await request(path)
       if (!panel.isConnected) return
       if (record?.id!==shotId) throw Error(t('记录不存在'))
       const live = ui.recorder.shotId===shotId && ui.recorder.points.length && (recap || !record.measurements?.length)
-      const data = analyze(record,live ? ui.recorder : null)
+      data = analyze(record,live ? ui.recorder : null)
       const {plan,stats,points,dose,delta} = data
       if (!recap && pick && pick.record.id!==shotId) {
         const first = pick
@@ -632,7 +634,7 @@ export function journal(ui) {
       ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
       if (recap) tasteFeedback(panel,actions,form,notes,initialFeedback)
       const batchId = plan.context.beanBatchId
-      const batch = batchId ? await request('bean-batches/'+id(batchId)).catch(()=>null) : null
+      batch = batchId ? await request('bean-batches/'+id(batchId)).catch(()=>null) : null
       const bucket = batch?.beanId
       if (!panel.isConnected) return
       if (bucket && dose) {
@@ -678,7 +680,7 @@ export function journal(ui) {
         invalidateUsage(gateway)
         if (panel.isConnected) {
           if (recap) close()
-          else back()
+          else goBack()
           ui.notice(t('评分和笔记已保存。'))
         }
       })

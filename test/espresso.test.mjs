@@ -70,7 +70,7 @@ test('classic uses real pressure hold, scale flow and group sensor, without inve
   assert.equal(brewFacts(analyze(old)).family,'classic')
 })
 
-test('gentle and E61 use the observed decline, not a transient dip or nominal endpoint',()=>{
+test('gentle and best overall use the observed decline, not a transient dip or nominal endpoint',()=>{
   const record = sample(decline(),[[0,2,8],[1,4,8],[2,3,6],[3,10,6]])
   record.measurements.at(-8).machine.pressure=3.8
   const gentle = brewFacts(analyze(record))
@@ -80,18 +80,18 @@ test('gentle and E61 use the observed decline, not a transient dip or nominal en
   const early = sample([fill(20),...decline().slice(2)],[[0,3,4],[1,3,6],[2,13,6]])
   early.workflow.profile.steps[0].flow=4
   assert.equal(brewFacts(analyze(early)).family,'gentle')
-  const e61 = sample(decline(8.4,6,3.5),[[0,2,8],[1,2,8],[2,3,8.4],[3,7,8.4],[4,6,8]])
-  e61.measurements.at(-1).machine.pressure=7.9
-  const facts = brewFacts(analyze(e61))
-  assert.equal(facts.family,'e61')
+  const overall = sample(decline(8.4,6,3.5),[[0,2,8],[1,2,8],[2,3,8.4],[3,7,8.4],[4,6,8]])
+  overall.measurements.at(-1).machine.pressure=7.9
+  const facts = brewFacts(analyze(overall))
+  assert.equal(facts.family,'overall')
   assert.equal(facts.decline.start,14)
   assert.equal(facts.decline.seconds,5.75)
   assert.equal(facts.decline.target,8)
   assert.equal(facts.decline.pressure,7.9)
   assert.equal(facts.windows.at(-1).from,15)
-  e61.workflow.profile.title='Best overall pressure profile'
-  e61.workflow.profile.steps[4].pressure=7
-  assert.equal(brewFacts(analyze(e61)).family,null)
+  overall.workflow.profile.title='Best overall pressure profile'
+  overall.workflow.profile.steps[4].pressure=7
+  assert.equal(brewFacts(analyze(overall)).family,null)
 })
 
 test('adaptive v3 aligns the post-pressurization inlet target, including collapsed legacy frames',()=>{
@@ -300,4 +300,41 @@ test('spoken observations distinguish past, plans, uncertainty, roast names and 
   assert.equal(spokenFields('中度烘焙 V3，满意想复现').roast,undefined)
   assert.equal(spokenFields('满意，想复现').taste,undefined)
   assert.equal(spokenFields('感觉不快，转速没动').rpm,undefined)
+})
+
+test('spoken readings keep traditional decimals and the final value of explicit corrections',()=>{
+  assert.deepEqual(spokenFields('刻度四點三，八百轉'),{grind:'4.3',rpm:'800'})
+  assert.deepEqual(spokenFields('刻度十二點五'),{grind:'12.5'})
+  assert.deepEqual(spokenFields('研磨刻度二十三點零五'),{grind:'23.05'})
+  for (const phrase of ['刻度12调到11','刻度12改成11','刻度由12调到11','刻度十二換成十一','刻度12，调回了11']) {
+    assert.deepEqual(spokenFields(phrase),{grind:'11'},phrase)
+  }
+  assert.deepEqual(spokenFields('這杯刻度從4.20調到4.10，轉速從八百轉調到九百轉，還想調'),{grind:'4.10',rpm:'900',taste:'adjust'})
+  assert.deepEqual(spokenFields('轉速兩千改成一千兩百，刻度十三調到十二又調回十三'),{grind:'13',rpm:'1200'})
+  assert.deepEqual(spokenFields('刻度12调整到11，轉速九百轉調高到一千轉'),{grind:'11',rpm:'1000'})
+  for (const phrase of ['刻度12改成','刻度12换成多少忘了','刻度12调到11或10','刻度十二調細一點','下次刻度12改成11',
+    '轉速八百轉改成','轉速八百轉調高','转速900 rpm 改高一点','刻度12调到11？','刻度四點二改成四點一嗎']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+})
+
+test('five roast levels round-trip without leaking free text or treating profile names as roast observations',()=>{
+  const levels={
+    light:['light','Light roast','浅烘','浅度烘焙','淺烘焙'],
+    'medium-light':['medium-light','Medium light roast','中浅烘','中淺烘焙'],
+    medium:['medium','medium roast','中烘','中度烘焙'],
+    'medium-dark':['medium-dark','medium-dark roast','中深烘焙'],
+    dark:['dark','dark roast','深烘','深度烘焙']
+  }
+  for (const [roast,labels] of Object.entries(levels)) {
+    assert.deepEqual(confirmedFeedback({roast}),{roast})
+    for (const label of labels) {
+      assert.equal(roastLevel(label),roast,label)
+      if (/烘|roast/.test(label)) assert.equal(spokenFields('这杯'+label).roast,roast,label)
+    }
+  }
+  assert.deepEqual(confirmedFeedback({roast:'personal blend'}),{})
+  for (const phrase of ['淺烘焙或深烘焙','中度烘焙 V3','自適應淺烘焙曲線','極深烘焙','very dark roast']) {
+    assert.equal(spokenFields(phrase).roast,undefined,phrase)
+  }
 })

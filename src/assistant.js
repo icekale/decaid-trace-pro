@@ -3,7 +3,7 @@ import { audioRequest, endpoint, messageRequest, providers, sendRequest } from '
 
 const protocols = {responses:'OpenAI Responses',chat:'Chat Completions',messages:'Claude Messages',transcribe:'Audio Transcriptions'}
 
-function serviceForm(ui,container,kind) {
+function serviceForm(ui,container,kind,transcription) {
   const {append,button,field}=ui
   const audio=kind==='audio'
   const form=append('div','',container,'api-config')
@@ -21,7 +21,7 @@ function serviceForm(ui,container,kind) {
   base.placeholder='https://relay.example/v1'
   const model=field(form,t('模型'),'')
   const token=field(form,t('临时令牌'),'','password')
-  token.autocomplete='off'
+  token.autocomplete='one-time-code'
   for (const input of [model,base,token]) {
     input.spellcheck=false
     input.autocapitalize='off'
@@ -51,19 +51,20 @@ function serviceForm(ui,container,kind) {
   append('p',t('令牌仅本页使用。测试、问答和转写可能计费。'),container)
   const actions=append('div','',container,'filters')
   const preview=append('pre','',container,'api-preview')
-  let transcript
-  const confirm=button(container,t('确认发送'),()=>send(pending,transcript),'emphasis')
+  const confirm=button(container,t('确认发送'),()=>send(pending),'emphasis')
   const cancel=button(container,t('取消'),()=>invalidate())
   const status=append('p','',container)
   status.setAttribute('role','status')
   const reply=append('p','',container,'api-reply')
   reply.setAttribute('aria-live','polite')
+  const accept=audio && button(container,t('追加转写'),()=>transcription.append(reply.textContent))
   let pending,controller
   function invalidate() {
     controller?.abort()
     controller=null
     pending=null
     confirm.hidden=preview.hidden=cancel.hidden=true
+    if (audio) accept.hidden=true
     preview.textContent=status.textContent=reply.textContent=''
     for (const node of actions.children) node.disabled=false
   }
@@ -87,8 +88,9 @@ function serviceForm(ui,container,kind) {
       confirm.scrollIntoView({block:'nearest'})
     } catch (error) { status.textContent=error.message }
   }
-  async function send(request,onText) {
+  async function send(request) {
     if (!request || controller || !container.isConnected || ui.gateway.canStop || document.hidden) return
+    const original=transcription?.target.value
     const current=new AbortController()
     controller=current
     status.textContent=t('读取中…')
@@ -101,8 +103,11 @@ function serviceForm(ui,container,kind) {
       if (current!==controller || !container.isConnected || document.hidden || ui.gateway.canStop) return
       const usage=result.tokens==null ? '' : ' · '+result.tokens+' tokens'
       status.textContent=request.model+usage
-      if (audio) onText(result.text)
-      else reply.textContent=result.text
+      if (audio && original===transcription.target.value) transcription.append(result.text)
+      else {
+        reply.textContent=result.text
+        if (audio) accept.hidden=false
+      }
     } catch (error) {
       if (current!==controller) return
       if ([401,403].includes(error.status)) token.value=''
@@ -128,7 +133,7 @@ function serviceForm(ui,container,kind) {
     try { send(messageRequest(route(),'Reply only OK.',[],true)) }
     catch (error) { status.textContent=error.message }
   })
-  return {actions,prepare,invalidate,close,transcribe:fn=>{transcript=fn}}
+  return {actions,prepare,invalidate,close}
 }
 
 export function assistant(ui) {
@@ -144,23 +149,22 @@ export function assistant(ui) {
     append('h3',t('转写录音'),panel)
     const source=field(panel,t('选择音频'),'','file')
     source.accept='audio/*'
-    const service=serviceForm(ui,panel,'audio')
+    const service=serviceForm(ui,panel,'audio',{target,append:appendTranscript})
     source.onchange=service.invalidate
-    target.addEventListener('input',service.invalidate)
     function close() {
       service.close()
       source.value=''
-      target.removeEventListener('input',service.invalidate)
       panel.remove()
       voice=null
     }
-    service.transcribe(text=>{
+    function appendTranscript(text) {
+      if (!text || !panel.isConnected || document.hidden || ui.gateway.canStop) return
       close()
       target.value=[target.value,text].filter(Boolean).join('\n')
       target.dispatchEvent(new window.Event('input',{bubbles:true}))
       target.focus()
       target.scrollIntoView({block:'nearest'})
-    })
+    }
     button(service.actions,t('预览请求'),()=>service.prepare(route=>audioRequest(route,source.files?.[0])))
     button(service.actions,t('收起'),close)
     voice={target,close,interrupt:()=>{service.close();source.value=''}}

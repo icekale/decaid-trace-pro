@@ -35,7 +35,7 @@ function profileFamily(steps) {
   if (classicPrefix && !end && (plateau(9,32,4.5) || start===1 && plateau(9,55,4.5))) return 'classic'
   if (end?.transition!=='smooth' || !close(end.seconds,30)) return null
   if ((declinePrefix || legacyGentle) && plateau(6,13,4) && pressure(end,4) && limited(end,4)) return 'gentle'
-  if (declinePrefix && plateau(8.4,7,3.5) && pressure(end,6) && limited(end,3.5)) return 'e61'
+  if (declinePrefix && plateau(8.4,7,3.5) && pressure(end,6) && limited(end,3.5)) return 'overall'
   return null
 }
 
@@ -171,7 +171,7 @@ export function brewFacts(shot) {
   const runs = stageRuns(points)
   const steps = plan.profile.steps
   const adaptive = family==='adaptive'
-  const declining = family==='gentle' || family==='e61'
+  const declining = family==='gentle' || family==='overall'
   const index = family ? steps.length-(declining?2:1) : steps.findIndex(s=>s?.pump==='pressure' && !s.exit && s.transition==='fast' && +s.seconds>4)
   const run = runs.find(row=>row.phase===index)
   if (!run || !confirmed(run,steps[index].pump) || points[run.start].gap) return facts
@@ -212,10 +212,12 @@ export function brewFacts(shot) {
 }
 
 export function roastLevel(value) {
-  const raw = String(value || '').trim().toLowerCase().replace(/[\s_-]/g,'')
-  if (/^(mediumlight|lightmedium|中浅烘?焙?|中淺烘?焙?)$/.test(raw)) return 'medium-light'
-  if (/^(medium|中度?烘?焙?)$/.test(raw)) return 'medium'
-  if (/^(mediumdark|darkmedium|中深烘?焙?)$/.test(raw)) return 'medium-dark'
+  const raw = String(value || '').toLowerCase().replace(/[\s_-]/g,'').replace('淺','浅')
+  if (/^(light(?:roast)?|浅度?(?:烘焙?)?)$/.test(raw)) return 'light'
+  if (/^((?:mediumlight|lightmedium)(?:roast)?|中浅度?(?:烘焙?)?)$/.test(raw)) return 'medium-light'
+  if (/^(medium(?:roast)?|中度?(?:烘焙?)?)$/.test(raw)) return 'medium'
+  if (/^((?:mediumdark|darkmedium)(?:roast)?|中深度?(?:烘焙?)?)$/.test(raw)) return 'medium-dark'
+  if (/^(dark(?:roast)?|深度?(?:烘焙?)?)$/.test(raw)) return 'dark'
   return ''
 }
 
@@ -257,7 +259,7 @@ export function confirmedFeedback(observation) {
   if (/^\d{1,5}$/.test(rpm) && +rpm>0) result.rpm=+rpm
   if (['ok','adjust','repeat'].includes(taste)) result.taste=taste
   if (['fast','slow','right'].includes(speed)) result.speed=speed
-  if (['medium-light','medium','medium-dark'].includes(roast)) result.roast=roast
+  if (['light','medium-light','medium','medium-dark','dark'].includes(roast)) result.roast=roast
   if (['smaller','larger'].includes(direction)) result.finerDirection=direction
   return result
 }

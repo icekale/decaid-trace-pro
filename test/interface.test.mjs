@@ -583,17 +583,141 @@ test('manual review, local questions and a separate audio service handle the And
   assert.equal(requests[0].url,'https://audio.example/v1/audio/transcriptions')
   assert.equal(requests[0].options.headers.Authorization,'Bearer voice-only')
   edit(get('.chat-question'),'new draft')
-  requests[0].resolve(Response.json({text:'stale'}))
+  assert.equal(requests[0].options.signal.aborted,false)
+  requests[0].resolve(Response.json({text:'<em>suggestion</em>'}))
   await advance()
   assert.equal(get('.chat-question').value,'new draft')
-  press('预览请求')
-  press('确认发送')
-  requests[1].resolve(Response.json({text:'transcript'}))
+  assert.equal(controls.querySelector('.api-reply').textContent,'<em>suggestion</em>')
+  assert.equal(controls.querySelector('em'),null)
+  assert.equal(sheetButton('追加转写').hidden,false)
+  press('追加转写')
+  assert.equal(get('.chat-question').value,'new draft\n<em>suggestion</em>')
+  assert.equal(get('input[type=file]'),null)
+  sheetButton('转写录音').click()
+  await advance()
+  const reopened=get('input[type=file]')
+  const action=label=>[...reopened.closest('.brew-service').querySelectorAll('button')].find(node=>node.textContent===label).click()
+  Object.defineProperty(reopened,'files',{value:[file]})
+  reopened.dispatchEvent(new window.Event('change',{bubbles:true}))
+  action('预览请求')
+  action('确认发送')
+  edit(get('.chat-question'),'new draft')
+  reopened.dispatchEvent(new window.Event('change',{bubbles:true}))
+  assert.equal(requests[1].options.signal.aborted,true)
+  requests[1].resolve(Response.json({text:'stale'}))
+  await advance()
+  assert.equal(get('.chat-question').value,'new draft')
+  assert.equal(sheetButton('追加转写').hidden,true)
+  action('预览请求')
+  action('确认发送')
+  requests[2].resolve(Response.json({text:'transcript'}))
   await advance()
   assert.equal(get('.chat-question').value,'new draft\ntranscript')
   assert.equal(get('input[type=file]'),null)
-  assert.equal(requests.length,2)
+  assert.equal(requests.length,3)
   assert.deepEqual(writes,[])
+})
+
+for (const language of ['zh','en']) test('8.4 to 6 bar reviews keep the library title and a renamed copy separate in '+language,async t=>{
+  const {history,host}=sampleHistory()
+  const title='Best overall pressure profile'
+  const custom='E61 8.4 → 6'
+  for (const [i,row] of host.shots.entries()) {
+    const fill=seconds=>({pump:'flow',flow:8,transition:'fast',seconds,exit:{type:'pressure',condition:'over',value:4}})
+    const hold={pump:'pressure',pressure:8.4,transition:'fast',seconds:7,limiter:{value:3.5,range:1}}
+    row.workflow.profile.title=i?custom:title
+    row.workflow.profile.steps=[fill(2),fill(18),{pump:'pressure',pressure:8.4,seconds:3,transition:'fast'},hold,
+      {...hold,transition:'smooth',pressure:6,seconds:30}]
+    for (const [n,{machine}] of row.measurements.entries()) {
+      machine.profileFrame=n<20?0:n<40?1:n<70?2:n<140?3:4
+      machine.targetFlow=n<40?8:0
+      machine.targetPressure=n<40?0:n<140?8.4:7.8
+      machine.pressure=n<140?machine.targetPressure:7.7
+    }
+  }
+  const {get,advance}=await page(t,{history,language})
+  const label=language==='en'?title:'综合压力方案'
+  get('#shots').click()
+  await advance()
+  sheetButton(language==='en'?'Analysis center':'分析中心').click()
+  await advance()
+  const filter=get('.brew-fields select')
+  assert.deepEqual([...filter.options].map(node=>node.textContent).sort(),['—',label,custom].sort())
+  for (const [key,name] of [[title,label],[custom,custom]]) {
+    choose(get('.brew-fields select'),key)
+    assert.equal(document.querySelectorAll('.brew-open').length,1)
+    get('.brew-open').click()
+    await advance()
+    sheetButton(language==='en'?'AI barista':'AI 咖啡师').click()
+    assert.equal(get('.brew-review h3').textContent,name)
+    assert.match(get('.brew-review').textContent,/8\.4 bar.*6 bar/)
+    assert.match(get('.brew-review').textContent,/7\.8 bar.*7\.7 bar/)
+    sheetButton(language==='en'?'Analysis center':'分析中心').click()
+    await advance()
+  }
+})
+
+test('batch roast filters support five levels and custom labels stay local until a standard roast is confirmed',async t=>{
+  const {history,host}=sampleHistory()
+  host.shots[1].workflow.context.beanBatchId='custom'
+  const batch={id:'batch',roastLevel:'light'}
+  const custom={id:'custom',roastLevel:'private specialty'}
+  const endpoints={'bean-batches':[batch,custom],'bean-batches/batch':batch,'bean-batches/custom':custom}
+  const {get,advance,writes}=await page(t,{history,endpoints})
+  get('#shots').click()
+  await advance()
+  sheetButton('分析中心').click()
+  await advance()
+  const filter=document.querySelectorAll('.brew-fields select')[1]
+  const standard=['—','浅烘焙','中浅烘焙','中度烘焙','中深烘焙','深烘焙']
+  assert.deepEqual([...filter.options].map(node=>node.textContent),[...standard,custom.roastLevel])
+  choose(filter,'light')
+  assert.equal(document.querySelectorAll('.brew-row').length,1)
+  assert.match(get('.brew-row').textContent,/浅烘焙/)
+  choose(filter,filter.options[6].value)
+  assert.equal(document.querySelectorAll('.brew-row').length,1)
+  assert.match(get('.brew-row').textContent,/private specialty/)
+  get('.brew-open').click()
+  await advance()
+  sheetButton('AI 咖啡师').click()
+  assert.match(get('.brew-review h3').textContent,/private specialty/)
+  sheetButton('对话助手').click()
+  await advance()
+  edit(get('.chat-question'),'What do you see?')
+  const preview=()=>{
+    choose(get('[data-chat=scope]'),'single')
+    sheetButton('预览请求').click()
+    return get('.api-preview').textContent
+  }
+  assert.doesNotMatch(preview(),/private specialty/)
+  sheetButton('语音记一笔').click()
+  const roast=get('[data-observation=roast]')
+  assert.deepEqual([...roast.options].map(node=>node.textContent),standard)
+  choose(roast,'dark')
+  sheetButton('保存本机补记').click()
+  assert.match(get('.brew-review h3').textContent,/深烘焙/)
+  assert.match(preview(),/dark/)
+  sheetButton('分析中心').click()
+  await advance()
+  choose(document.querySelectorAll('.brew-fields select')[1],'dark')
+  assert.equal(document.querySelectorAll('.brew-row').length,1)
+  assert.match(get('.brew-row').textContent,/深烘焙/)
+  assert.deepEqual(writes,[])
+})
+
+test('a flow profile outside the four recipes gives general guidance, even with no pressure hold',async t=>{
+  const {history,host}=sampleHistory()
+  const profile=host.shots[0].workflow.profile
+  profile.title='D-Flow'
+  profile.steps=profile.steps.map(step=>({...step,pump:'flow',flow:2}))
+  const {get,advance}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  sheetButton('AI 咖啡师').click()
+  assert.match(get('.brew-review').textContent,/通用读图/)
+  assert.doesNotMatch(get('.brew-review').textContent,/主段证据不足/)
 })
 
 test('selected dashboard orders just the chosen shots, excludes mistakes and reopens the selection',async t=>{
@@ -677,7 +801,7 @@ test('previous favorite search is restricted to the same bag and recipe within t
   const pair=[...document.querySelectorAll('.pair-key strong')].map(node=>node.textContent)
   assert.match(pair[0],/2025\/1\/2/)
   assert.match(pair[1],/2025\/1\/4/)
-  sheetButton('返回历史').click()
+  sheetButton('分析中心').click()
   await advance()
   assert.equal(get('#sheet').dataset.type,'brewHistory')
   get('.brew-open').click()
@@ -741,7 +865,7 @@ test('a small grind trial requires matching equipment, confirmed taste and match
   sheetButton('对比同批满意杯').click()
   await advance()
   assert.match(get('.brew-review').textContent,/只调细一小格/)
-  sheetButton('返回历史').click()
+  sheetButton('分析中心').click()
   await advance()
   const key='trace-pro:shot-note:'+current.id
   const note=JSON.parse(localStorage.getItem(key))
@@ -837,13 +961,23 @@ test('changing a comparison while it loads never opens a stale pair or crosses a
   hidden.release()
   await advance()
   assert.equal(get('#sheet').dataset.type,'brewHistory')
+  await visibility('visible')
+  await advance()
+  assert.equal(sheetButton('两杯对比').disabled,false)
+  sheetButton('两杯对比').click()
+  await advance()
+  assert.equal(get('#sheet').dataset.type,'pair')
 })
 
 test('dashboard reads the exact cross-page selection with bounded rendering and cancels on close',async t=>{
   const {history,host}=sampleHistory()
   const sample=host.shots[0]
   for (let i=2;i<53;i++) host.shots.push({...sample,id:String(i),timestamp:new Date(Date.parse(sample.timestamp)-86400000*i).toISOString()})
-  const {get,advance}=await page(t,{history})
+  const reads=[]
+  const {get,advance}=await page(t,{history:(path,method)=>{
+    reads.push(path)
+    return history(path,method)
+  }})
   get('#shots').click()
   await advance()
   sheetButton('管理').click()
@@ -856,11 +990,36 @@ test('dashboard reads the exact cross-page selection with bounded rendering and 
   await advance()
   assert.match(get('#sheetBody').textContent,/53 杯 \/ 53 杯/)
   assert.equal(document.querySelectorAll('.brew-row').length,40)
+  choose(document.querySelectorAll('.brew-fields select')[2],'id:batch')
   get('.brew-row [aria-pressed]').click()
   sheetButton('下一页').click()
   assert.equal(document.querySelectorAll('.brew-row').length,13)
   get('.brew-row [aria-pressed]').click()
   assert.equal(sheetButton('两杯对比').disabled,false)
+  reads.length=0
+  sheetButton('两杯对比').click()
+  await advance()
+  assert.equal(get('#sheet').dataset.type,'pair')
+  assert.equal(reads.length,2)
+  sheetButton('分析中心').click()
+  await advance()
+  assert.equal(document.querySelectorAll('.brew-row').length,13)
+  assert.equal(document.querySelectorAll('.brew-fields select')[2].value,'id:batch')
+  assert.equal(sheetButton('两杯对比').disabled,false)
+  assert.equal(get('.brew-row [aria-pressed=true]').textContent,'B')
+  assert.equal(reads.length,2)
+  get('.brew-open').click()
+  await advance()
+  sheetButton('语音记一笔').click()
+  choose(get('[data-observation=excluded]'),'failed')
+  sheetButton('保存本机补记').click()
+  sheetButton('分析中心').click()
+  await advance()
+  assert.equal(document.querySelectorAll('.brew-row').length,13)
+  assert.equal(get('.brew-row [aria-pressed]').disabled,true)
+  assert.equal(sheetButton('两杯对比').disabled,true)
+  assert.match(get('#sheetBody').textContent,/52 杯 \/ 53 杯/)
+  assert.equal(reads.length,3)
   sheetButton('返回选择').click()
   await advance()
   const original=globalThis.fetch
@@ -1594,6 +1753,30 @@ test('an incomplete history scan never triggers an automatic delete or records s
   await advance()
   assert.deepEqual(writes,[])
   assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).checked,0)
+})
+
+test('cleanup protects a repeatable shot at preview and rechecks its note before deleting',async t=>{
+  const {history,host,add}=agedHistory()
+  const favorite=add('favorite',20)
+  const repeat=record=>JSON.stringify({timestamp:record.timestamp,values:{taste:'repeat'}})
+  const storage={'trace-pro:shot-note:favorite':repeat(favorite),'trace-pro:shot-note:expired':repeat(favorite)}
+  const ui=await page(t,{history,storage})
+  await previewCleanup(ui,7)
+  assert.equal(document.querySelectorAll('.delete-list li').length,2)
+  assert.match(ui.get('#sheetBody').textContent,/满意/)
+  sheetButton('确认开启').click()
+  const held=holdRequest('shots/expired','DELETE')
+  sheetButton('允许自动清理').click()
+  await ui.advance()
+  assert.ok(held.release)
+  const older=host.shots.find(row=>row.id==='older')
+  localStorage.setItem('trace-pro:shot-note:older',repeat(older))
+  held.release()
+  await ui.advance()
+  assert.deepEqual(ui.writes,['shots/expired'])
+  assert.equal(localStorage.getItem('trace-pro:shot-note:favorite'),repeat(favorite))
+  assert.equal(localStorage.getItem('trace-pro:shot-note:older'),repeat(older))
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).deleted,1)
 })
 
 test('a due cleanup runs across pages and keeps the latest espresso, best and reference',async t=>{
