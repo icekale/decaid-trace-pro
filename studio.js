@@ -302,7 +302,9 @@ export function studio(options) {
   const cup = get('#cup')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const spacious = matchMedia('(min-width: 900px) and (min-height: 551px)')
+  const landscape = matchMedia('(min-width: 600px) and (min-height: 456px) and (orientation: landscape)')
   spacious.addEventListener('change',()=>draw())
+  landscape.addEventListener('change',()=>draw())
   const shortcuts = get('#shortcuts')
   const workbar = get('#workbar')
   const devices = get('#devices')
@@ -314,14 +316,16 @@ export function studio(options) {
       shortcuts.toggleAttribute('hidden',view.page!=='idle')
       return
     }
-    const telemetry = spacious.matches && view.layout === 'pro' && view.live && !editing && !preferences.focus
+    const liveHeader = view.live && !editing && !preferences.focus
+    const showClock = liveHeader && spacious.matches && view.layout === 'pro'
+    const shareWorkbar = liveHeader && landscape.matches && view.layout === 'classic' && (Boolean(ghost) || gateway.demo)
+    const telemetry = showClock || shareWorkbar
     if (spacious.matches && devices.parentNode === workbar) get('#mode').before(devices)
     if (!spacious.matches && devices.parentNode !== workbar) workbar.append(devices)
-    if (telemetry && statusTime.parentNode !== shortcuts) workbar.before(statusTime,milestonesRow)
-    if (!telemetry && statusTime.parentNode === shortcuts) {
-      get('#recipe').after(statusTime)
-      get('.workflow').before(milestonesRow)
-    }
+    if (showClock && statusTime.parentNode !== shortcuts) shortcuts.prepend(statusTime)
+    if (!showClock && statusTime.parentNode === shortcuts) get('#recipe').after(statusTime)
+    if (telemetry && milestonesRow.parentNode !== shortcuts) workbar.before(milestonesRow)
+    if (!telemetry && milestonesRow.parentNode === shortcuts) get('.workflow').before(milestonesRow)
     shortcuts.classList.toggle('telemetry',telemetry)
     const stageEditor = editing && view.selected >= 0
     const hideBusy = gateway.dispensing && !telemetry && (!gateway.demo || view.layout === 'pro')

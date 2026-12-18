@@ -237,6 +237,12 @@ export function scales(scene) {
 }
 
 const backgrounds = new WeakMap()
+const chartSpacing = {
+  classic: {stage:1.05,top:2.5,bottom:2.22,time:1.05},
+  professional: {stage:.78,top:2.18,bottom:1.9,time:.88},
+  roomy: {stage:1,top:2.65,bottom:2.35,time:.94},
+  compact: {stage:.62,top:2.14,bottom:1.85,time:.52}
+}
 
 export function drawGraph(canvas, scene) {
   const { width, height } = canvas.getBoundingClientRect()
@@ -245,20 +251,24 @@ export function drawGraph(canvas, scene) {
   const { points, plan, proposal, layers, index, inspector, selected, live } = scene
   const { extent, levelMax, tempLow, tempHigh, weightMax, timeline, markers, tick } = scales(scene)
   const daybreak = scene.layout === 'daybreak'
+  const classic = scene.layout === 'classic'
   const professional = scene.layout === 'pro'
   const pro = professional || daybreak
   const compact = width < 550
   const size = compact ? 12 : clamp(width / 76, 13.4, 15)
   const annotation = Math.max(11, size * .9)
   const unit = size / 15
-  const inset = pro ? size * (compact ? .34 : .7) : scene.layout === 'classic' ? size*.48 : 0
+  const inset = pro ? size * (compact ? .34 : .7) : classic ? size * .65 : 0
   const left = inset + size * (layers.has('temperature') ? 4.95 : 1.9)
   const right = width - inset - size * (layers.has('weight') ? weightMax >= 100 ? 3.1 : 2.5 : 1.55)
   if (right <= left) return null
-  const spacious = (pro || scene.layout === 'classic') && height >= 170
-  const top = size * (professional ? 2.18 : spacious ? 2.65 : 2.14)
-  const bottom = Math.max(top + 30, height - size * (professional ? 1.9 : spacious ? 2.35 : 1.85))
-  const baseline = height - size * (professional ? .88 : spacious ? .94 : .52)
+  const spacious = (pro || classic) && height >= 170
+  const spacing = classic ? chartSpacing.classic : professional ? chartSpacing.professional :
+    spacious ? chartSpacing.roomy : chartSpacing.compact
+  const top = size * spacing.top
+  const bottom = Math.max(top + 30, height - size * spacing.bottom)
+  const baseline = height - size * spacing.time
+  const stageY = size * spacing.stage
   const edge = top - size * .62
   const timeAt = seconds => left + seconds / extent * (right - left)
   const levelAt = level => bottom - level / levelMax * (bottom - top)
@@ -281,7 +291,7 @@ export function drawGraph(canvas, scene) {
     if (bubbleWidth(reading,annotation) <= right - left) cursorLabel = reading
   }
   const timestamp = cursorTime != null && !tuning && (inspector || (live && pro && spacious && !compact && !proposal && !scene.stale))
-  const halfLabel = pro && timestamp ? bubbleWidth(cursorLabel,annotation)/2 : size*2.15
+  const halfLabel = (pro || classic) && timestamp ? bubbleWidth(cursorLabel,annotation)/2 : size*2.15
   const capX = clamp(cursor, left + halfLabel, right - halfLabel)
   const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
   const stagePlan = proposal || plan
@@ -329,7 +339,7 @@ export function drawGraph(canvas, scene) {
       context.font = weight + ' ' + fontSize + 'px ' + fontFamily
       const fits = text => context.measureText(text).width <= room - size * .3
       const caption = [title, shortStage(step.name)].find(text => text && fits(text))
-      if (caption) label(caption, (first + finish) / 2, size * (professional ? .78 : spacious ? 1 : .62), active ? tint : muted, 'center', fontSize, weight)
+      if (caption) label(caption, (first + finish) / 2, stageY, active ? tint : muted, 'center', fontSize, weight)
     }
     const fullRows = levelMax === 12 ? 6 : 5
     const rows = bottom - top < size * 5.5 ? Math.floor(fullRows / 2) : fullRows
@@ -396,7 +406,7 @@ export function drawGraph(canvas, scene) {
       segment(left,y,right,y,color(channel)+'99',unit,[4*unit,4*unit])
     }
     segment(cursor, edge + size * .3, cursor, bottom, color(inspector ? 'ink' : 'soft') + '91', (inspector ? 1.9 : 1.24) * unit, [3 * unit, 3 * unit])
-    if (timestamp) bubble(cursorLabel,capX,professional || spacious ? baseline : baseline-size*.27,color('ink'),color('paper'),annotation)
+    if (timestamp) bubble(cursorLabel,capX,spacing === chartSpacing.compact ? baseline-size*.27 : baseline,color('ink'),color('paper'),annotation)
   }
   context.save()
   context.beginPath()
