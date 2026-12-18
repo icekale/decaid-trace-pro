@@ -532,7 +532,7 @@ export function journal(ui) {
     } catch (err) { error(panel,err) }
   }
 
-  function tasteFeedback(panel,actions,form,notes) {
+  function tasteFeedback(panel,actions,form,notes,initial) {
     const group = append('div','',panel,'filters taste-feedback')
     panel.prepend(group)
     group.setAttribute('role','group')
@@ -565,9 +565,10 @@ export function journal(ui) {
     }
     notes.addEventListener('input',sync)
     sync()
+    if (initial != null) group.children[initial].click()
   }
 
-  async function shot(shotId,recap=false,stockMessage='') {
+  async function shot(shotId,recap=false,stockMessage='',initialFeedback=null) {
     if (recap) { pick=null; filters={}; offset=0 }
     const panel = sheet('record',recap ? t('萃取总结') : t('萃取详情'))
     if (!panel) return
@@ -618,7 +619,7 @@ export function journal(ui) {
       const notes = field(form,t('口感笔记'),record.annotations?.espressoNotes ?? record.shotNotes,'textarea')
       const written = notes.value
       ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
-      if (recap) tasteFeedback(panel,actions,form,notes)
+      if (recap) tasteFeedback(panel,actions,form,notes,initialFeedback)
       const batchId = plan.context.beanBatchId
       const bucket = batchId ? (await request('bean-batches/'+id(batchId)).catch(()=>null))?.beanId : null
       if (!panel.isConnected) return

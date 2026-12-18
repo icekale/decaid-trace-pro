@@ -1,11 +1,12 @@
 import { bindPage, dateLocale, localizedError, language, operationName, resolveLanguage, setLanguage, t } from './i18n.js'
-import { readPreferences, savePreferences } from './preferences.js'
+import { metrics, readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
 import { Gateway, idleState } from './gateway.js'
-import { idleReadings, idleStatus, machineWarning, mixDelta, waterLevel } from './machine.js'
+import { idleReadings, idleStatus, machineWarning, mixDelta, renderWater } from './machine.js'
 import { studio } from './studio.js'
+import { daybreak } from './daybreak.js'
 import { profilePreview } from './library.js'
-import { Completion, Bell } from './chime.js'
+import { Completion, Bell, completeTrace } from './chime.js'
 import { Demo } from './demo.js'
 import { Recorder, sampleIndex, summary, weightNotice } from './session.js'
 import { drawGraph, nearestNode } from './graph.js'
@@ -23,6 +24,7 @@ const handles = get('#handles')
 const action = get('#action')
 const workActions = get('#workActions')
 const shortcuts = get('#shortcuts')
+const sunrise = daybreak(get,put,attribute)
 
 function setupEditorViewport(main) {
   const inputs = 'input[type=number],input[type=text],input[type=search],textarea'
@@ -215,7 +217,7 @@ function theme(mode) {
   instrument.dataset.theme = mode
   document.documentElement.dataset.base = mode
   const classic = preferences.layout === 'classic' && !editing
-  const background = classic ? (night ? '#191714' : '#faf8f1') : (night ? '#0c0e11' : '#f9fafc')
+  const background = classic ? (night ? '#181511' : '#f3efe6') : (night ? '#101215' : '#f4f5f5')
   document.documentElement.style.setProperty('--app-bg',background)
   get('meta[name=theme-color]').content = standby.open ? '#000000' : background
   put(get('#mode i'), night ? 'light_mode' : 'dark_mode')
@@ -403,6 +405,7 @@ async function restoreReview(host) {
     if (!current() || record?.id !== latest.id || record.workflow?.machine?.serialNumber !== serial) return
     const plan = usable(planOf(record.workflow))
     if (!plan || !recorder.restore(record,plan)) return
+    if (completeTrace(recorder)) workspace.restored(record)
     review = true
     requestDraw()
   } catch {} finally {
@@ -412,7 +415,7 @@ async function restoreReview(host) {
 
 function receive(kind, frame, localize) {
   if (kind === 'water') {
-    if (!standby.open) put(get('#waterLevel'),waterLevel(gateway,preferences))
+    if (!standby.open) renderWater(gateway,preferences,get,put)
     return
   }
   const priorMass = recorder.finalMass
@@ -515,19 +518,30 @@ function scene() {
   const point = points[index]
   const draft = draftSummary()
   const hasChanges = draft.rows.length > 0
+  const hasConflict = conflict()
   const proposal = editing || hasChanges && comparing ? working : null
   const inspector = cursor != null && Boolean(point)
-  const layout = editing || inspector && preferences.layout === 'simple' ? 'pro' : preferences.layout
+  const result = review && preferences.layout==='daybreak' ? workspace.result() : null
+  let layout = preferences.layout
+  let page = ''
+  if (editing || inspector && layout === 'simple') layout = 'pro'
+  if (layout === 'daybreak') {
+    if (live) page = 'live'
+    else if (gateway.canStop || gateway.dispensing || inspector || hasChanges || hasConflict) layout = 'pro'
+    else if (!review) page = 'idle'
+    else if (gateway.idle && result) page = 'done'
+    else layout = 'pro'
+  }
   const channel = point?.flow ? 'inlet' : 'pressure'
-  const inspectedReading = inspector && layout === 'pro' && layers.has(channel) && Number.isFinite(point[channel])
+  const inspectedReading = inspector && (layout === 'pro' || page === 'live') && layers.has(channel) && Number.isFinite(point[channel])
     ? reading(point[channel]) + (point.flow ? ' mL/s' : ' bar') : ''
   const statsSummary = recorded ? recorder.summary() : emptySummary
   const offline = live && !gateway.fresh
   const scaleMissing = live && (!gateway.latestScale() || recorder.awaitingScale)
   const currentYield = offline || scaleMissing ? null : statsSummary.netWeight
   const netYield = inspector ? statsSummary.net[index] : currentYield
-  return { plan, points, index, point, inspector, proposal, draft, hasChanges, hasConflict: conflict(), selected: isEditingStage() ? selected : -1,
-    layout, channel, inspectedReading, statsSummary, stale:offline && !inspector, missingCup:scaleMissing && !inspector,
+  return { plan, points, index, point, inspector, proposal, draft, hasChanges, hasConflict, selected: isEditingStage() ? selected : -1,
+    layout, page, result, channel, inspectedReading, statsSummary, stale:offline && !inspector, missingCup:scaleMissing && !inspector,
     scaleMissing, netYield, currentYield, ghost: workspace?.ghost()?.points, stroke: preferences.stroke,
     live, layers, drag, threshold: preferences.threshold, stats: recorded ? recorder.statsAt(index) : [] }
 }
@@ -599,6 +613,7 @@ function showReadings(view, sensorsOnly = false) {
     weight: one(weight)
   }
   for (const [name,node] of Object.entries(readings)) put(node, display[name])
+  if (screenPanel.dataset.daybreak==='idle') put(get('#dayScaleMass'),Number.isFinite(weight) ? display.weight+' g' : '')
   if (sensorsOnly) {
     if (screenPanel.dataset.layout === 'simple') workspace.showLargeReadings()
     return
@@ -658,6 +673,7 @@ function showReadings(view, sensorsOnly = false) {
   get('.summary .scale').toggleAttribute('hidden',Boolean(alert))
   const progress = !alert && canWeigh && yieldGoal > 0 ? clamp(weight / yieldGoal, 0, 1) : 0
   get('#weightBar').style.transform = 'scaleX(' + progress + ')'
+  get('.summary .scale').style.setProperty('--yield',progress * 100 + '%')
   let status = t('秤无数据')
   if (canWeigh) status = t('仅显示液重')
   else if (live && !fresh) status = t('信号中断')
@@ -730,6 +746,7 @@ function showOverflow(node) {
   if (node === phases) {
     const hint = get('#phaseHint')
     hint.hidden = limit <= 1
+    hint.parentElement.classList.toggle('overflowing',!hint.hidden)
     put(hint, t(vertical ? '上下滑动查看 {n} 段' : '左右滑动查看 {n} 段', {n:phases.childElementCount}))
   }
 }
@@ -753,10 +770,11 @@ function phaseDetails(button, step, index, beverageType, modified) {
 }
 
 function showPhases(view) {
-  const plan = view.proposal || view.plan
-  const steps = (view.proposal ? usable(plan) : plan)?.profile.steps || []
-  const hash = JSON.stringify([editing, steps.map(step => step.name)])
-  const refresh = plan !== phasePlan || hash !== phaseKey || Boolean(view.proposal)
+  const proposal = view.page === 'live' ? null : view.proposal
+  const plan = proposal || view.plan
+  const steps = (proposal ? usable(plan) : plan)?.profile.steps || []
+  const hash = JSON.stringify([editing,view.page,steps.map(step => step.name)])
+  const refresh = plan !== phasePlan || hash !== phaseKey || Boolean(proposal)
   phasePlan = plan
   if (hash !== phaseKey) {
     phases.classList.toggle('crowded', steps.length > 4)
@@ -774,20 +792,22 @@ function showPhases(view) {
     put(get('#empty span'), gateway.workflow ? checkPlan(gateway.plan) || t('暂无阶段记录') : t('等待读取 Decaid 当前配方'))
     get('#reconnect').hidden = !gateway.available || gateway.brewing
   }
-  const isDraft = Boolean(view.proposal)
+  const isDraft = Boolean(proposal)
   const active = editing ? isEditingStage() ? selected : -1 : isDraft ? -1 : view.point?.phase ?? -1
   const recordMismatch = !isDraft && review && view.plan && JSON.stringify(view.plan.profile) !== JSON.stringify(gateway.plan?.profile)
   for (const [index, step] of steps.entries()) {
     const button = phases.children[index]
     if (refresh) phaseDetails(button,step,index,plan.profile.beverage_type,isDraft && view.draft.stages.has(index))
+    if (view.page==='live' && refresh) button.style.setProperty('--duration',Math.max(1,+step.seconds))
     attribute(button,'aria-pressed', index === active)
     button.toggleAttribute('disabled',gateway.operation === 'apply' || Boolean(recordMismatch))
     button.classList.toggle('current', !editing && active === index)
+    button.classList.toggle('completed',!editing && !isDraft && index < active && Boolean(view.stats[index]))
     if (editing) continue
     const stats = !isDraft && view.stats[index]
     const avg = stats?.average
     const elapsed = stats ? stats.finish - stats.start : 0
-    put(button.querySelector('.elapsed'), stats && view.layout === 'pro' ? one(elapsed) + ' / ' : '')
+    put(button.querySelector('.elapsed'), stats && (view.layout === 'pro' || view.page === 'live') ? one(elapsed) + ' / ' : '')
     button.style.setProperty('--progress', clamp(elapsed / Math.max(.1, +step.seconds), 0, 1) * 100 + '%')
     const dot = button.querySelector('.err-dot')
     if (refresh || avg != null || !dot.hidden) {
@@ -817,7 +837,8 @@ function showPhases(view) {
   attribute(compare,'aria-pressed', comparing)
   const history = get('#history')
   history.toggleAttribute('hidden',view.live || !view.inspector && (!recorder.points.length || editing))
-  const header = count.parentElement
+  const header = get('.stage-times')
+  header.classList.toggle('compact-live',view.live && !editing && !view.ghost && !view.hasChanges && !view.hasConflict)
   header.classList.toggle('has-actions',!count.hidden || !history.hidden)
   header.classList.toggle('with-draft',!count.hidden)
   put(history, view.inspector ? t('退出回看') : review ? t('查看下杯') : t('上杯曲线'))
@@ -1236,6 +1257,8 @@ function showHelp(view) {
   } else if (view.hasChanges) note = t('当前有未应用的草稿。点「调压」继续。')
   else if (review && !view.live && preferences.layout === 'simple') {
     note = recorder.partial ? t('仅记录接入后的片段。') : (t(reasons[recorder.reason]) || t('本杯结束'))
+  } else if (view.page==='done' && !recorder.verified) {
+    note = t(reasons[recorder.reason]) || ''
   } else if (review && !view.live) {
     const record = recorder.verified ? t('末帧 {last} g，登记 {saved} g。', {last:one(view.statsSummary.net[view.index]), saved:one(recorder.finalMass)}) : t('拖动图表检查实测与目标的偏差。')
     note = (t(reasons[recorder.reason]) || t('本杯结束')) + ' · ' + (recorder.partial ? t('仅记录接入后的片段。') : record)
@@ -1248,7 +1271,7 @@ function showHelp(view) {
   else if (gateway.info?.GHC) note = t('使用机头按键启动，萃取时显示实时曲线与停止键。')
   else if (gateway.startBlock === 'scale') note = t('请在 Decaid 连接电子秤。按重停机需要持续的秤数据。')
   else if (!(gateway.plan?.weight > 0)) note = t('按重停机未开启。请检查配方并手动监看。')
-  else if (preferences.layout === 'simple') note = ''
+  else if (preferences.layout === 'simple' || view.page === 'idle') note = ''
   else note = t('虚线按各段最长时长预览。点「曲线库」切换，点数字调整粉量、液重和水温。')
   const link = gateway.fresh ? (gateway.info?.model || 'Decaid') + ' · ' + (gateway.latestScale() ? t('秤在线') : t('秤离线')) : t('Decaid · 离线')
   put(get('#linkState'), link)
@@ -1261,7 +1284,9 @@ function showHelp(view) {
 
 function draw() {
   if (standby.open) return
+  if (gateway.canStop && sheet.open && ['layouts','settings'].includes(sheet.dataset.type)) closeSheet()
   const view = scene()
+  sunrise.arrange(view.page)
   if (screenPanel.classList.contains('editing') !== editing) {
     screenPanel.classList.toggle('editing',editing)
     theme(preferences.theme)
@@ -1278,6 +1303,7 @@ function draw() {
   showPhases(view)
   showHelp(view)
   workspace.render(view,editing)
+  if (view.page) sunrise.render(view,gateway)
   const layout = [phaseKey,editing,preferences.layout,view.live,view.inspector,gateway.state,language,screenPanel.classList.contains('cup-expanded')].join('|')
   if (!view.live || layout!==overflowKey) {
     overflowKey = layout
@@ -1285,7 +1311,8 @@ function draw() {
     showOverflow(workActions)
     showOverflow(shortcuts)
   }
-  plotted = drawGraph(chart, view)
+  plotted = view.page === 'idle' || view.page === 'done' ? null : drawGraph(chart, view)
+  if (!plotted && drag?.kind === 'time') drag = null
   drawNodes()
 }
 
@@ -1594,13 +1621,14 @@ get('#home').onclick = () => {
 }
 get('#reconnect').onclick = reconnect
 function updatePreferences(patch) {
+  if ('layout' in patch && (gateway.canStop || gateway.dispensing)) return false
   Object.assign(preferences, patch)
   if ('review' in patch && !recorder.active) {
     cursor = null
     review = preferences.review && recorder.points.length > 0
     if (reviewRestore) void restoreReview(gateway)
   }
-  if (patch.layout === 'simple') cursor = null
+  if (patch.layout === 'simple' || patch.layout === 'daybreak') cursor = null
   if (patch.chime) void bell.prepare(true)
   if (Object.prototype.hasOwnProperty.call(patch, 'language') && resolveLanguage(preferences.language, navigator.language) !== language) {
     applyLanguage()
@@ -1631,6 +1659,12 @@ for (const button of layerButtons) button.onclick = () => {
   updatePreferences({ [layer]: !preferences[layer] })
 }
 get('#tune').onclick = () => openEditor(working ? selected : scene().point?.phase ?? 0)
+get('#dayReplay').onclick = () => {
+  if (!recorder.points.length || cursor != null) return
+  inspectEvent(recorder.summary().first ?? recorder.points[0].time)
+  chart.focus({preventScroll:true})
+}
+get('#dayRecipe').onclick = () => get('#recipe').click()
 get('#recipe').onclick = () => openEditor(selected, editing && panel === 'brew' ? 'target' : 'brew')
 phases.onclick = event => {
   const button = event.target.closest('[data-phase]')
@@ -1746,6 +1780,7 @@ function applyAppearance() {
   body.querySelector('.workspace')?.redraw?.()
   const count = preferences.order.length-preferences.hidden.length
   const numbers = get('.numbers')
+  numbers.classList.toggle('standard',count === metrics.length && metrics.every((key,index)=>preferences.order[index]===key))
   numbers.style.setProperty('--metrics',count)
   numbers.style.setProperty('--compact',Math.min(count,3))
   numbers.classList.toggle('single-row',count<=3)
@@ -1791,6 +1826,7 @@ function toggleDemo() {
       tankLevelBeforeDemo = preferences.fullLevel
       preferences.fullLevel = 0
     }
+    sunrise.arrange('')
     gateway = leaving ? new Gateway(location.href,receive) : new Demo(receive)
     clearReview()
     reviewRestore = leaving ? {loading:false} : null

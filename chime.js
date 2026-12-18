@@ -1,6 +1,13 @@
 import { idleState } from './gateway.js'
 import { summary } from './session.js'
 
+export function completeTrace(recorder) {
+  if (recorder.partial || recorder.scaleLost || recorder.gap || recorder.points.some(point=>point.gap) ||
+      ['error','disconnected','tareUnconfirmed','noScale'].includes(recorder.reason)) return false
+  const stats = summary(recorder.points)
+  return stats.first != null && stats.netWeight >= .5
+}
+
 export class Completion {
   constructor() {
     this.reset()
@@ -38,12 +45,9 @@ export class Completion {
       if (frame.state === 'finished' && (!frame.event || frame.event === 'state')) this.finished = true
     } else return false
     if (!this.points || !this.finished || !this.idle) return false
-    const valid = this.points === recorder.points && !recorder.scaleLost && !recorder.gap &&
-      !this.points.some(point => point.gap) && !['error','disconnected','tareUnconfirmed','noScale'].includes(recorder.reason)
+    const valid = this.points === recorder.points && completeTrace(recorder)
     this.points = null
-    if (!valid) return false
-    const stats = summary(recorder.points)
-    return stats.first != null && stats.netWeight >= .5
+    return valid
   }
 }
 

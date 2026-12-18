@@ -1,15 +1,15 @@
 import { language, t } from './i18n.js'
-import { saveBookmarks, loadBookmarks, restoreBookmarks } from './preferences.js'
+import { layouts, saveBookmarks, loadBookmarks, restoreBookmarks } from './preferences.js'
+import { layoutChoices } from './settings.js'
+import { completeTrace } from './chime.js'
 import { library } from './library.js'
 import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
 import { analyze } from './analysis.js'
-import { deduct, stockSkipReason } from './inventory.js'
-import { clamp, one, reachedGoal, shortName } from './recipe.js'
+import { deduct, shotDose, stockSkipReason } from './inventory.js'
+import { clamp, one, reachedGoal, shortName, stageName } from './recipe.js'
 import { renderCup } from './cup.js'
 import { drawDial, drawTrend } from './graph.js'
-
-const layouts = {pro:'专业',classic:'经典',simple:'极简'}
 
 function shotEvents(stats) {
   const events = [[stats.first,t('首滴≈'),'first'], [stats.main,t('主萃'),'main'], [stats.peakTime,t('峰压'),'peakTime'], [stats.decline,t('降压'),'decline']]
@@ -133,11 +133,21 @@ export function studio(options) {
   const issues = new Map()
   let finished = ''
   let savedId = ''
+  let savedDose = null
+  let restoredId = ''
   let interrupted = false
   let serviceCycle = false
   let earlyRecord = null
   let stockMessage = null
   const recapId = ()=>finished && finished===savedId ? finished : ''
+  function result() {
+    if (!recorder.shotId || (finished || restoredId)!==recorder.shotId) return null
+    return {id:recapId() || restoredId,dose:savedDose}
+  }
+  function restored(record) {
+    restoredId = record.id
+    savedDose = shotDose(record)
+  }
   function forgetShot(id) {
     drafts.delete('shot:'+id)
     clearTimeout(pending.get(id)?.expiry)
@@ -148,6 +158,7 @@ export function studio(options) {
       stockMessage = null
     }
     if (finished===id) finished = ''
+    if (restoredId===id) restoredId = ''
     options.forgetReview(id)
     if (reference===id) setGhost(null)
     else draw()
@@ -159,7 +170,8 @@ export function studio(options) {
       issues.clear()
     }
     serviceCycle = ['cleaning','calibrate'].includes(gateway.workflow?.profile?.beverage_type)
-    finished = savedId = ''
+    finished = savedId = restoredId = ''
+    savedDose = null
     stockMessage = earlyRecord = null
     interrupted = false
   }
@@ -206,7 +218,11 @@ export function studio(options) {
     if (!shot) return
     clearTimeout(shot.expiry)
     pending.delete(id)
-    if (id===recorder.shotId) savedId = id
+    if (id===recorder.shotId) {
+      savedId = id
+      savedDose = shotDose(record)
+      if (recapId() && !completeTrace(recorder)) finished = ''
+    }
     if (!shot.autoStock || !preferences.autoStock) return
     const workflow = record.workflow
     if (workflow?.profile?.beverage_type !== 'espresso') return
@@ -258,6 +274,14 @@ export function studio(options) {
     }
   }
   get('#beans').onclick = book.beans
+  for (const [index,choice] of [...get('#dayFeedback').querySelectorAll('button')].entries()) {
+    choice.onclick = ()=>{
+      const record = result()
+      if (!record?.id || gateway.busy || gateway.canStop || !gateway.idle || get('.screen').dataset.daybreak!=='done') return
+      if (index===2) get('#history').click()
+      else void book.shot(record.id,true,stockMessage?.(),index)
+    }
+  }
   get('#shots').onclick = ()=>book.history()
   get('#ghost').onclick = ()=>{
     const panel = sheet('comparison',t('参考 · ')+shortName(ghost.title))
@@ -267,14 +291,40 @@ export function studio(options) {
     button(panel,t('移除参考曲线'),()=>{ui.setGhost(null);close()})
   }
   get('#layout').onclick = ()=>{
-    const names = Object.keys(layouts)
-    const shown = get('.screen').dataset.layout
-    update({layout:names[(names.indexOf(shown)+1)%names.length]})
+    if (gateway.busy || gateway.dispensing || !openSheet('layouts',t('首页布局'))) return
+    layoutChoices(get('#sheetBody'),options,saved=>{
+      close()
+      if (!saved) options.notice(t('浏览器存储不可用，更改仅在本次打开期间有效。'),true)
+    })
   }
   get('#demo').onclick = demo
   for (const node of get('#tools').children) node.onclick = ()=>machinePanel(ui,node.dataset.command)
   const cup = get('#cup')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  const spacious = matchMedia('(min-width: 900px) and (min-height: 551px)')
+  spacious.addEventListener('change',()=>draw())
+  const shortcuts = get('#shortcuts')
+  const workbar = get('#workbar')
+  const devices = get('#devices')
+  const statusTime = get('.status-time')
+  const milestonesRow = get('#milestones')
+
+  function arrangeHeader(view,editing) {
+    if (view.page) {
+      shortcuts.toggleAttribute('hidden',view.page!=='idle')
+      return
+    }
+    const telemetry = spacious.matches && view.layout === 'pro' && view.live && !editing && !preferences.focus
+    if (spacious.matches && devices.parentNode === workbar) get('#mode').before(devices)
+    if (!spacious.matches && devices.parentNode !== workbar) workbar.append(devices)
+    if (telemetry && statusTime.parentNode !== shortcuts) workbar.before(statusTime,milestonesRow)
+    if (!telemetry && statusTime.parentNode === shortcuts) {
+      get('#recipe').after(statusTime)
+      get('.workflow').before(milestonesRow)
+    }
+    shortcuts.classList.toggle('telemetry',telemetry)
+    shortcuts.toggleAttribute('hidden',!telemetry && gateway.dispensing && !gateway.demo && !ghost)
+  }
   let expanded = false
   cup.onclick = () => {
     expanded = !expanded
@@ -285,7 +335,7 @@ export function studio(options) {
   function renderEvents(view, ending, hidden) {
     const times = shotEvents(view.statsSummary)
     const [description,durations] = milestones(view.statsSummary,ending && view.layout !== 'simple',times)
-    get('#milestones').toggleAttribute('hidden',hidden || (!description && !durations))
+    milestonesRow.toggleAttribute('hidden',hidden || (!description && !durations))
     const duration = get('#durations')
     put(duration,durations)
     const output = view.statsSummary.output
@@ -347,6 +397,7 @@ export function studio(options) {
     big.classList.toggle('tall',tall)
     big.classList.toggle('stacked',stacked)
     big.classList.toggle('compact',diameter < 200)
+    big.classList.toggle('numbered',diameter >= 360)
     big.style.setProperty('--dial',Math.floor(Math.min(diameter,620))+'px')
   }
 
@@ -442,17 +493,19 @@ export function studio(options) {
     slots.toggleAttribute('hidden',editing || busy)
     get('.dock').classList.toggle('dispensing', gateway.canStop)
     get('#tools').toggleAttribute('hidden',editing || gateway.canStop)
-    get('#shortcuts').toggleAttribute('hidden',gateway.dispensing && !gateway.demo && !ghost)
-    get('#shortcuts').classList.toggle('solo',slots.hidden)
+    arrangeHeader(view,editing)
+    shortcuts.classList.toggle('solo',slots.hidden)
     get('#demo').toggleAttribute('hidden',!gateway.demo && gateway.fresh)
     put(get('#demo'),gateway.demo ? t('演示 · 退出') : t('离线演示'))
     get('#demo').toggleAttribute('disabled',busy)
-    get('#layout').toggleAttribute('disabled',editing)
+    get('#layout').toggleAttribute('hidden',gateway.canStop || gateway.dispensing)
+    get('#layout').toggleAttribute('disabled',editing || busy || gateway.canStop)
     get('#ghost').toggleAttribute('hidden',!ghost)
     get('#ghost').toggleAttribute('disabled',busy)
     get('#beans').toggleAttribute('disabled',busy)
     get('#shots').toggleAttribute('disabled',busy)
-    put(get('#layout'),t(layouts[layout]))
+    put(get('#layout'),t(layouts[preferences.layout]))
+    attribute(get('#layout'),'aria-label',t('首页布局')+' · '+t(layouts[preferences.layout]))
     const coffee = options.draftContext().coffeeName
     get('#beans').classList.toggle('selected-bean', Boolean(coffee))
     put(get('#beans'), coffee || t('咖啡豆'))
@@ -460,6 +513,14 @@ export function studio(options) {
     renderMachine(gateway,preferences,get,put)
     renderEvents(view,view.points.length && !view.live,editing || aux)
     if (layout==='classic' && !aux) {
+      const steps = view.plan?.profile?.steps
+      const phase = view.point?.phase
+      const hasStage = !view.stale && Boolean(steps?.[phase])
+      screen.classList.toggle('cup-stage',hasStage)
+      get('.cup-header').hidden = !hasStage
+      const phaseLabel = view.live && !view.inspector ? get('#phaseStatus').textContent : stageName(steps?.[phase],view.plan?.profile?.beverage_type)
+      put(get('#cupPhase'),hasStage ? phaseLabel : '')
+      put(get('#cupStage'),hasStage ? String(phase+1).padStart(2,'0')+' / '+String(steps.length).padStart(2,'0') : '')
       const stopped = recorder.endedAt != null || gateway.sequence === 'stopping' || gateway.sequence === 'finished'
       renderCup(view,get,put,expanded,stopped,reducedMotion.matches)
     }
@@ -512,5 +573,5 @@ export function studio(options) {
       }
     })
   }
-  return {curves,render,showLargeReadings,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,saved,ghost:()=>ghost,checkCleanup:book.checkCleanup}
+  return {curves,render,showLargeReadings,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,restored,result,saved,ghost:()=>ghost,checkCleanup:book.checkCleanup}
 }
