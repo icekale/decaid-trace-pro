@@ -1,7 +1,7 @@
 import { languageNames, t } from './i18n.js'
 import { dyeManagesStock, stockOwner, setStockDevice, compactStock } from './inventory.js'
 import { defaults } from './preferences.js'
-import { tankReading } from './machine.js'
+import { tankFill, tankReading } from './machine.js'
 import { pretty } from './recipe.js'
 
 export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, bell }) {
@@ -329,6 +329,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
 
   function devices() {
     const connections = group(t('实时连接'))
+    connections.classList.add('connections')
     const machine = row(connections, t('咖啡机'), '', 'div')
     const scale = row(connections, t('电子秤'), '', 'div')
     const gatewayMode = row(connections, t('网关模式'), '', 'div')
@@ -336,8 +337,11 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     const scaleState = append('span', '', scale)
     const mode = append('span', '', gatewayMode)
     const tank = group(t('水箱'))
+    tank.classList.add('tank')
     const remaining = row(tank,t('剩余水量'),t('按 DE1 原厂水箱的水位与容积对照表估算。满水位标定只影响百分比。'),'div')
     const volume = append('span','',remaining,'tank-volume')
+    const meter = append('meter','',tank,'tank-meter')
+    meter.setAttribute('aria-label',t('水箱'))
     const calibrationNote = t('加满水后标定，按高度估算百分比。当前 ')
     const calibrate = action(tank,t('将当前水位标为满水位'),()=>{
       const {level} = tankReading(gateway)
@@ -347,9 +351,16 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
       machineState.textContent = gateway.fresh ? (gateway.info?.model || t('已连接')) : t('未连接')
       scaleState.textContent = gateway.latestScale() ? t('已连接') : t('未收到数据')
       mode.textContent = modes[gateway.settings?.gatewayMode] || t('未读取')
+      machineState.classList.toggle('online',gateway.fresh)
+      scaleState.classList.toggle('online',Boolean(gateway.latestScale()))
       const reading = tankReading(gateway)
       remaining.hidden = !reading.volume
       volume.textContent = reading.volume || ''
+      const fill = tankFill(reading,preferences.fullLevel)
+      meter.hidden = fill == null
+      meter.value = fill ?? 0
+      meter.classList.toggle('refill',Boolean(reading.refill))
+      meter.setAttribute('aria-valuetext',preferences.fullLevel ? Math.round(meter.value*100)+'%' : volume.textContent)
       calibrate.querySelector('small').textContent = calibrationNote + (reading.level == null ? '—' : pretty(reading.level)+' mm')
       calibrate.disabled = !(reading.level>0)
     }
@@ -359,6 +370,11 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
       else refresh()
     }, 800)
     if (preferences.fullLevel) action(tank,t('恢复毫米显示'),()=>{update({fullLevel:0});menu.children[3].click()})
+    const confirmations = group(t('首页操作确认'))
+    confirmations.classList.add('confirmations')
+    localOption(confirmations,'confirmSleep',t('休眠前确认'))
+    localOption(confirmations,'confirmWake',t('唤醒前确认'),null,t('不影响轻触待机屏或自动唤醒。'))
+    localNotice()
     action(group(t('连接管理')), t('重新连接'), reconnect, t('重新读取设备状态和当前配方。')).disabled = !gateway.available
     if (exit) action(content, t('返回 Decaid 主界面'), exit, t('在「设备」中配对咖啡机和电子秤。'))
     else append('p', t('请在 Decaid 主界面的 Devices（设备）中配对咖啡机和电子秤。'), content)

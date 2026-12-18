@@ -1835,6 +1835,81 @@ test('in a browser manual sleep waits for confirmation and a tap only reveals th
   assert.equal(get('#standby').open,false)
 })
 
+for (const [confirmSleep,confirmWake] of [[false,true],[true,false],[false,false]]) {
+  test('manual confirmations are independent: sleep='+confirmSleep+', wake='+confirmWake,async t=>{
+    const {get,api,writes,machine,advance}=await page(t)
+    api['machine/state']={state:{state:'idle'}}
+    api['machine/state/sleeping']={}
+    api['machine/state/idle']={}
+    get('#settings').click()
+    sheetButton('设备连接').click()
+    const sleep=get('input[name=confirmSleep][role=switch]')
+    const wake=get('input[name=confirmWake][role=switch]')
+    assert.equal(sleep.checked,true)
+    assert.equal(wake.checked,true)
+    if (!confirmSleep) sleep.click()
+    if (!confirmWake) wake.click()
+    const saved=JSON.parse(localStorage.getItem('trace-pro:preferences:unified'))
+    assert.equal(saved.confirmSleep,confirmSleep)
+    assert.equal(saved.confirmWake,confirmWake)
+    get('#close').click()
+    assert.deepEqual(writes,[])
+    const power=get('[data-command=sleeping]')
+    async function press(confirm,title) {
+      const before=writes.length
+      power.click()
+      assert.equal(get('#sheet').open,confirm)
+      if (confirm) {
+        assert.equal(get('#sheetTitle').textContent,title)
+        await tick()
+        assert.equal(writes.length,before)
+        get('#confirm').click()
+      }
+      assert.equal(power.disabled,true)
+      power.click()
+      await advance()
+      assert.equal(writes.length,before+1)
+    }
+    await press(confirmSleep,'确认休眠？')
+    api['machine/state'].state.state='sleeping'
+    machine('sleeping')
+    await tick()
+    get('#showPanel').click()
+    await tick()
+    assert.deepEqual(writes,['machine/state/sleeping'])
+    await press(confirmWake,'确认唤醒？')
+    assert.deepEqual(writes,['machine/state/sleeping','machine/state/idle'])
+  })
+}
+
+test('a direct sleep request rechecks the machine and does not write after a device change',async t=>{
+  const {get,api,writes,advance}=await page(t,{preferences:{confirmSleep:false}})
+  api['machine/state']={state:{state:'idle'}}
+  api['machine/info']={serialNumber:'B',GHC:true}
+  const sleep=get('[data-command=sleeping]')
+  sleep.click()
+  await advance()
+  assert.equal(get('#sheet').open,false)
+  assert.deepEqual(writes,[])
+  assert.equal(sleep.disabled,false)
+  assert.match(get('#hint').textContent,/设备已改变/)
+})
+
+test('restoring skin defaults enables both manual confirmations again',async t=>{
+  const {get,writes}=await page(t,{preferences:{confirmSleep:false,confirmWake:false}})
+  get('#settings').click()
+  sheetButton('设备连接').click()
+  assert.equal(get('[name=confirmSleep]').checked,false)
+  assert.equal(get('[name=confirmWake]').checked,false)
+  sheetButton('界面与读数').click()
+  get('.settings-content .settings-group:last-child button').click()
+  sheetButton('确认恢复').click()
+  sheetButton('设备连接').click()
+  assert.equal(get('[name=confirmSleep]').checked,true)
+  assert.equal(get('[name=confirmWake]').checked,true)
+  assert.deepEqual(writes,[])
+})
+
 test('standby uses the installed Streamline image, updates at midnight and stops when dismissed',async t=>{
   const {get,machine,advance,writes}=await page(t)
   const before=new Date(2026,11,31,23,59,59,500)
@@ -3360,6 +3435,7 @@ test('Pro follows live and replay control without changing layer readings, order
   const order=['inlet','temperature','goal','pressure','deviation','outlet']
   const preferences={order,hidden:['outlet'],colors:{inlet:'#2588cc'},threshold:1.5}
   const {get,api,emit,machine}=await page(t,{preferences})
+  assert.equal(get('.numbers').classList.contains('standard'),false)
   const remote=structuredClone(api.workflow)
   remote.profile.steps[0].limiter={value:6,range:1}
   emit('app/events',{event:'workflow.updated',data:{workflow:remote,revision:1}})
@@ -3405,6 +3481,8 @@ test('Pro follows live and replay control without changing layer readings, order
   assert.equal(get('#deviationState').textContent,'正常')
   sample(5,1,{})
   await tick()
+  assert.ok(get('[data-phase="0"]').classList.contains('completed'))
+  assert.ok(!get('[data-phase="1"]').classList.contains('completed'))
   assert.equal(get('.numbers').dataset.control,'pressure')
   assert.equal(get('#controlLimit').hidden,true)
   assert.equal(get('#deviationState').textContent,'正常')
@@ -3418,6 +3496,7 @@ test('Pro follows live and replay control without changing layer readings, order
   assert.equal(get('#deviationState').textContent,'注意')
   get('#chart').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Home'}))
   assert.equal(get('.numbers').dataset.control,'flow')
+  assert.ok(!get('[data-phase="0"]').classList.contains('completed'))
   assert.match(get('#tempDelta').textContent,/Δ \+0.5/)
   assert.equal(get('.numbers .outlet').hidden,true)
   assert.equal(get('.screen').style.getPropertyValue('--inlet'),'#2588cc')
@@ -3439,6 +3518,7 @@ test('idle mix temperature delta uses only a reported mix target and updates on 
 
 test('Pro labels planned targets and follows stage time and inlet readings through replay',async t=>{
   const {get,advance,brew}=await page(t)
+  assert.ok(get('.numbers').classList.contains('standard'))
   const chart=get('#chart')
   chart.getBoundingClientRect=()=>({left:0,width:1200,height:380})
   get('#mode').click()
@@ -3461,6 +3541,8 @@ test('Pro labels planned targets and follows stage time and inlet readings throu
   assert.ok(!chart.getAttribute('aria-valuetext').includes('mL/s'))
   get('#layout').click()
   assert.equal(estimate(),'5 s')
+  assert.equal(get('#cupPhase').textContent,get('[data-phase="0"] .stage-name').textContent)
+  assert.equal(get('#cupStage').textContent,'01 / 03')
   get('#layout').click()
   get('#layout').click()
   assert.equal(estimate(),'2.9 / 5 s')
@@ -3478,8 +3560,10 @@ test('Pro inspection uses recorded pressure and does not invent a missing readin
   }
   await tick()
   const press=key=>chart.dispatchEvent(new window.KeyboardEvent('keydown',{key}))
+  assert.ok(chart.labels.includes('0.2 s'))
   press('Home')
   assert.ok(chart.labels.includes('0.0 s'))
+  assert.ok(!chart.labels.includes('0.2 s'))
   press('ArrowRight')
   assert.ok(chart.labels.includes('0.1 s · 8.74 bar'))
   assert.equal(get('#phaseStatus').textContent,'实时')
@@ -3518,6 +3602,34 @@ async function pourNearGoal({emit,machine}) {
   for (let i=0;i<=124;i++) machine('espresso',120+Math.max(0,i-10)*.3,'pouring',3)
   await tick()
 }
+
+test('wide live header keeps the same milestones through editing, replay and layout changes',async t=>{
+  const ui=await page(t)
+  const {get,writes}=ui
+  const milestones=get('#milestones')
+  const status=get('.status-time')
+  await pourNearGoal(ui)
+  assert.equal(get('.telemetry #milestones'),milestones)
+  assert.equal(get('.telemetry .status-time'),status)
+  const first=get('#events [data-event=first]')
+  get('#tune').click()
+  assert.equal(get('.top .status-time'),status)
+  assert.equal(milestones.hidden,true)
+  assert.equal(get('#action').disabled,false)
+  get('#cancel').click()
+  assert.equal(get('.telemetry #milestones'),milestones)
+  first.click()
+  assert.equal(get('#returnLive').hidden,false)
+  assert.equal(get('#phaseStatus').textContent,'实时')
+  get('#returnLive').click()
+  get('#layout').click()
+  assert.equal(get('.extraction #milestones'),milestones)
+  assert.equal(get('.top .status-time'),status)
+  assert.equal(get('#cupPhase').textContent,get('#phaseStatus').textContent)
+  assert.equal(get('.cup-header').hidden,false)
+  assert.equal(get('#events [data-event=first]'),first)
+  assert.deepEqual(writes,[])
+})
 
 for (const layout of ['pro','classic','simple']) test(layout+' keeps live net yield and Stop while replaying first drop',async t=>{
   const ui=await page(t,{preferences:{layout}})
@@ -4066,6 +4178,9 @@ test('Minimal reduces fine ticks on phones and marks the scale endpoints when th
   dial.getBoundingClientRect=()=>({width:350,height:310})
   get('#mode').click()
   assert.deepEqual(dial.labels,['0','60'])
+  dial.getBoundingClientRect=()=>({width:420,height:372})
+  get('#mode').click()
+  assert.deepEqual(dial.labels,['0','10','20','30','40','50','60'])
 })
 
 test('Minimal uses net yield for progress and clears stale details for a new cup',async t=>{
@@ -4876,6 +4991,7 @@ test('DE1 tank calibration remains available above the volume table',async t=>{
   const {get,emit,advance,writes}=await page(t,{mockClock:true,endpoints:{'machine/info':{model:'DE1Pro',serialNumber:'A',GHC:true}}})
   const water=currentLevel=>emit('machine/waterLevels',{currentLevel,refillLevel:6})
   water(63)
+  assert.equal(get('.top #waterVolume').textContent.trim(),'≈2058 mL')
   assert.match(get('#waterLevel').textContent,/^水位 63 mm\s+≈2058 mL$/)
   get('#settings').click()
   sheetButton('设备连接').click()
@@ -4883,10 +4999,13 @@ test('DE1 tank calibration remains available above the volume table',async t=>{
   assert.equal(calibrate.disabled,false)
   assert.match(calibrate.textContent,/当前 63 mm/)
   assert.equal(get('.tank-volume').textContent,'≈2058 mL')
+  assert.equal(get('.tank-meter').value,1)
   calibrate.click()
   await advance()
   assert.match(get('#waterLevel').textContent,/^水位 100%\s+≈2058 mL$/)
   water(31.5)
+  await advance(800)
+  assert.equal(get('.tank-meter').value,.5)
   assert.match(get('#waterLevel').textContent,/^水位 50%\s+≈985 mL$/)
   assert.deepEqual(writes,[])
 })
@@ -4905,6 +5024,7 @@ test('invalid water reports and disconnects clear both tank estimates and block 
     emit('machine/waterLevels',bad)
     await advance(800)
     assert.equal(level(),'水位 —')
+    assert.equal(get('.tank-meter').hidden,true)
     assert.doesNotMatch(get('.settings-content').textContent,/≈|48 mm/)
     assert.ok(calibrate.disabled)
   }

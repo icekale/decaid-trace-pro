@@ -3,7 +3,7 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
- <meta name="theme-color" content="#0c0e11">
+ <meta name="theme-color" content="#101215">
  <meta name="version" content="__VERSION__">
  <title>Trace Pro · 全景调压 | Decaid</title>
  <link rel="stylesheet" href="./fonts.css">
@@ -15,7 +15,7 @@
  <section id="instrument" data-breakpoints="__BREAKPOINTS__" data-theme="night" aria-label="Decaid 萃取面板">
   <div class="screen" data-status="offline">
    <header class="top">
-    <button class="nav-action" id="library" aria-haspopup="dialog" disabled>
+    <button class="nav-action" id="library" title="曲线库" aria-haspopup="dialog" disabled>
      <svg class="signature" viewBox="0 0 36 30" aria-hidden="true"><path d="M2 23h4c6 0 4-17 11-17h4c5 0 5 9 13 9"/><path d="M2 29h5c8 0 6-17 11-17h2c4 0 5 9 14 9" opacity=".48"/></svg>
      曲线库
     </button>
@@ -24,8 +24,12 @@
     </button></h1>
     <button class="chip" id="recipe" aria-label="编辑粉量、目标液重与水温" aria-expanded="false" disabled><span id="planLabel">配方</span><span id="brewText">未读取</span><i>expand_more</i></button>
     <div class="status-time"><span class="state" id="phaseStatus">连接中</span><time><b data-read="time">—</b> <small>s</small></time></div>
+    <div id="devices">
+     <span id="waterLevel"><span id="waterHeight"></span><strong id="waterVolume"></strong></span>
+     <span id="scaleStatus"><span id="scaleName"></span><strong id="battery"></strong></span>
+    </div>
     <button id="mode" class="round" aria-label="切换亮暗主题"><i>light_mode</i></button>
-    <button class="nav-action" id="settings" aria-haspopup="dialog">
+    <button class="nav-action" id="settings" title="设置" aria-haspopup="dialog">
      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.1 10 2h4l.5 2.1 2.1 1.2 2.1-.6 2 3.5-1.6 1.6v4.4l1.6 1.6-2 3.5-2.1-.6-2.1 1.2L14 22h-4l-.5-2.1-2.1-1.2-2.1.6-2-3.5 1.6-1.6V9.8L3.3 8.2l2-3.5 2.1.6Z"/><circle cx="12" cy="12" r="3.3"/></svg>设置
     </button>
     <button id="home" class="round" aria-label="返回 Decaid 主界面" title="返回 Decaid" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v14h4M8 12h13m-5-5 5 5-5 5"/></svg></button>
@@ -36,12 +40,12 @@
      <button id="recap" hidden>萃取总结</button><button id="beans">咖啡豆</button><button id="shots">历史</button><button id="ghost" hidden>参考曲线</button>
      <button id="layout">专业</button><button id="demo" hidden>离线演示</button>
     </div>
-    <span id="devices"><span id="waterLevel"></span><span id="scaleStatus"><span id="scaleName"></span><span id="battery"></span></span></span>
    </nav>
    <nav id="slots" aria-label="常用曲线"></nav>
    </div>
    <div class="extraction">
     <button id="cup" type="button" aria-label="出液进度" aria-pressed="false">
+     <span class="cup-header" hidden><span id="cupPhase"></span><span id="cupStage"></span></span>
      <span class="cup-gauge"><canvas aria-hidden="true"></canvas></span>
      <span class="cup-zoom" aria-hidden="true"></span>
      <span class="cup-data">

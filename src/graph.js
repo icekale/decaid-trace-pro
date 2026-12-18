@@ -22,7 +22,8 @@ export function drawDial(canvas, view, key, amount = key === 'time' ? view.stats
   const level = maximum > 0 && amount != null ? clamp(amount/maximum,0,1) : null
   const tint = color(timer ? 'accentBlue' : 'weight')
   const center = width/2
-  const radius = width*.438
+  const numbered = width >= 360 && maximum > 0
+  const radius = width*(numbered ? .371 : .438)
   const angle = fraction => Math.PI*(.75+fraction*1.5)
   const position = (fraction,r) => [center+r*Math.cos(angle(fraction)),center+r*Math.sin(angle(fraction))]
   const stroke = clamp(width*.021,3.5,11)
@@ -35,18 +36,26 @@ export function drawDial(canvas, view, key, amount = key === 'time' ? view.stats
   }
   arc(1,color('track') || color('line'),stroke*.72)
   const divisions = width >= 300 ? 5 : width >= 185 ? 2 : 1
-  const steps = (timer ? 12 : 10)*divisions
+  const steps = (timer || numbered ? 12 : 10)*divisions
   const faint = color('faint')
   for (let i=0;i<=steps;i++) {
     const major = i%divisions === 0
     const fraction = i/steps
     const lit = level > 0 && fraction <= level
     context.globalAlpha = major ? .94 : .42
-    segment(...position(fraction,width*.464),...position(fraction,width*(major ? .491 : .477)),
+    const inner = radius + width*.026
+    segment(...position(fraction,inner),...position(fraction,inner+width*(major ? .027 : .013)),
       lit ? tint : faint,major ? Math.max(1.5,width*.0055) : 1)
   }
   context.globalAlpha = 1
-  if (maximum > 0 && width >= 210) {
+  if (numbered) {
+    for (let index=0;index<=6;index++) {
+      const value = pretty(Math.round(maximum*index/6*10)/10)
+      const [horizontal,vertical] = position(index/6,width*.464)
+      const size = Math.min(17,width*.036,width*.14/value.length)
+      label(value,clamp(horizontal,size*value.length*.33,width-size*value.length*.33),vertical,color('muted'),'center',size)
+    }
+  } else if (maximum > 0 && width >= 210) {
     const size = clamp(width*.037,11,18)
     label('0',width*.19,width*.755,color('muted'),'left',size)
     label(pretty(maximum),width*.81,width*.755,color('muted'),'right',size)
@@ -90,6 +99,7 @@ export function drawTrend(canvas, view, key) {
     low = Math.min(low,value)
   }
   const tint = color(key)
+  if (key !== 'weight' && height >= 32) segment(6,height-6,width-6,height-6,color('faint'),1,[3,5])
   const shade = ctx.createLinearGradient(0,0,0,height)
   shade.addColorStop(0,tint + (key === 'weight' ? '24' : '1c'))
   shade.addColorStop(1,tint+'00')
@@ -239,11 +249,11 @@ export function drawGraph(canvas, scene) {
   const size = compact ? 12 : clamp(width / 76, 13.4, 15)
   const annotation = Math.max(11, size * .9)
   const unit = size / 15
-  const inset = pro ? size * (compact ? .34 : .7) : 0
+  const inset = pro ? size * (compact ? .34 : .7) : scene.layout === 'classic' ? size*.48 : 0
   const left = inset + size * (layers.has('temperature') ? 4.95 : 1.9)
   const right = width - inset - size * (layers.has('weight') ? weightMax >= 100 ? 3.1 : 2.5 : 1.55)
   if (right <= left) return null
-  const spacious = pro && height >= 170
+  const spacious = (pro || scene.layout === 'classic') && height >= 170
   const top = size * (spacious ? 2.65 : 2.14)
   const bottom = Math.max(top + 30, height - size * (spacious ? 2.35 : 1.85))
   const baseline = height - size * (spacious ? .94 : .52)
@@ -268,7 +278,8 @@ export function drawGraph(canvas, scene) {
     const reading = cursorLabel + ' · ' + inspectedReading
     if (bubbleWidth(reading,annotation) <= right - left) cursorLabel = reading
   }
-  const halfLabel = pro && inspector ? bubbleWidth(cursorLabel,annotation)/2 : size*2.15
+  const timestamp = cursorTime != null && !tuning && (inspector || (live && pro && spacious && !compact && !proposal && !scene.stale))
+  const halfLabel = pro && timestamp ? bubbleWidth(cursorLabel,annotation)/2 : size*2.15
   const capX = clamp(cursor, left + halfLabel, right - halfLabel)
   const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
   const stagePlan = proposal || plan
@@ -348,11 +359,6 @@ export function drawGraph(canvas, scene) {
         segment(x,bottom,x,bottom+(major ? 5 : 2.5)*unit,axis,major ? 1.3*unit : unit)
       }
     }
-    for (let moment = 0; moment <= extent; moment += stepSize) {
-      const tickX = timeAt(moment)
-      if (inspector && Math.abs(tickX - capX) < halfLabel + size * (pro ? 1.65 : 1.15)) continue
-      label(moment + (moment + stepSize > extent ? ' s' : ''), tickX, baseline, muted, 'center', size * .93)
-    }
     if (backgroundKey) {
       const image = previous?.image || document.createElement('canvas')
       if (image.width !== canvas.width) image.width = canvas.width
@@ -362,6 +368,11 @@ export function drawGraph(canvas, scene) {
       buffer.drawImage(canvas,0,0)
       backgrounds.set(canvas,{key:backgroundKey,image})
     } else backgrounds.delete(canvas)
+  }
+  for (let moment = 0; moment <= extent; moment += stepSize) {
+    const tickX = timeAt(moment)
+    if (timestamp && Math.abs(tickX - capX) < halfLabel + size * (pro ? 1.65 : 1.15)) continue
+    label(moment + (moment + stepSize > extent ? ' s' : ''), tickX, baseline, muted, 'center', size * .93)
   }
   function bubbleWidth(text, labelSize) {
     context.font = '600 ' + labelSize + 'px ' + fontFamily
@@ -383,7 +394,7 @@ export function drawGraph(canvas, scene) {
       segment(left,y,right,y,color(channel)+'99',unit,[4*unit,4*unit])
     }
     segment(cursor, edge + size * .3, cursor, bottom, color(inspector ? 'ink' : 'soft') + '91', (inspector ? 1.9 : 1.24) * unit, [3 * unit, 3 * unit])
-    if (inspector) bubble(cursorLabel,capX,spacious ? baseline : baseline-size*.27,color('ink'),color('paper'),annotation)
+    if (timestamp) bubble(cursorLabel,capX,spacious ? baseline : baseline-size*.27,color('ink'),color('paper'),annotation)
   }
   context.save()
   context.beginPath()

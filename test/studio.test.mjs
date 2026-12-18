@@ -9,7 +9,19 @@ import { journal } from '../src/journal.js'
 import * as studio from '../src/studio.js'
 import * as graph from '../src/graph.js'
 import { cupLevel } from '../src/cup.js'
-import { tankReading, waterLevel } from '../src/machine.js'
+import { tankFill, tankReading, waterLevel } from '../src/machine.js'
+
+test('tank gauge uses the stock volume or an explicit full height, never stale data',()=>{
+  const host = {fresh:true,water:{currentLevel:48},info:{model:'DE1Pro'}}
+  assert.equal(tankFill(tankReading(host),0),1559/2058)
+  assert.equal(tankFill(tankReading(host),60),.8)
+  assert.equal(tankFill(tankReading(host),36),1)
+  host.info.model='Bengle'
+  assert.equal(tankFill(tankReading(host),0),null)
+  assert.equal(tankFill(tankReading(host),60),.8)
+  host.fresh=false
+  assert.equal(tankFill(tankReading(host),60),null)
+})
 
 test('DE1 tank volume uses the corrected whole millimeter in the CAD table, independently of calibration and refill',()=>{
   const host = {fresh:true,info:{model:'DE1Pro'}}

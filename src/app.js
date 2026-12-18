@@ -1,8 +1,8 @@
 import { bindPage, dateLocale, localizedError, language, operationName, resolveLanguage, setLanguage, t } from './i18n.js'
-import { readPreferences, savePreferences } from './preferences.js'
+import { metrics, readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
 import { Gateway, idleState } from './gateway.js'
-import { idleReadings, idleStatus, machineWarning, mixDelta, waterLevel } from './machine.js'
+import { idleReadings, idleStatus, machineWarning, mixDelta, renderWater } from './machine.js'
 import { studio } from './studio.js'
 import { profilePreview } from './library.js'
 import { Completion, Bell } from './chime.js'
@@ -215,7 +215,7 @@ function theme(mode) {
   instrument.dataset.theme = mode
   document.documentElement.dataset.base = mode
   const classic = preferences.layout === 'classic' && !editing
-  const background = classic ? (night ? '#191714' : '#faf8f1') : (night ? '#0c0e11' : '#f9fafc')
+  const background = classic ? (night ? '#181511' : '#f3efe6') : (night ? '#101215' : '#f4f5f5')
   document.documentElement.style.setProperty('--app-bg',background)
   get('meta[name=theme-color]').content = standby.open ? '#000000' : background
   put(get('#mode i'), night ? 'light_mode' : 'dark_mode')
@@ -412,7 +412,7 @@ async function restoreReview(host) {
 
 function receive(kind, frame, localize) {
   if (kind === 'water') {
-    if (!standby.open) put(get('#waterLevel'),waterLevel(gateway,preferences))
+    if (!standby.open) renderWater(gateway,preferences,get,put)
     return
   }
   const priorMass = recorder.finalMass
@@ -658,6 +658,7 @@ function showReadings(view, sensorsOnly = false) {
   get('.summary .scale').toggleAttribute('hidden',Boolean(alert))
   const progress = !alert && canWeigh && yieldGoal > 0 ? clamp(weight / yieldGoal, 0, 1) : 0
   get('#weightBar').style.transform = 'scaleX(' + progress + ')'
+  get('.summary .scale').style.setProperty('--yield',progress * 100 + '%')
   let status = t('秤无数据')
   if (canWeigh) status = t('仅显示液重')
   else if (live && !fresh) status = t('信号中断')
@@ -730,6 +731,7 @@ function showOverflow(node) {
   if (node === phases) {
     const hint = get('#phaseHint')
     hint.hidden = limit <= 1
+    hint.parentElement.classList.toggle('overflowing',!hint.hidden)
     put(hint, t(vertical ? '上下滑动查看 {n} 段' : '左右滑动查看 {n} 段', {n:phases.childElementCount}))
   }
 }
@@ -783,6 +785,7 @@ function showPhases(view) {
     attribute(button,'aria-pressed', index === active)
     button.toggleAttribute('disabled',gateway.operation === 'apply' || Boolean(recordMismatch))
     button.classList.toggle('current', !editing && active === index)
+    button.classList.toggle('completed',!editing && !isDraft && index < active && Boolean(view.stats[index]))
     if (editing) continue
     const stats = !isDraft && view.stats[index]
     const avg = stats?.average
@@ -818,6 +821,7 @@ function showPhases(view) {
   const history = get('#history')
   history.toggleAttribute('hidden',view.live || !view.inspector && (!recorder.points.length || editing))
   const header = count.parentElement
+  header.classList.toggle('compact-live',view.live && !editing && !view.ghost && !view.hasChanges && !view.hasConflict)
   header.classList.toggle('has-actions',!count.hidden || !history.hidden)
   header.classList.toggle('with-draft',!count.hidden)
   put(history, view.inspector ? t('退出回看') : review ? t('查看下杯') : t('上杯曲线'))
@@ -1746,6 +1750,7 @@ function applyAppearance() {
   body.querySelector('.workspace')?.redraw?.()
   const count = preferences.order.length-preferences.hidden.length
   const numbers = get('.numbers')
+  numbers.classList.toggle('standard',count === metrics.length && metrics.every((key,index)=>preferences.order[index]===key))
   numbers.style.setProperty('--metrics',count)
   numbers.style.setProperty('--compact',Math.min(count,3))
   numbers.classList.toggle('single-row',count<=3)

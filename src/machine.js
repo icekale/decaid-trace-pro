@@ -45,7 +45,9 @@ export function machinePanel(ui,kind) {
       await gateway.control(kind)
       notice(t('已发送{op}请求。',{op:name}))
     }
-    if (kind === 'tare') {
+    const direct = kind === 'tare' || (kind === 'sleeping' && ui.preferences.confirmSleep === false) ||
+      (kind === 'wake' && ui.preferences.confirmWake === false)
+    if (direct) {
       void send().catch(error=>notice(error.localize || error.message,true))
       ui.draw()
       return
@@ -127,7 +129,8 @@ export function renderMachine(gateway,preferences,get,put) {
   const scale = gateway.latestScale()
   const battery = scale?.battery == null ? '' : scale.battery + '%'
   const scaleLabel = scale ? (gateway.scaleName || t('秤在线')) : t('秤离线')
-  put(get('#waterLevel'), waterLevel(gateway,preferences))
+  renderWater(gateway,preferences,get,put)
+  get('#scaleStatus').hidden = !gateway.fresh
   put(get('#scaleName'), gateway.fresh ? scaleLabel : '')
   put(get('#battery'), gateway.fresh ? battery : '')
 }
@@ -142,6 +145,7 @@ const de1TankMl = [
   1808,1843,1879,1915,1951,1986,2022,2058
 ]
 const uptakeOffsetMm = 5
+const stockVolume = level => de1TankMl[Math.min(Math.trunc(level + uptakeOffsetMm),de1TankMl.length - 1)]
 const de1Models = new Set(['DE1','DE1PLUS','DE1+','DE1PRO','DE1XL','DE1CAFE','DE1XXL','DE1XXXL'])
 
 export function tankReading(gateway) {
@@ -154,8 +158,20 @@ export function tankReading(gateway) {
   const name = typeof model === 'string' ? model.trim().toUpperCase().replace(/^DE1 /,'DE1') : ''
   const stockTank = gateway.demo || (!gateway.hasIntegratedScale && de1Models.has(name))
   if (!stockTank) return {level,refill}
-  const ml = de1TankMl[Math.min(Math.trunc(level + uptakeOffsetMm),de1TankMl.length - 1)]
+  const ml = stockVolume(level)
   return {level,refill,volume:'≈'+ml+' mL'}
+}
+
+export function tankFill(reading,fullLevel) {
+  if (reading.level == null) return null
+  if (fullLevel > 0) return Math.min(1,reading.level/fullLevel)
+  return reading.volume ? stockVolume(reading.level)/de1TankMl[de1TankMl.length-1] : null
+}
+
+export function renderWater(gateway,preferences,get,put) {
+  const [height,volume] = waterLevel(gateway,preferences).split('\n')
+  put(get('#waterHeight'),height)
+  put(get('#waterVolume'),volume ? '\n'+volume : '')
 }
 
 export function waterLevel(gateway,preferences) {

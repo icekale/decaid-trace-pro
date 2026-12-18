@@ -5,7 +5,7 @@ import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
 import { analyze } from './analysis.js'
 import { deduct, stockSkipReason } from './inventory.js'
-import { clamp, one, reachedGoal, shortName } from './recipe.js'
+import { clamp, one, reachedGoal, shortName, stageName } from './recipe.js'
 import { renderCup } from './cup.js'
 import { drawDial, drawTrend } from './graph.js'
 
@@ -275,6 +275,26 @@ export function studio(options) {
   for (const node of get('#tools').children) node.onclick = ()=>machinePanel(ui,node.dataset.command)
   const cup = get('#cup')
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  const spacious = matchMedia('(min-width: 900px) and (min-height: 551px)')
+  spacious.addEventListener('change',()=>draw())
+  const shortcuts = get('#shortcuts')
+  const workbar = get('#workbar')
+  const devices = get('#devices')
+  const statusTime = get('.status-time')
+  const milestonesRow = get('#milestones')
+
+  function arrangeHeader(view,editing) {
+    const telemetry = spacious.matches && view.layout === 'pro' && view.live && !editing && !preferences.focus
+    if (spacious.matches && devices.parentNode === workbar) get('#mode').before(devices)
+    if (!spacious.matches && devices.parentNode !== workbar) workbar.append(devices)
+    if (telemetry && statusTime.parentNode !== shortcuts) workbar.before(statusTime,milestonesRow)
+    if (!telemetry && statusTime.parentNode === shortcuts) {
+      get('#recipe').after(statusTime)
+      get('.workflow').before(milestonesRow)
+    }
+    shortcuts.classList.toggle('telemetry',telemetry)
+    shortcuts.toggleAttribute('hidden',!telemetry && gateway.dispensing && !gateway.demo && !ghost)
+  }
   let expanded = false
   cup.onclick = () => {
     expanded = !expanded
@@ -285,7 +305,7 @@ export function studio(options) {
   function renderEvents(view, ending, hidden) {
     const times = shotEvents(view.statsSummary)
     const [description,durations] = milestones(view.statsSummary,ending && view.layout !== 'simple',times)
-    get('#milestones').toggleAttribute('hidden',hidden || (!description && !durations))
+    milestonesRow.toggleAttribute('hidden',hidden || (!description && !durations))
     const duration = get('#durations')
     put(duration,durations)
     const output = view.statsSummary.output
@@ -347,6 +367,7 @@ export function studio(options) {
     big.classList.toggle('tall',tall)
     big.classList.toggle('stacked',stacked)
     big.classList.toggle('compact',diameter < 200)
+    big.classList.toggle('numbered',diameter >= 360)
     big.style.setProperty('--dial',Math.floor(Math.min(diameter,620))+'px')
   }
 
@@ -442,8 +463,8 @@ export function studio(options) {
     slots.toggleAttribute('hidden',editing || busy)
     get('.dock').classList.toggle('dispensing', gateway.canStop)
     get('#tools').toggleAttribute('hidden',editing || gateway.canStop)
-    get('#shortcuts').toggleAttribute('hidden',gateway.dispensing && !gateway.demo && !ghost)
-    get('#shortcuts').classList.toggle('solo',slots.hidden)
+    arrangeHeader(view,editing)
+    shortcuts.classList.toggle('solo',slots.hidden)
     get('#demo').toggleAttribute('hidden',!gateway.demo && gateway.fresh)
     put(get('#demo'),gateway.demo ? t('演示 · 退出') : t('离线演示'))
     get('#demo').toggleAttribute('disabled',busy)
@@ -460,6 +481,14 @@ export function studio(options) {
     renderMachine(gateway,preferences,get,put)
     renderEvents(view,view.points.length && !view.live,editing || aux)
     if (layout==='classic' && !aux) {
+      const steps = view.plan?.profile?.steps
+      const phase = view.point?.phase
+      const hasStage = !view.stale && Boolean(steps?.[phase])
+      screen.classList.toggle('cup-stage',hasStage)
+      get('.cup-header').hidden = !hasStage
+      const phaseLabel = view.live && !view.inspector ? get('#phaseStatus').textContent : stageName(steps?.[phase],view.plan?.profile?.beverage_type)
+      put(get('#cupPhase'),hasStage ? phaseLabel : '')
+      put(get('#cupStage'),hasStage ? String(phase+1).padStart(2,'0')+' / '+String(steps.length).padStart(2,'0') : '')
       const stopped = recorder.endedAt != null || gateway.sequence === 'stopping' || gateway.sequence === 'finished'
       renderCup(view,get,put,expanded,stopped,reducedMotion.matches)
     }

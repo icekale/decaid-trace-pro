@@ -145,6 +145,25 @@ test('backup accepts hidden metrics in tap order and rejects invalid or duplicat
   }
 })
 
+test('v2 backups preserve sleep and wake choices and default missing confirmations to on',async()=>{
+  let saved
+  const host={request:async(path,method,data)=>method==='POST' ? saved=data : saved}
+  const library={pins:Array(5).fill(null),stars:['profile'],recent:[]}
+  const preferences={...defaults('unified'),confirmSleep:false,confirmWake:false}
+  await saveBookmarks(host,{preferences,library,best:[]})
+  const restored=await loadBookmarks(host)
+  assert.equal(restored.preferences.confirmSleep,false)
+  assert.equal(restored.preferences.confirmWake,false)
+  delete saved.preferences.confirmSleep
+  delete saved.preferences.confirmWake
+  const legacy=await loadBookmarks(host)
+  assert.equal(legacy.preferences.confirmSleep,true)
+  assert.equal(legacy.preferences.confirmWake,true)
+  saved.preferences.confirmWake='false'
+  await assert.rejects(loadBookmarks(host))
+  assert.equal(readPreferences('unified',{getItem:()=>JSON.stringify(saved.preferences)}).confirmWake,true)
+})
+
 test('v2 backups accept the old sound switch alone and retain a new sound choice',async()=>{
   const host=example()
   host.demo=false
