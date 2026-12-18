@@ -245,7 +245,8 @@ export function drawGraph(canvas, scene) {
   const { points, plan, proposal, layers, index, inspector, selected, live } = scene
   const { extent, levelMax, tempLow, tempHigh, weightMax, timeline, markers, tick } = scales(scene)
   const daybreak = scene.layout === 'daybreak'
-  const pro = scene.layout === 'pro' || daybreak
+  const professional = scene.layout === 'pro'
+  const pro = professional || daybreak
   const compact = width < 550
   const size = compact ? 12 : clamp(width / 76, 13.4, 15)
   const annotation = Math.max(11, size * .9)
@@ -255,9 +256,9 @@ export function drawGraph(canvas, scene) {
   const right = width - inset - size * (layers.has('weight') ? weightMax >= 100 ? 3.1 : 2.5 : 1.55)
   if (right <= left) return null
   const spacious = (pro || scene.layout === 'classic') && height >= 170
-  const top = size * (spacious ? 2.65 : 2.14)
-  const bottom = Math.max(top + 30, height - size * (spacious ? 2.35 : 1.85))
-  const baseline = height - size * (spacious ? .94 : .52)
+  const top = size * (professional ? 2.18 : spacious ? 2.65 : 2.14)
+  const bottom = Math.max(top + 30, height - size * (professional ? 1.9 : spacious ? 2.35 : 1.85))
+  const baseline = height - size * (professional ? .88 : spacious ? .94 : .52)
   const edge = top - size * .62
   const timeAt = seconds => left + seconds / extent * (right - left)
   const levelAt = level => bottom - level / levelMax * (bottom - top)
@@ -285,7 +286,7 @@ export function drawGraph(canvas, scene) {
   const stepSize = tick * Math.max(1, Math.ceil(extent * size * 3.5 / (tick * (right - left))))
   const stagePlan = proposal || plan
   const backgroundKey = live && !inspector && !proposal ? JSON.stringify([
-    width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,axis,pro,
+    width,height,canvas.width,canvas.height,extent,tick,levelMax,tempLow,tempHigh,weightMax,muted,grid,axis,scene.layout,
     color('weight'),color('temperature'),color('inlet'),color('pressure'),left,right,focus?.phase,
     document.documentElement.lang,document.fonts?.status,stagePlan?.profile.beverage_type,timeline.map(marker=>[
       marker.index,marker.start,marker.finish,marker.mode,stagePlan.profile.steps[marker.index].name
@@ -328,7 +329,7 @@ export function drawGraph(canvas, scene) {
       context.font = weight + ' ' + fontSize + 'px ' + fontFamily
       const fits = text => context.measureText(text).width <= room - size * .3
       const caption = [title, shortStage(step.name)].find(text => text && fits(text))
-      if (caption) label(caption, (first + finish) / 2, spacious ? size : size * .62, active ? tint : muted, 'center', fontSize, weight)
+      if (caption) label(caption, (first + finish) / 2, size * (professional ? .78 : spacious ? 1 : .62), active ? tint : muted, 'center', fontSize, weight)
     }
     const fullRows = levelMax === 12 ? 6 : 5
     const rows = bottom - top < size * 5.5 ? Math.floor(fullRows / 2) : fullRows
@@ -395,7 +396,7 @@ export function drawGraph(canvas, scene) {
       segment(left,y,right,y,color(channel)+'99',unit,[4*unit,4*unit])
     }
     segment(cursor, edge + size * .3, cursor, bottom, color(inspector ? 'ink' : 'soft') + '91', (inspector ? 1.9 : 1.24) * unit, [3 * unit, 3 * unit])
-    if (timestamp) bubble(cursorLabel,capX,spacious ? baseline : baseline-size*.27,color('ink'),color('paper'),annotation)
+    if (timestamp) bubble(cursorLabel,capX,professional || spacious ? baseline : baseline-size*.27,color('ink'),color('paper'),annotation)
   }
   context.save()
   context.beginPath()

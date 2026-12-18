@@ -1230,7 +1230,10 @@ textarea.entry { min-height:78px; resize:vertical }
 .support.warn #hint { overflow:visible }
 .screen .foot .weight { min-height:var(--touch); justify-content:center }
 #verify,#enlarge { min-width:44px; min-height:44px; flex:none; color:var(--accentBlue); padding-inline:5px; font-size:var(--label) }
-#enlarge { display:none }
+#enlarge { margin-left:auto }
+.screen.editing .stage-times { min-height:var(--touch) }
+.screen.editing.enlarged .numbers,.screen.editing.enlarged #shortcuts { display:none }
+.screen[data-layout=pro].editing.enlarged #plot { min-height:clamp(190px,35vh,420px); max-height:none }
 #nodeTip {
   position:absolute; transform:translateX(-50%); z-index:3; pointer-events:none;
   border:1px solid var(--draft); border-radius:10px; background:var(--paper); color:var(--ink);
@@ -1239,10 +1242,6 @@ textarea.entry { min-height:78px; resize:vertical }
 }
 #handles.moving .node[aria-pressed=false] { opacity:.45 }
 
-:where([data-size~="max-899"]) .screen #enlarge{ display:block; margin-left:auto }
-:where([data-size~="max-899"]) .screen.editing .stage-times{ min-height:44px }
-:where([data-size~="max-899"]) .screen.editing.enlarged :is(.numbers,:where([data-size~="max-899"]) #shortcuts){ display:none }
-:where([data-size~="max-899"]) .screen.editing.enlarged .chart-shell{ min-height:clamp(225px,46vh,480px); max-height:none }
 :where([data-size~="max-899"]) .screen:not(.editing) .support:not(.warn) #hint{ line-height:1.3 }
 
 
@@ -1697,7 +1696,20 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="max-760"]) .screen .numbers .value{ flex-wrap:wrap; justify-content:center; row-gap:0 }
 
 
-:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) #phases{ height:auto; min-height:clamp(72px,calc(7.7 * var(--u)),110px) }
+:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) #phases{ height:auto; min-height:clamp(52px,7.6vh,78px) }
+:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) #phases .phase{
+    display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+    padding:clamp(4px,.78vh,9px) calc(1.1 * var(--u)); gap:2px .6em;
+  }
+:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) .phase-line{ grid-column:1/-1; min-width:0 }
+:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) .phase-info{ display:contents }
+:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) .phase-foot{ grid-area:2/2; min-width:0; justify-content:center }
+:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) .phase .estimate{ grid-area:2/3 }
+:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) .phase:nth-last-child(n+4) .phase-foot,:where([data-size~="min-600"]) .screen[data-layout=pro]:not(.editing) .phase:nth-last-child(n+4) ~ .phase .phase-foot{ grid-area:3/1/4/-1; justify-content:start }
+
+
+:where([data-size~="min-600"][data-size~="max-819"]) .screen[data-layout=pro]:not(.editing) #phases .phase-foot{ grid-area:3/1/4/-1; justify-content:start }
+:where([data-size~="min-600"][data-size~="max-819"]) .screen[data-layout=pro]:not(.editing) #phases .phase{ row-gap:1px; padding-block:4px }
 
 
 :where([data-size~="max-599"]) .screen[data-layout=pro]:not(.editing) .workflow{ height:auto; padding-bottom:6px }
@@ -1715,6 +1727,9 @@ textarea.entry { min-height:78px; resize:vertical }
 @media (max-height:640px) and (orientation:portrait) {
   .screen[data-layout=pro]:not(.editing) #phases .phase { gap:2px; padding:5px 7px }
   .screen[data-layout=pro] .phase-info { gap:1px }
+  .screen[data-layout=pro] .numbers .kpi { padding-block:1px; gap:0 }
+  .screen[data-layout=pro] .numbers .control-mode { display:none }
+  .screen[data-layout=pro]:not(.editing) #plot { min-height:155px }
 }
 @media (max-height:550px) and (orientation:landscape) {
   .screen[data-layout=pro] .numbers .kpi { gap:2px }
@@ -1876,8 +1891,8 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="min-600"]) .screen .foot #action{ border-radius:var(--radius) }
 :where([data-size~="min-600"]) .screen .numbers .label{ justify-content:center; max-width:100% }
 :where([data-size~="min-600"]) .screen .numbers button .label:after,:where([data-size~="min-600"]) .screen .foot button.weight .label:after{ width:1.12em; height:1.12em; color:var(--muted) }
-:where([data-size~="min-600"]) .screen[data-layout=pro] .numbers{ margin-top:calc(.55 * var(--u)); gap:0; padding:0; overflow:hidden }
-:where([data-size~="min-600"]) .screen[data-layout=pro] .numbers .kpi{ gap:calc(.36 * var(--u)); padding:calc(.8 * var(--u)) calc(.35 * var(--u)); border-radius:0 }
+:where([data-size~="min-600"]) .screen[data-layout=pro] .numbers{ margin-top:3px; gap:0; padding:0; overflow:hidden }
+:where([data-size~="min-600"]) .screen[data-layout=pro] .numbers .kpi{ gap:2px; padding:clamp(3px,.55vh,7px) calc(.35 * var(--u)); border-radius:0 }
 :where([data-size~="min-600"]) .screen[data-layout=pro] .numbers .value{ color:var(--ink) }
 :where([data-size~="min-600"]) .screen[data-layout=pro] .numbers .kpi .label{ font-weight:500 }
 :where([data-size~="min-600"]) .screen[data-layout=pro] .numbers[data-control=flow] .inlet,:where([data-size~="min-600"]) .screen[data-layout=pro] .numbers[data-control=pressure] .pressure{
@@ -1948,15 +1963,14 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard[data-control=flow]{
     grid-template-areas:'inlet goal pressure outlet temperature' 'inlet deviation pressure outlet temperature';
   }
-:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .kpi{ padding-block:calc(1.05 * var(--u)); gap:calc(.44 * var(--u)) }
-:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .value{ font-size:clamp(28px,calc(3.22 * var(--u)),48px) }
+:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .value{ font-size:clamp(24px,min(calc(2.7 * var(--u)),3.9vh),42px) }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .value small{ font-size:var(--label) }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .outlet,:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .temperature{ border-inline-start-color:var(--line) }
-:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard[data-control=flow] .inlet .value,:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard[data-control=pressure] .pressure .value{ font-size:clamp(37px,calc(4.14 * var(--u)),64px) }
+:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard[data-control=flow] .inlet .value,:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard[data-control=pressure] .pressure .value{ font-size:clamp(32px,min(calc(3.6 * var(--u)),5.1vh),54px) }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .goal,:where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .deviation{
     display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; justify-items:start;
     color:var(--control-color); background:var(--active); background:color-mix(in srgb,currentColor 9%,var(--quiet));
-    padding:calc(.55 * var(--u)) calc(1.1 * var(--u)); row-gap:.2em; text-align:left;
+    min-height:0; padding:2px calc(1 * var(--u)); row-gap:0; text-align:left;
   }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .deviation{ border-top:1px solid var(--line) }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .goal .label:before{ display:none }
@@ -1965,7 +1979,6 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .deviation.flag .value{ color:var(--warningInk); background:var(--warningBg); border-radius:6px; padding-inline:.2em }
 :where([data-size~="min-900"]) .screen[data-layout=pro] .numbers.standard .deviation.flag .value small{ color:inherit }
 :where([data-size~="min-900"]) .numbers.standard #controlLimit,:where([data-size~="min-900"]) .numbers.standard #deviationState{ grid-column:1/-1; white-space:normal }
-:where([data-size~="min-900"]) .screen[data-layout=pro]:not(.editing) #phases .phase{ padding:calc(1.15 * var(--u)) calc(1.45 * var(--u)); gap:calc(.62 * var(--u)) }
 :where([data-size~="min-900"]) .screen:not(.editing) .phase-line strong{ font-size:var(--heading) }
 :where([data-size~="min-900"]) .screen:not(.editing) .phase .estimate{ font-size:var(--label) }
 :where([data-size~="min-900"]) .screen:not(.editing) .phase{ box-shadow:inset 0 0 0 1px var(--line) }
@@ -2007,13 +2020,35 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen .top { height:clamp(48px,calc(4.5 * var(--u)),60px) }
   .screen #shortcuts { min-height:46px }
   .screen #shortcuts.telemetry { padding:0 }
-  .screen[data-layout=pro] .numbers.standard .kpi { padding-block:calc(.6 * var(--u)); gap:calc(.25 * var(--u)) }
-  .screen[data-layout=pro] .numbers.standard .goal,.screen[data-layout=pro] .numbers.standard .deviation { padding-block:calc(.3 * var(--u)) }
-  .screen[data-layout=pro] #plot { margin-block:calc(.6 * var(--u)); min-height:clamp(115px,calc(11.5 * var(--u)),170px) }
-  .screen[data-layout=pro]:not(.editing) #phases .phase { padding:calc(.72 * var(--u)) calc(1.2 * var(--u)); gap:calc(.28 * var(--u)) }
-  .screen[data-layout=pro]:not(.editing) #phases { min-height:74px }
   .screen:not(.editing) .foot { height:clamp(58px,calc(5.55 * var(--u)),80px) }
   .screen[data-layout=classic] .extraction { padding-block:calc(.8 * var(--u)); grid-template-rows:auto minmax(120px,1fr) auto auto }
   .screen[data-layout=classic]:not(.cup-expanded) .numbers.standard .kpi { padding-block:calc(.45 * var(--u)) }
   .screen[data-layout=classic] .cup-progress { margin-bottom:2%; padding-bottom:.5em }
 }
+@media (min-width:600px) and (min-height:456px) {
+  .screen[data-layout=pro] .top { height:auto; min-height:clamp(46px,6.5vh,66px) }
+  .screen[data-layout=pro] #shortcuts { min-height:var(--touch); padding-block:0 }
+  .screen[data-layout=pro] #shortcuts #slots,.screen[data-layout=pro] #shortcuts #workbar { padding-block:1px }
+  .screen[data-layout=pro] #plot { min-height:clamp(136px,26vh,360px); margin-block:clamp(4px,.8vh,10px) }
+  .screen[data-layout=pro]:not(.editing) .workflow { height:auto; padding-bottom:clamp(4px,.7vh,8px) }
+  .screen[data-layout=pro]:not(.editing) .stage-times { height:clamp(24px,3.4vh,34px) }
+  .screen[data-layout=pro].editing #editor { padding-block:5px }
+  .screen[data-layout=pro].editing #about { grid-area:1/2 }
+  .screen[data-layout=pro].editing .dock:not(.dispensing) .foot { grid-column:1 }
+  .screen[data-layout=pro].editing .dock .support { grid-column:1/-1 }
+  .screen[data-layout=pro] .dock .foot { height:auto; min-height:clamp(52px,7.6vh,76px); padding-block:3px }
+  .screen[data-layout=pro] .dock .weight .value { font-size:clamp(25px,4.2vh,40px) }
+  .screen[data-layout=pro] .foot :is(#action,#tune,.editor-controls button) { height:clamp(44px,6.4vh,62px) }
+  .screen[data-layout=pro] .dock .support { min-height:20px; padding-bottom:2px }
+  .screen[data-layout=pro] .dock .shot-state.return-only { order:0; flex:0 1 auto; max-width:30% }
+}
+@media (min-width:900px) {
+  .screen[data-layout=pro] .numbers.standard .control-mode { display:none }
+}
+
+:where([data-size~="min-600"][data-size~="max-760"]) .screen[data-layout=pro] .dock.dispensing .foot .editor-controls{ flex:0 0 auto; order:0 }
+:where([data-size~="min-600"][data-size~="max-760"]) .screen[data-layout=pro] .editor-controls button{ padding-inline:6px; font-size:var(--label) }
+:where([data-size~="min-600"][data-size~="max-760"]) .screen[data-layout=pro] #fields[data-group=target] .mode-pair{ flex-basis:100px }
+:where([data-size~="min-600"][data-size~="max-760"]) .screen[data-layout=pro] #fields[data-group=target] .mode-pair button{ padding-inline:2px; font-size:11px }
+:where([data-size~="min-600"][data-size~="max-760"]) .screen[data-layout=pro] #editor[data-panel=target] #options{ padding-inline:4px; font-size:var(--caption) }
+

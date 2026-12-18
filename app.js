@@ -667,6 +667,7 @@ function showReadings(view, sensorsOnly = false) {
   const alert = stopStatus(view,starting)
   const replaying = live && inspector
   get('.shot-state').toggleAttribute('hidden',!alert && !replaying)
+  get('.shot-state').classList.toggle('return-only',replaying && !alert)
   get('#returnLive').toggleAttribute('hidden',!replaying)
   get('#stopStatus').toggleAttribute('hidden',!alert)
   put(get('#stopStatus'),alert)
@@ -1294,7 +1295,9 @@ function draw() {
   const zoom = get('#enlarge')
   zoom.toggleAttribute('hidden',!isEditingStage())
   if (zoom.hidden) screenPanel.classList.remove('enlarged')
-  put(zoom, screenPanel.classList.contains('enlarged') ? t('缩小') : t('放大'))
+  const enlarged = screenPanel.classList.contains('enlarged')
+  attribute(zoom,'aria-expanded',enlarged)
+  put(zoom, enlarged ? t('缩小') : t('放大'))
   get('#editor').toggleAttribute('hidden',!editing)
   get('.editor-controls').toggleAttribute('hidden',!editing)
   if (editing) renderForm(view)
