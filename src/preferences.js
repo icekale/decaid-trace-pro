@@ -2,6 +2,7 @@ import { languageNames, localizedError } from './i18n.js'
 import { chimeTones } from './chime.js'
 
 export const metrics = ['pressure','goal','deviation','inlet','outlet','temperature']
+export const layouts = {pro:'专业',classic:'经典',simple:'极简',daybreak:'破晓'}
 
 export function defaults(theme) {
   return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', focus: false, hidden: [], autoStock: false, lowStock: 54, colors: {}, stroke: 1, fullLevel: 0, confirmSleep: true, confirmWake: true, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, chime: true, chimeTone: 'ding', precision: 2 }
@@ -16,7 +17,7 @@ export function readPreferences(edition, storage) {
     if (chimeTones.includes(saved?.chimeTone)) preferences.chimeTone = saved.chimeTone
     const theme = saved?.theme ?? store.getItem('trace-pro:theme:' + edition)
     if (['night', 'day', 'auto'].includes(theme)) preferences.theme = theme
-    if (['pro','classic','simple'].includes(saved?.layout)) preferences.layout = saved.layout
+    if (Object.keys(layouts).includes(saved?.layout)) preferences.layout = saved.layout
     if ([0,36,54,72,90,180].includes(saved?.lowStock)) preferences.lowStock = saved.lowStock
     if (Array.isArray(saved?.hidden)) preferences.hidden = metrics.filter(key=>saved.hidden.includes(key)).slice(0,metrics.length-1)
     if ([.75,1,1.5,2].includes(saved?.stroke)) preferences.stroke = saved.stroke

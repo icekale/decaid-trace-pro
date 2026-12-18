@@ -27,6 +27,19 @@ test('Stop labels retain ordinary-text contrast through the Classic tint and hov
   }
 })
 
+test('Daybreak keeps white Stop text readable at rest, on hover and when pressed', async () => {
+  const daybreak = await readFile(new URL('../src/daybreak.css', import.meta.url), 'utf8')
+  const idle = daybreak.match(/#action\.stop\s*\{([^}]*background:[^}]+)\}/)[1]
+  const pressed = daybreak.match(/#action\.stop:enabled:active\s*\{([^}]+)\}/)[1]
+  assert.match(idle, /color:#fff;/)
+  assert.match(idle, /filter:none/)
+  for (const state of [idle,pressed]) {
+    const background = state.match(/background:#([a-f0-9]{6})/i)[1]
+    const channels = background.match(/../g).map(value => parseInt(value,16))
+    assert.ok(1.05 / (luminance(channels) + .05) >= 4.5)
+  }
+})
+
 test('enabled Stop buttons remain opaque while pressed in every layout', () => {
   assert.ok(/\.primary\.stop:enabled:active\s*\{[^}]*opacity:\s*1(?:[;}])/.test(css), 'Stop needs an opaque enabled pressed state')
 })

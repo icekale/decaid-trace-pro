@@ -2,11 +2,11 @@
 
 We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.101.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.101.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.102.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
-One ZIP includes all three layouts, light and dark themes, and **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
+One ZIP includes all four layouts, light and dark themes, and **English, 简体中文, 繁體中文, Español, 日本語 and 한국어**.
 
 ![One shot in Trace Pro v0.100.0, from Minimal’s twin dials to the filling glass in Classic and the pressure decline in Pro, then back to the final yield and a replay from first drop.](media/trace-pro.gif?v=0.100.0)
 
@@ -30,7 +30,7 @@ After **15.5 s**, the shot is **17.0 g** short of its **36 g** goal. The traces 
 | ![Classic in light mode. The glass is 71% of the way to the target, with a dashed line above the crema.](media/en-classic-light.png) | ![Pro in dark mode. The highlighted hold stage shows 9.05 bar against a 9 bar target, 12 seconds into a 15-second stage.](media/en-pro-live.png) |
 | Tap the glass to enlarge it. Scrub the chart after brewing to see the fill level at any point. | Compare the solid trace with the dashed target. Drag a handle up or down to adjust pressure or flow, and sideways to change the stage duration. |
 
-The animation and screenshots use the **Daybreak · Lever** profile in the v0.100.0 offline demo. Tap the layout button to cycle through **Pro → Classic → Minimal**, or choose **Settings → Display → Home layout**.
+The animation and screenshots use the **Daybreak · Lever** profile in the v0.100.0 offline demo. To choose **Pro**, **Classic**, **Minimal** or **Daybreak**, tap the current layout name on the dashboard or open **Settings → Display → Home layout** and select a preview.
 
 <details>
 <summary>Minimal on a phone · Portrait and landscape</summary>
@@ -65,6 +65,15 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.102.0
+
+- **Daybreak** is a new optional layout. Check your recipe against a sunrise, track live curves, yield and ratio while brewing, and review the finished shot. Taste feedback is available once the saved record matches the shot. Notes change only when you save.
+- Tap the current layout name or open **Settings → Display → Home layout** to choose from four previews. The picker closes when brewing begins. **Pro remains the default** for new users. Existing layout and theme choices are preserved.
+- Refined readings and device status in Pro and Classic. **Settings → Devices → Dashboard confirmations** now lets you turn off the Sleep and Wake prompts independently. Both remain on by default.
+
+<details>
+<summary>Earlier releases · 0.101.0 to 0.7.1</summary>
+
 ## Changes in 0.101.0
 
 - During a shot, replay the trace or edit the next recipe without losing sight of the live yield, current target or Stop button. Warnings beside Stop flag a missing scale or an unconfirmed stop.
@@ -72,9 +81,6 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 - **Tare** now works with one tap. Sleep and Wake still ask for confirmation.
 - Targets and deviations follow pressure or flow control. The editor marks changed stages and shows values and stage order before you apply a draft.
 - Filter profiles by source and type, then compare a preview with the current profile. The shot recap offers quick taste feedback that updates notes only when you save.
-
-<details>
-<summary>Earlier releases · 0.100.2 to 0.7.1</summary>
 
 ## Changes in 0.100.2
 
@@ -232,7 +238,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.101.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -321,11 +327,13 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 
 ## Set up the dashboard
 
-Tap **Pro → Classic → Minimal** to cycle layouts. Editing opens the full-width Pro chart. The sun or moon beside **Settings** changes the theme in one tap.
+Tap the current layout name while idle to open the four previews. The check mark shows your selection. The picker closes when brewing starts. Trace Pro remembers your layout on this device independently of the light, dark or system theme. New installations and reset settings use **Pro**. Editing opens the full-width Pro chart. The sun or moon beside **Settings** changes the theme in one tap.
+
+- **Daybreak**. Check the current profile, dose, target yield, brew temperature and maximum time against the sunrise. Tap the numbers to edit the recipe. During a shot, follow the stages, chart, yield gauge and brew ratio. **Replay chart** keeps the live timer, yield and **Stop** available. **Edit next shot** opens a draft you can apply once the machine is idle. With automatic replay enabled, a completed shot shows a summary and **Brew again**. Taste feedback appears once the saved record matches this shot. Choose a response, review your notes and save them in the recap.
 
 - **Pro**. On wide screens the default layout groups the active pressure or inlet flow reading with its target and deviation. Hiding or reordering readings takes precedence over this grouping. Tap a reading with an eye icon to toggle its trace without hiding the value. Before brewing, the chart labels pressure and inlet flow targets where space allows. During a shot, the strip above the chart and the stage card highlight the same stage. A reading of **4.9 / 5 s** means that 4.9 seconds separate the first and latest samples in a stage with a 5-second limit. In replay the stage times follow the cursor. The crosshair shows measured pressure or inlet flow for the selected sample. When the channel is hidden or the sample is missing, the cursor shows time alone.
 - **Classic**. Before brewing, check the recipe’s maximum time and target yield by the glass and the scale weight in the footer. During a shot, the large digits show elapsed time and net yield. Set a dose to see the brew ratio. The brass arc and percentage track progress toward the dashed line. A check appears at the goal. Turning off stop by weight hides the target markings. The stream and ripples in the crema follow cup flow and stay still with reduced motion enabled. Tap the glass to enlarge it and tap again to shrink it. Tablets keep the chart in view. On phones the glass fills the chart area. Custom colors in **Chart** take precedence over the Classic palette.
-- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time. In Pro on wide screens, these markers sit beside the timer during extraction. If extraction is still in progress, the **Live** timer and footer yield keep updating while the chart cursor marks the selected time. Classic shows the cup level and readings at the selected moment. Minimal temporarily opens the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal also exits replay.
+- **Replay**. Drag the chart or tap the first drop, brew, peak or decline time. In Pro on wide screens, these markers sit beside the timer during extraction. If extraction is still in progress, the **Live** timer and yield keep updating while the chart cursor marks the selected time. Classic shows the cup level and readings at the selected moment. Minimal and the Daybreak summary temporarily open the Pro chart. Tap the selected time again or choose **Exit replay** to return. Switching to Minimal or Daybreak also exits replay.
 - **[Minimal](#minimal)**. At rest, check the scale weight, maximum profile time and target yield. During a shot the timer marks the estimated first drop and flow time, extending its range in one-minute increments. The yield dial shows progress, grams left or over, and a check mark at the goal. After the shot it shows the brew ratio when the recipe includes a dose. With reduced motion enabled, the arcs update directly with each sample. Tall phones pair time with pressure above yield and cup flow. Scroll down for shortcuts on very short landscape screens.
 
 [Compare Classic and Pro during the shot](#classic-and-pro)

@@ -244,7 +244,8 @@ export function drawGraph(canvas, scene) {
   const { context, color, segment, label, dot, fontFamily } = makePen(canvas, width, height)
   const { points, plan, proposal, layers, index, inspector, selected, live } = scene
   const { extent, levelMax, tempLow, tempHigh, weightMax, timeline, markers, tick } = scales(scene)
-  const pro = scene.layout === 'pro'
+  const daybreak = scene.layout === 'daybreak'
+  const pro = scene.layout === 'pro' || daybreak
   const compact = width < 550
   const size = compact ? 12 : clamp(width / 76, 13.4, 15)
   const annotation = Math.max(11, size * .9)
@@ -408,7 +409,7 @@ export function drawGraph(canvas, scene) {
     let start = null
     const shade = key === 'pressure' ? context.createLinearGradient(0, top, 0, bottom) : null
     if (shade) {
-      shade.addColorStop(0, tint + (axis ? '18' : '21'))
+      shade.addColorStop(0, tint + (daybreak ? '8c' : axis ? '18' : '21'))
       shade.addColorStop(1, tint + '02')
     }
     function finish(last) {

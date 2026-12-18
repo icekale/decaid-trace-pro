@@ -124,6 +124,64 @@ async function page(t, {
   return {get,emit,brew,stock,writes,api,machine,visibility,advance,sockets,sounds,rings:()=>sounds.length}
 }
 
+function chooseLayout(get,name) {
+  get('#layout').click()
+  get('#sheet [data-choice='+name+']').click()
+}
+
+test('the layout name opens direct choices and Display shows the same four selected previews',async t=>{
+  const {get,writes}=await page(t)
+  const stored=()=>JSON.parse(localStorage.getItem('trace-pro:preferences:unified'))
+  function checkCards(name) {
+    const cards=[...document.querySelectorAll('#sheet button[data-choice]')]
+    assert.deepEqual(cards.map(card=>card.dataset.choice),['pro','classic','simple','daybreak'])
+    for (const card of cards) {
+      assert.equal(card.getAttribute('aria-pressed'),String(card.dataset.choice===name))
+      assert.ok(card.querySelector('img').src.endsWith('preview-'+card.dataset.choice+'.webp'))
+    }
+  }
+  assert.equal(get('#layout').textContent,'专业')
+  get('#layout').click()
+  assert.equal(get('.screen').dataset.layout,'pro')
+  assert.equal(get('#sheet').open,true)
+  checkCards('pro')
+  get('[data-choice=daybreak]').click()
+  assert.equal(get('#sheet').open,false)
+  assert.equal(get('#layout').textContent,'破晓')
+  assert.equal(get('#layout').getAttribute('aria-label'),'首页布局 · 破晓')
+  assert.equal(stored().layout,'daybreak')
+  assert.equal(stored().theme,'auto')
+  get('#settings').click()
+  checkCards('daybreak')
+  get('[data-choice=classic]').click()
+  checkCards('classic')
+  assert.equal(stored().layout,'classic')
+  get('[data-choice=daybreak]').click()
+  get('.settings-content .settings-group:last-child button').click()
+  sheetButton('确认恢复').click()
+  assert.equal(stored().layout,'pro')
+  checkCards('pro')
+  assert.deepEqual(writes,[])
+})
+
+for (const entry of ['layout','settings']) test(entry+' closes on brewing and stale choices cannot displace Stop',async t=>{
+  const {get,machine,writes}=await page(t,{preferences:{layout:'daybreak'}})
+  get('#'+entry).click()
+  const previous=get('[data-choice=classic]')
+  assert.ok(previous)
+  machine('espresso',0,'preparingForShot')
+  previous.click()
+  await tick()
+  assert.equal(get('#sheet').open,false)
+  assert.ok(get('#layout').hidden && get('#layout').disabled)
+  get('#layout').click()
+  get('#settings').click()
+  assert.equal(get('#sheet').open,false)
+  assert.equal(get('.screen').dataset.layout,'daybreak')
+  assert.ok(get('#action.stop:enabled'))
+  assert.deepEqual(writes,[])
+})
+
 function sheetButton(label) {
   const node=[...document.querySelectorAll('#sheetBody button')].find(button=>button.textContent.trim()===label)
   assert.ok(node,'Missing button '+label)
@@ -285,8 +343,7 @@ test('pinned profiles fetch only their current version and still offer rebinding
 
 test('idle readings update both displays without repainting static charts or hiding scale and state changes',async t=>{
   const {get,machine,emit,brew,advance}=await page(t)
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   machine('idle',1)
   await advance()
   const chart=get('#chart')
@@ -682,6 +739,30 @@ test('reopening shows the saved curve from this machine without replaying comple
   assert.equal(get('[data-read=weight]').textContent,'36.0')
   assert.match(get('#yield').textContent,/36 g/)
   assert.equal(get('#action').getAttribute('aria-label'),'请按机头键')
+  assert.equal(rings(),0)
+  assert.deepEqual(writes,[])
+})
+
+for (const valid of [true,false]) test('Daybreak restores the last shot without firing completion or stock actions, complete='+valid,async t=>{
+  const {history,host}=sampleHistory()
+  if (!valid) host.shots[0].stopReason='error'
+  const {get,advance,rings,writes}=await page(t,{history,preferences:{layout:'daybreak',autoStock:true}})
+  await advance()
+  assert.equal(get('#chart').getAttribute('aria-valuemax'),'26')
+  assert.equal(get('#dayFeedback').hidden,!valid)
+  assert.equal(get('#daySaved').hidden,!valid)
+  if (valid) {
+    assert.equal(get('.screen').dataset.daybreak,'done')
+    assert.equal(get('#dayMass').textContent,'36.0')
+    get('#dayReplay').click()
+    assert.ok(get('.screen.inspecting[data-layout=pro]'))
+    chooseLayout(get,'classic')
+    assert.ok(get('.screen.inspecting[data-layout=classic]'))
+    chooseLayout(get,'daybreak')
+    assert.equal(get('.screen').dataset.daybreak,'done')
+  } else assert.equal(get('.screen').dataset.layout,'pro')
+  get('#history').click()
+  assert.equal(get('.screen').dataset.daybreak,'idle')
   assert.equal(rings(),0)
   assert.deepEqual(writes,[])
 })
@@ -1766,8 +1847,11 @@ test('an unconfirmed gateway mode after a saved switch keeps a manual-stop warni
   assert.equal(get('.support').classList.contains('warn'),true)
 })
 
-test('tare sends one direct request without a confirmation sheet',async t=>{
-  const {get,api,writes,advance}=await page(t)
+for (const layout of ['pro','daybreak']) test(layout+' tare sends one direct request without a confirmation sheet',async t=>{
+  const {get,api,writes,advance,machine}=await page(t,{preferences:{layout}})
+  machine('idle',43.2)
+  await tick()
+  if (layout==='daybreak') assert.equal(get('#dayHead #dayScaleMass').textContent,'43.2 g')
   api['machine/state']={state:{state:'idle'}}
   api['scale/tare']={}
   const tare=get('[data-command=tare]')
@@ -1780,6 +1864,9 @@ test('tare sends one direct request without a confirmation sheet',async t=>{
   assert.equal(get('#sheet').open,false)
   assert.equal(tare.disabled,false)
   assert.match(get('#hint').textContent,/已发送秤归零请求/)
+  machine('idle',0)
+  await tick()
+  if (layout==='daybreak') assert.equal(get('#dayScaleMass').textContent,'0.0 g')
 })
 
 test('a scale disconnect during the direct tare check warns without sending the command',async t=>{
@@ -1794,8 +1881,8 @@ test('a scale disconnect during the direct tare check warns without sending the 
   assert.deepEqual(writes,[])
 })
 
-test('in a browser manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
-  const {get,api,machine,writes,advance}=await page(t)
+for (const layout of ['pro','daybreak']) test(layout+' in a browser manual sleep waits for confirmation and a tap only reveals the sleeping panel',async t=>{
+  const {get,api,machine,writes,advance}=await page(t,{preferences:{layout}})
   api.display={platformSupported:{brightness:true},requestedBrightness:80}
   const sleep=get('[data-command=sleeping]')
   api['machine/state']={state:{state:'idle'}}
@@ -3539,12 +3626,12 @@ test('Pro labels planned targets and follows stage time and inlet readings throu
   assert.ok(chart.labels.includes(time+' s'))
   assert.ok(!chart.labels.includes(time+' s · 1.00 mL/s'))
   assert.ok(!chart.getAttribute('aria-valuetext').includes('mL/s'))
-  get('#layout').click()
+  chooseLayout(get,'classic')
   assert.equal(estimate(),'5 s')
   assert.equal(get('#cupPhase').textContent,get('[data-phase="0"] .stage-name').textContent)
   assert.equal(get('#cupStage').textContent,'01 / 03')
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
+  chooseLayout(get,'pro')
   assert.equal(estimate(),'2.9 / 5 s')
   get('#history').click()
   assert.equal(estimate(),'5 s')
@@ -3622,16 +3709,210 @@ test('wide live header keeps the same milestones through editing, replay and lay
   assert.equal(get('#returnLive').hidden,false)
   assert.equal(get('#phaseStatus').textContent,'实时')
   get('#returnLive').click()
-  get('#layout').click()
+  assert.equal(get('#layout').hidden,true)
+  ui.machine('idle',154.2)
+  ui.emit('machine/shotState',{state:'finished',shotId:'live'})
+  await tick()
+  chooseLayout(get,'classic')
   assert.equal(get('.extraction #milestones'),milestones)
   assert.equal(get('.top .status-time'),status)
+  assert.equal(get('#events [data-event=first]'),first)
+  ui.machine('espresso',0,'preparingForShot')
+  ui.machine('espresso',0,'pouring')
+  await tick()
   assert.equal(get('#cupPhase').textContent,get('#phaseStatus').textContent)
   assert.equal(get('.cup-header').hidden,false)
-  assert.equal(get('#events [data-event=first]'),first)
   assert.deepEqual(writes,[])
 })
 
-for (const layout of ['pro','classic','simple']) test(layout+' keeps live net yield and Stop while replaying first drop',async t=>{
+test('Daybreak renders the current recipe, live net readings, replay and a separate next-shot draft',async t=>{
+  const ui=await page(t,{preferences:{layout:'daybreak'},GHC:false})
+  const {get,api,emit,writes}=ui
+  const workflow=structuredClone(api.workflow)
+  workflow.context.targetDoseWeight=19
+  workflow.context.targetYield=38
+  workflow.profile.steps[0].temperature=94
+  workflow.profile.steps[0].seconds=6
+  workflow.profile.title='My own profile'
+  emit('app/events',{event:'workflow.updated',data:{workflow,revision:2}})
+  await tick()
+  assert.equal(get('.screen').dataset.daybreak,'idle')
+  assert.equal(get('#profileName').textContent,'My own profile')
+  assert.deepEqual([...document.querySelectorAll('#dayRecipe b')].map(x=>x.textContent),['19.0','38.0','94','27'])
+  get('#action').click()
+  assert.equal(get('#sheet').dataset.type,'start')
+  get('#decline').click()
+  await pourNearGoal(ui)
+  assert.equal(get('.screen').dataset.daybreak,'live')
+  assert.equal(get('#dayPercent').textContent,'90%')
+  assert.equal(get('#dayRatio').textContent,'1:1.80')
+  assert.equal(get('#tune').getAttribute('aria-label'),'下杯调压')
+  get('#dayReplay').click()
+  assert.equal(get('#returnLive').hidden,false)
+  assert.equal(get('[data-read=weight]').textContent,'34.2')
+  assert.equal(get('#dayPercent').textContent,'90%')
+  get('#tune').click()
+  assert.ok(get('.editing[data-layout=pro]'))
+  assert.ok(get('#action.stop:enabled'))
+  get('#recipe').click()
+  editNumber(get,'weight',42)
+  assert.equal(get('#save').disabled,true)
+  get('#cancel').click()
+  assert.equal(get('.screen').dataset.daybreak,'live')
+  assert.equal(get('#dayPercent').textContent,'90%')
+  assert.match(get('#yield').textContent,/38 g/)
+  assert.match(get('#brewText').textContent,/42 g/)
+  emit('scale/snapshot',{status:'disconnected'})
+  await tick()
+  assert.equal(get('#dayPercent').textContent,'')
+  assert.equal(get('#dayRatio').textContent,'—')
+  assert.match(get('#stopStatus').textContent,/手动停止/)
+  assert.ok(get('#action.stop:enabled'))
+  assert.deepEqual(writes,[])
+})
+
+for (const matched of [false,true]) test('Daybreak gates saved status and feedback on the completed shot ID, match='+matched,async t=>{
+  const {get,api,brew,advance,writes}=await page(t,{preferences:{layout:'daybreak',autoStock:false},GHC:false})
+  brew('morning')
+  await tick()
+  assert.equal(get('.screen').dataset.daybreak,'done')
+  assert.equal(get('#daySaved').hidden,true)
+  assert.equal(get('#dayFeedback').hidden,true)
+  assert.equal(get('#dayMass').textContent,'5.7')
+  if (!matched) api['shots/morning'].id='different'
+  await advance()
+  assert.equal(get('#daySaved').hidden,!matched)
+  assert.equal(get('#dayFeedback').hidden,!matched)
+  get('#dayFeedback button').click()
+  await tick()
+  assert.equal(get('#sheet').open,matched)
+  assert.deepEqual(writes,[])
+  if (matched) {
+    assert.equal(get('#dayResultRatio').textContent,'1:0.33')
+    assert.equal(get('#sheetBody textarea').value,'满意，想复现')
+    sheetButton('保存评分与笔记').click()
+    await advance()
+    assert.deepEqual(writes,['shots/morning'])
+    get('#close').click()
+  }
+  get('#dayReplay').click()
+  assert.equal(get('.screen').dataset.layout,'pro')
+  get('#history').click()
+  assert.equal(get('.screen').dataset.daybreak,'done')
+  get('#action').click()
+  assert.equal(get('#sheet').dataset.type,'start')
+  get('#decline').click()
+  get('#history').click()
+  assert.equal(get('.screen').dataset.daybreak,'idle')
+})
+
+test('Daybreak ends the chart gesture when scrubbing back to the summary',async t=>{
+  const {get,brew,advance,writes}=await page(t,{preferences:{layout:'daybreak',autoStock:false}})
+  brew('scrub')
+  await advance()
+  const chart=get('#chart')
+  chart.getBoundingClientRect=()=>({left:0,width:960,height:360})
+  get('#dayReplay').click()
+  chart.onpointerdown({button:0,pointerId:1,clientX:0})
+  chart.onpointermove({pointerId:1,clientX:960})
+  await tick()
+  assert.equal(get('.screen').dataset.daybreak,'done')
+  chart.onpointermove({pointerId:1,clientX:600})
+  get('#dayReplay').click()
+  chart.onpointerdown({button:0,pointerId:2,clientX:0})
+  await tick()
+  assert.equal(chart.getAttribute('aria-valuenow'),'0')
+  assert.deepEqual(writes,[])
+})
+
+test('a late failure in the saved shot returns Daybreak to the trace with the actual stop reason',async t=>{
+  const {get,api,brew,advance,writes}=await page(t,{preferences:{layout:'daybreak',autoStock:false}})
+  brew('late-error')
+  api['shots/late-error'].stopReason='error'
+  await advance()
+  assert.equal(get('.screen').dataset.layout,'pro')
+  assert.match(get('#hint').textContent,/机器报错/)
+  assert.equal(get('#dayFeedback').hidden,true)
+  assert.equal(get('#daySaved').hidden,true)
+  assert.deepEqual(writes,[])
+})
+
+test('Daybreak accepts a matching record that arrives before machine idle only after completion',async t=>{
+  const {get,machine,emit,api,advance,writes}=await page(t,{preferences:{layout:'daybreak',autoStock:false}})
+  const shot=state=>emit('machine/shotState',{event:'state',state,shotId:'early'})
+  shot('preheating')
+  machine('espresso',0,'preparingForShot')
+  for (let i=0;i<30;i++) machine('espresso',Math.max(i-10,0)*.3,'pouring')
+  api['shots/early']={id:'early',workflow:api.workflow,annotations:{actualDoseWeight:17.5,actualYield:5.7}}
+  shot('finished')
+  await advance()
+  assert.equal(get('.screen').dataset.daybreak,'live')
+  assert.equal(get('#dayFeedback').hidden,true)
+  assert.ok(get('#action.stop:enabled'))
+  machine('idle',5.7)
+  await advance()
+  assert.equal(get('#daySaved').hidden,false)
+  assert.equal(get('#dayFeedback').hidden,false)
+  assert.equal(get('#dayResultRatio').textContent,'1:0.33')
+  assert.deepEqual(writes,[])
+})
+
+test('Daybreak respects disabled automatic replay and never fabricates a target',async t=>{
+  const {get,api,brew,emit,advance}=await page(t,{preferences:{layout:'daybreak',review:false}})
+  api.workflow.context.targetYield=0
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:2}})
+  brew('free')
+  await advance()
+  assert.equal(get('.screen').dataset.daybreak,'idle')
+  assert.match(get('#dayRecipe').textContent,/不限重/)
+  get('#history').click()
+  assert.equal(get('.screen').dataset.daybreak,'done')
+  assert.equal(get('#dayDelta').textContent,'—')
+})
+
+test('Daybreak uses the common editor for pending changes and preserves the choice across a language change',async t=>{
+  const {get,writes}=await page(t,{preferences:{layout:'daybreak'}})
+  get('#dayRecipe').click()
+  assert.ok(get('.editing[data-layout=pro]'))
+  editNumber(get,'weight',41)
+  get('#cancel').click()
+  assert.equal(get('#compare').hidden,false)
+  assert.equal(get('.screen').dataset.layout,'pro')
+  get('#settings').click()
+  const lang=get('select[name=language]')
+  lang.value='en'
+  lang.dispatchEvent(new window.Event('change'))
+  get('#close').click()
+  assert.equal(get('#layout').textContent,'Daybreak')
+  assert.equal(get('#tune span').textContent,'Edit')
+  assert.deepEqual(writes,[])
+})
+
+test('Daybreak keeps the full profile title, water and pinned slots across layout changes',async t=>{
+  const title='Custom house espresso · 低流量'
+  const pins=[{id:'pinned',title},null,null,null,null]
+  const {get,api,emit,writes}=await page(t,{storage:{'trace-pro:library':JSON.stringify({pins})}})
+  api.workflow.profile.title=title
+  emit('app/events',{event:'workflow.updated',data:{workflow:api.workflow,revision:2}})
+  await tick()
+  const water=get('#waterLevel')
+  const slot=get('[data-slot="0"]')
+  for (const layout of ['daybreak','simple','daybreak','classic','daybreak','pro']) {
+    chooseLayout(get,layout)
+    assert.equal(get('#waterLevel'),water)
+    assert.equal(get('[data-slot="0"]'),slot)
+    assert.equal(get('#profileName').textContent,title)
+    if (layout==='daybreak') {
+      assert.equal(get('#dayHead #waterLevel'),water)
+      assert.equal(get('#dayShelf [data-slot="0"]').textContent,title)
+      assert.equal(get('#dayName').textContent,'Custom house espresso')
+      assert.equal(get('#daySeal').textContent,'低流量')
+    } else assert.ok(get('.top #profileName'))
+  }
+  assert.deepEqual(writes,[])
+})
+
+for (const layout of ['pro','classic','simple','daybreak']) test(layout+' keeps live net yield and Stop while replaying first drop',async t=>{
   const ui=await page(t,{preferences:{layout}})
   const {get,machine}=ui
   await pourNearGoal(ui)
@@ -3745,8 +4026,8 @@ test('an external start keeps the running goal separate from both open and colla
   assert.deepEqual(writes,[])
 })
 
-test('manual weight stop and pending stop are visible by Stop until the idle frame',async t=>{
-  const ui=await page(t)
+for (const layout of ['pro','daybreak']) test(layout+' manual weight stop and pending stop are visible by Stop until the idle frame',async t=>{
+  const ui=await page(t,{preferences:{layout}})
   const {get,emit,api,writes,advance,machine}=ui
   const workflow=structuredClone(api.workflow)
   workflow.context.targetYield=0
@@ -3763,6 +4044,7 @@ test('manual weight stop and pending stop are visible by Stop until the idle fra
   assert.equal(get('#action').disabled,true)
   assert.match(status.textContent,/等待停机确认/)
   assert.equal(get('.summary .scale').hidden,true)
+  if (layout==='daybreak') assert.equal(get('#dayPercent').textContent,'')
   machine('idle',34.2)
   await tick()
   assert.equal(status.hidden,true)
@@ -3832,7 +4114,7 @@ test('demo stays labeled in focus mode and draft help follows custom colors',asy
 
 test('Classic pairs the recipe limits with an empty glass, then tracks the selected sample',async t=>{
   const {get,machine,advance}=await page(t)
-  get('#layout').click()
+  chooseLayout(get,'classic')
   machine('idle',120)
   await advance()
   assert.equal(get('#cupTimeLabel').textContent,'最长')
@@ -3874,7 +4156,7 @@ test('Classic fits long recipe limits and keeps the scale distinct when stop by 
   workflow.profile.steps=Array.from({length:10},()=>({...workflow.profile.steps[0],seconds:125.5}))
   workflow.context.targetYield=0
   emit('app/events',{event:'workflow.updated',data:{workflow,revision:2}})
-  get('#layout').click()
+  chooseLayout(get,'classic')
   machine('idle',83)
   await advance()
   assert.equal(get('#cupTime').textContent,'1255')
@@ -3893,7 +4175,7 @@ test('Classic fits long recipe limits and keeps the scale distinct when stop by 
 
 test('Classic follows net yield, stays beside the replay chart and clears on next-shot preview',async t=>{
   const {get,brew,advance,machine}=await page(t)
-  get('#layout').click()
+  chooseLayout(get,'classic')
   machine('idle',120)
   await tick()
   const cup=get('#cup')
@@ -3927,22 +4209,19 @@ test('Classic follows net yield, stays beside the replay chart and clears on nex
   assert.equal(get('#cupPercent').textContent,'')
 })
 
-for (const language of ['zh','en']) test('online scale waits for net yield during preparation in '+language,async t=>{
-  const {get,machine}=await page(t,{language})
+for (const language of ['zh','en']) for (const layout of ['pro','classic','simple','daybreak']) test(layout+' online scale waits for net yield during preparation in '+language,async t=>{
+  const {get,machine}=await page(t,{language,preferences:{layout}})
   const waiting=language==='zh'?'等待出液':'Awaiting flow'
   machine('idle',120)
   await tick()
   assert.equal(get('[data-read=weight]').textContent,'120.0')
   machine('espresso',120,'preparingForShot')
   await tick()
-  for (const layout of ['pro','classic','simple']) {
-    assert.equal(get('.screen').dataset.layout,layout)
-    assert.equal(get('#remaining').textContent,waiting)
-    assert.equal(get('[data-read=weight]').textContent,'—')
-    assert.equal(get('#weightBar').style.transform,'scaleX(0)')
-    if (layout==='classic') assert.equal(get('#cupMass').textContent,'—')
-    get('#layout').click()
-  }
+  assert.equal(get('.screen').dataset.layout,layout)
+  assert.equal(get('#remaining').textContent,waiting)
+  assert.equal(get('[data-read=weight]').textContent,'—')
+  assert.equal(get('#weightBar').style.transform,'scaleX(0)')
+  if (layout==='classic') assert.equal(get('#cupMass').textContent,'—')
   machine('espresso',120,'pouring')
   await tick()
   assert.equal(get('#remaining').textContent,waiting)
@@ -3952,9 +4231,8 @@ for (const language of ['zh','en']) test('online scale waits for net yield durin
   assert.equal(get('#remaining').textContent,language==='zh'?'还差 36.0 g':'Left 36.0 g')
 })
 
-test('a cup change with the scale online marks yield as uncertain',async t=>{
-  const {get,emit,machine}=await page(t)
-  get('#layout').click()
+for (const layout of ['classic','simple','daybreak']) test(layout+' marks yield as uncertain when the cup changes with the scale online',async t=>{
+  const {get,emit,machine}=await page(t,{preferences:{layout}})
   emit('machine/shotState',{event:'state',state:'preheating',shotId:'cup',scaleConnected:true,scaleLost:false})
   machine('espresso',0,'preparingForShot')
   for (let i=0;i<20;i++) machine('espresso',i*.3,'pouring')
@@ -3964,13 +4242,16 @@ test('a cup change with the scale online marks yield as uncertain',async t=>{
   assert.match(get('#hint').textContent,/换杯/)
   assert.match(get('#stopStatus').textContent,/液重异常.*手动停止/)
   assert.equal(get('.summary .scale').hidden,true)
-  assert.equal(get('#cupMass').textContent,'—')
-  assert.equal(get('#cupPercent').textContent,'')
+  if (layout==='classic') {
+    assert.equal(get('#cupMass').textContent,'—')
+    assert.equal(get('#cupPercent').textContent,'')
+  }
   assert.equal(get('#weightBar').style.transform,'scaleX(0)')
-  get('#layout').click()
-  assert.equal(get('[data-metric=weight] .detail').textContent,'')
-  assert.equal(get('[data-metric=outlet] .detail').textContent,'')
-  assert.match(get('#hint').textContent,/换杯/)
+  if (layout==='simple') {
+    assert.equal(get('[data-metric=weight] .detail').textContent,'')
+    assert.equal(get('[data-metric=outlet] .detail').textContent,'')
+  }
+  if (layout==='daybreak') assert.equal(get('#dayPercent').textContent,'')
 })
 
 for (const silent of [3,8,12]) test('a scale re-zeroed during '+silent*100+' ms of silence in flow marks yield as uncertain',async t=>{
@@ -3990,7 +4271,7 @@ for (const silent of [3,8,12]) test('a scale re-zeroed during '+silent*100+' ms 
 
 test('Classic uses net mass from an untared cup and drops stale data on scale loss',async t=>{
   const {get,emit,machine}=await page(t,{language:'en'})
-  get('#layout').click()
+  chooseLayout(get,'classic')
   machine('espresso',120,'preparingForShot')
   for(let i=0;i<=100;i++) machine('espresso',120+Math.max(0,i-10)*.36,'pouring',3.6)
   await tick()
@@ -4015,14 +4296,14 @@ test('no goal shows net yield without a target or percentage, including after sw
   const workflow=structuredClone(api.workflow)
   workflow.context.targetYield=0
   emit('app/events',{event:'workflow.updated',data:{workflow,revision:2}})
-  get('#layout').click()
+  chooseLayout(get,'classic')
   brew('one')
   await advance()
   assert.equal(get('#cupMass').textContent,'5.7')
   assert.equal(get('#cupGoal').textContent,'')
   assert.equal(get('#cupPercent').textContent,'')
   get('#cup').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   assert.equal(get('.screen').dataset.layout,'simple')
   assert.equal(get('#cup').getAttribute('aria-pressed'),'false')
   assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'5.7')
@@ -4033,8 +4314,7 @@ test('no goal shows net yield without a target or percentage, including after sw
 
 test('Minimal labels the timer range and scales first drop and elapsed time together for long shots',async t=>{
   const {get,machine}=await page(t)
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   const timer=get('[data-metric=time] .graduations')
   assert.deepEqual(timer.labels,['0','60'])
   assert.deepEqual(get('[data-metric=weight] .graduations').labels,['0','36'])
@@ -4050,8 +4330,7 @@ test('Minimal labels the timer range and scales first drop and elapsed time toge
 
 test('Minimal puts grams left on the dial and distinguishes reaching the goal from rounding up',async t=>{
   const {get,machine,emit}=await page(t)
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   const weight=get('[data-metric=weight]')
   const detail=()=>weight.querySelector('.detail').textContent
   machine('espresso',100.2,'preparingForShot')
@@ -4084,8 +4363,7 @@ test('Minimal puts grams left on the dial and distinguishes reaching the goal fr
 
 test('Minimal exposes the completion mark alongside the ratio and clears it on the next shot',async t=>{
   const {get,machine}=await page(t)
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   machine('espresso',0,'preparingForShot')
   for (let i=0;i<=110;i++) machine('espresso',Math.max(0,i-10)*.36,'pouring',3.6)
   machine('idle',36)
@@ -4101,8 +4379,7 @@ test('Minimal exposes the completion mark alongside the ratio and clears it on t
 
 test('Minimal interpolates only continuous samples and cancels the pending frame on scale loss and replay',async t=>{
   const {get,machine,emit}=await page(t,{reducedMotion:false})
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   machine('espresso',0,'preparingForShot')
   for (let i=0;i<=30;i++) machine('espresso',Math.max(0,i-10)*.3,'pouring',3)
   await tick()
@@ -4145,10 +4422,10 @@ test('Minimal interpolates only continuous samples and cancels the pending frame
 
 test('Minimal pairs the two dials with their signals on a tall phone and adapts after rotation',async t=>{
   const {get}=await page(t)
-  get('#layout').click()
+  chooseLayout(get,'classic')
   const panel=get('#bigReadings')
   panel.getBoundingClientRect=()=>({width:364,height:559})
-  get('#layout').click()
+  chooseLayout(get,'simple')
   assert.ok(panel.classList.contains('tall'))
   assert.ok(parseFloat(panel.style.getPropertyValue('--dial'))>225)
   panel.getBoundingClientRect=()=>({width:700,height:190})
@@ -4164,8 +4441,7 @@ test('Minimal pairs the two dials with their signals on a tall phone and adapts 
 
 test('Minimal reduces fine ticks on phones and marks the scale endpoints when there is room',async t=>{
   const {get}=await page(t)
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   const dial=get('[data-metric=time] .graduations')
   dial.lines=0
   get('#mode').click()
@@ -4185,8 +4461,7 @@ test('Minimal reduces fine ticks on phones and marks the scale endpoints when th
 
 test('Minimal uses net yield for progress and clears stale details for a new cup',async t=>{
   const {get,machine,emit,brew,advance}=await page(t,{language:'en'})
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   const read=(key,part='.detail')=>get('#bigReadings [data-metric='+key+'] '+part).textContent
   machine('idle',120)
   await tick()
@@ -4217,11 +4492,10 @@ test('Minimal uses net yield for progress and clears stale details for a new cup
   assert.equal(read('weight','strong'),'32.4')
   assert.equal(read('weight'),'Left 3.6 g')
   assert.equal(get('#remaining').hidden,true)
-  get('#layout').click()
+  get('#events [data-event=first]').click()
   assert.equal(get('#remaining').hidden,false)
   assert.equal(get('#remaining').textContent,'Left 3.6 g')
-  get('#layout').click()
-  get('#layout').click()
+  get('#returnLive').click()
   assert.equal(get('[data-metric=weight] .graduations').arcs.length,3)
   emit('scale/snapshot',{status:'disconnected'})
   await tick()
@@ -4235,8 +4509,7 @@ test('Minimal uses net yield for progress and clears stale details for a new cup
 
 test('Minimal starts with one pin action and restores all five slots after pinning', async t=>{
   const {get,api}=await page(t)
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   const slots=get('#slots')
   assert.ok(get('#shortcuts').classList.contains('unbound'))
   assert.equal(get('#slots .bind').textContent,'＋ 绑定常用曲线')
@@ -4252,8 +4525,7 @@ test('Minimal starts with one pin action and restores all five slots after pinni
 
 test('Minimal opens the selected moment and restores the large readings on exit', async t=>{
   const {get,brew,advance}=await page(t,{language:'en'})
-  get('#layout').click()
-  get('#layout').click()
+  chooseLayout(get,'simple')
   brew('one')
   await advance()
   const drop=get('#events [data-event=first]')
@@ -4268,10 +4540,10 @@ test('Minimal opens the selected moment and restores the large readings on exit'
   assert.equal(get('.screen').dataset.layout,'simple')
   assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'5.7')
   drop.click()
-  get('#layout').click()
+  chooseLayout(get,'classic')
   assert.equal(get('.screen').dataset.layout,'classic')
   assert.equal(get('#cupMass').textContent,'0.3')
-  get('#layout').click()
+  chooseLayout(get,'simple')
   assert.equal(get('.screen').dataset.layout,'simple')
   assert.equal(get('#bigReadings div:nth-child(2) strong').textContent,'5.7')
   assert.equal(drop.getAttribute('aria-pressed'),'false')
@@ -4279,7 +4551,7 @@ test('Minimal opens the selected moment and restores the large readings on exit'
 
 test('an event at the last frame stays pinned during flow until tapped again',async t=>{
   const {get,machine}=await page(t)
-  get('#layout').click()
+  chooseLayout(get,'classic')
   machine('espresso',0,'preinfusion')
   machine('espresso',.1,'pouring')
   await tick()
@@ -4937,7 +5209,7 @@ test('a fractional stage temperature stays valid while editing another recipe va
 
 test('the remaining status, cup percent and goal agree when an untared cup reaches the goal through float noise',async t=>{
   const {get,machine}=await page(t,{language:'en'})
-  get('#layout').click()
+  chooseLayout(get,'classic')
   machine('espresso',100.2,'preparingForShot')
   for (let i=0;i<=110;i++) machine('espresso',Math.min(136.2,100.2+Math.max(0,i-10)*.36),'pouring',3.6)
   await tick()

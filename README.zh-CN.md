@@ -2,11 +2,11 @@
 
 **[推荐通过 GitHub Release 安装](#安装与首次使用)**。以后在 Decaid 里点 **Skins → 齿轮菜单 → Check for updates** 即可更新 Trace Pro。
 
-[English](README.md)　·　[手动安装包（v0.101.0 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.101.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[English](README.md)　·　[手动安装包（v0.102.0 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局用双表盘看时间和液重，在**经典**布局看杯中液面随萃取上升。切到**专业**布局，还能叠加上一杯的曲线，调整下一杯的压力和进水流量。
 
-三种布局、亮暗两套主题和六种语言都在同一个安装包里。可选**简体中文、繁體中文、English、Español、日本語和 한국어**。
+四种布局、亮暗两套主题和六种语言都在同一个安装包里。可选**简体中文、繁體中文、English、Español、日本語和 한국어**。
 
 ![Trace Pro v0.100.0 同一杯萃取的三种布局。先看极简双表盘，再看经典动态杯和专业降压曲线，最后查看达标液重，并从首滴开始回看。](media/zh-trace-pro.gif?v=0.100.0)
 
@@ -30,7 +30,7 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 | ![亮色经典布局，杯中液重已达目标的 71%，油脂上方的虚线标出目标位置。](media/zh-classic-light.png) | ![暗色专业布局，保压阶段已过 12 秒，上限为 15 秒。目标 9 bar，实测 9.05 bar。](media/zh-pro-live.png) |
 | 点杯子可放大。萃取后拖动曲线，杯中液面会回到所选时刻的高度。 | 实线是实测值，虚线是目标值。编辑下一杯时，上下拖动节点调压力或进水流量，左右拖动改时长。 |
 
-动图和截图均录自 v0.100.0 离线演示，使用「晨光 · 杠杆」配方。点工作栏里的布局按钮可按 **专业 → 经典 → 极简** 循环切换，也可以在 **设置 → 界面与读数 → 首页布局** 中直接选择。
+动图和截图均录自 v0.100.0 离线演示，使用「晨光 · 杠杆」配方。点首页的当前布局名，或打开 **设置 → 界面与读数 → 首页布局**，点缩略图即可选择 **专业、经典、极简、破晓**。
 
 <details>
 <summary>手机上的极简布局 · 竖屏与横屏</summary>
@@ -65,6 +65,15 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.102.0 更新
+
+- 新增可选的 **破晓** 布局：待机时在日出山景上核对配方，萃取时对照实时曲线、液重标尺和粉液比，结束后查看本杯摘要。匹配到保存记录后即可选择口感反馈，确认保存才会写入笔记。
+- 点首页当前布局名或在 **设置 → 界面与读数 → 首页布局** 中，通过缩略图直接选择四种布局。开始萃取时收起选择器。**新用户仍默认使用专业布局**，已保存的布局和亮暗偏好不变。
+- 优化专业和经典布局的读数及设备状态显示。**设置 → 设备连接 → 首页操作确认** 中可分别关闭休眠和唤醒确认，默认均开启。
+
+<details>
+<summary>查看往期更新 · 0.101.0 至 0.7.1</summary>
+
 ## 0.101.0 更新
 
 - 萃取中回看曲线或编辑下一杯时，仍能看到本杯的实时液重、目标和停止键。断秤或停机未确认时，停止键旁会显示提示。
@@ -72,9 +81,6 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 - **秤归零** 改为点按即执行，休眠和唤醒仍需确认。
 - 目标和偏差跟随控压或控流切换。编辑时可查看改动的分段，应用前可核对具体数值和分段顺序。
 - 曲线库可按来源和类型筛选，载入前可对照当前曲线。萃取总结增加口感反馈，点保存后才写入笔记。
-
-<details>
-<summary>查看往期更新 · 0.100.2 至 0.7.1</summary>
 
 ## 0.100.2 更新
 
@@ -234,15 +240,15 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 #### 中国大陆备用下载
 
-如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.101.0** 安装包。
+如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.102.0** 安装包。
 
-- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.101.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.101.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.101.0/downloads/Decaid-Trace-Pro.zip)
-- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.101.0/Decaid-Trace-Pro.zip)
-- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.101.0/Decaid-Trace-Pro.zip)
+- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.0/downloads/Decaid-Trace-Pro.zip)
+- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)
+- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)
 
 保留 ZIP 压缩格式，在 Decaid 中打开 **Skins → 齿轮菜单 → Install skin → ZIP file**，从「下载」中选中 `Decaid-Trace-Pro.zip`。通过 ZIP 安装后，每次更新都需手动下载并安装新版。
 
-**SHA-256**　`e23c893196eb8a77138d4b07f6d3a5a2a876a26e4a895378b63a6d570b8174a0`
+**SHA-256**　`1e45227ae1ccfb2e65af3c4039e9bf39a43691f3b6bf8232859b925f8b0a66ac`
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
@@ -333,11 +339,13 @@ Trace Pro 在前台且机器空闲时才会清理，此后每 24 小时检查一
 
 ## 按习惯布置首页
 
-点工作栏里的 **专业 → 经典 → 极简** 循环切换。分段编辑自动使用专业布局的全宽曲线图。点 **设置** 旁的太阳或月亮就能切换亮暗。
+待机时点当前布局名可打开四张预览卡，带对勾的是当前选择。开始萃取时选择面板自动收起。布局选择保存在本机，可独立搭配亮色、暗色或跟随系统。首次使用和恢复默认时采用 **专业**。分段编辑自动使用专业布局的全宽曲线图。点 **设置** 旁的太阳或月亮就能切换亮暗。
+
+- **破晓**　待机时在日出山景下核对当前配方、粉量、目标液重、水温和最长时长，点数字可编辑配方。萃取时查看分段进度、曲线、液重标尺和粉液比。点「回看曲线」时计时和液重仍实时更新，停止键始终可用。点「下杯调压」可先改草稿，机器空闲后再应用。开启自动回看后，完整萃取结束时可查看本杯摘要或点「再来一杯」。匹配到本杯保存记录后才会出现口感反馈。选好口感，再到萃取总结中核对并保存笔记。
 
 - **专业**　宽屏默认将主控读数、目标和偏差放在一起，随控压或控流段切换。自定义顺序或隐藏读数后按你的设置排列。点带眼睛图标的读数可切换曲线，不影响数值。待机时，图表在空间足够的分段旁标出压力或进水流量目标。萃取时，图顶色条与下方卡片同步高亮当前阶段。卡片上的「4.9 / 5 s」表示本段首末采样相隔 4.9 秒，配方上限为 5 秒。回看时，时长随游标更新，十字线标出该时刻的实测压力或进水流量。关闭对应曲线或缺少采样时，浮标只显示时间。
 - **经典**　待机看配方的最长时间和目标液重，底栏显示秤重。萃取时看大字计时、净液重和粉液比。黄铜色刻度和百分比显示目标进度，液面达到虚线时出现对勾。关闭按重停机后，目标刻度自动隐藏。落液和油脂层的波纹随杯流变化，开启「减少动态效果」时改为静态显示。点杯子放大，再点一次收起。平板放大后仍可看曲线，手机上杯子占满图区。经典布局有独立的默认曲线配色，在「曲线显示」中自选的颜色优先。
-- **回看**　拖动曲线，或点首滴、主萃、峰压和降压时间。宽屏专业布局在萃取时把这些时刻放在计时器旁。萃取中回看时，顶栏的「实时」计时和底栏液重继续更新，图上游标标出回看的时刻。经典布局会同步显示当时的液面和读数。极简布局会临时打开专业曲线图。再点已选时刻或「退出回看」即可返回。主动切换到极简布局也会退出回看。
+- **回看**　拖动曲线，或点首滴、主萃、峰压和降压时间。宽屏专业布局在萃取时把这些时刻放在计时器旁。萃取中回看时，实时计时和液重继续更新，图上游标标出回看的时刻。经典布局会同步显示当时的液面和读数。从极简布局或破晓完成页回看时，临时打开专业曲线图。再点已选时刻或「退出回看」即可返回。主动切换到极简或破晓也会退出回看。
 - **[极简](#极简布局)**　待机时看秤重、配方最长时长和目标液重。萃取时，计时表标出估算首滴和出液时长，超过一分钟自动扩大量程。液重表用圆弧表示进度，数字下方显示还差或超出多少克，达到目标时出现对勾。结束后，已设粉量的配方会显示粉液比。开启系统的「减少动态效果」后，圆弧按采样直接更新。较高的竖屏手机上，时间和压力在上，液重和杯流在下。短横屏可向下滚动找到快捷操作。
 
 [对照萃取中的经典与专业布局](#经典与专业布局)

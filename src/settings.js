@@ -1,8 +1,30 @@
 import { languageNames, t } from './i18n.js'
 import { dyeManagesStock, stockOwner, setStockDevice, compactStock } from './inventory.js'
-import { defaults } from './preferences.js'
+import { defaults, layouts } from './preferences.js'
 import { tankFill, tankReading } from './machine.js'
 import { pretty } from './recipe.js'
+
+export function layoutChoices(parent,{append,gateway,preferences,update},onSelect) {
+  const cards = append('div','',parent,'layout-choices')
+  cards.setAttribute('role','group')
+  cards.setAttribute('aria-label',t('首页布局'))
+  for (const [key,name] of Object.entries(layouts)) {
+    const card = append('button','',cards)
+    card.type = 'button'
+    card.dataset.choice = key
+    card.setAttribute('aria-pressed',preferences.layout===key)
+    const preview = append('img','',card)
+    preview.alt = ''
+    preview.src = './preview-'+key+'.webp'
+    append('span',t(name),card)
+    card.onclick = ()=>{
+      if (!card.isConnected || gateway.canStop || gateway.dispensing || gateway.busy) return
+      const saved = update({layout:key})
+      for (const item of cards.children) item.setAttribute('aria-pressed',item===card)
+      onSelect(saved)
+    }
+  }
+}
 
 export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, bell }) {
   const modes = { tracking: t('跟踪'), disabled: t('关闭'), full: t('完整') }
@@ -97,10 +119,12 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
       if (!saved) body.querySelector('.warning').hidden = false
     })
     localOption(display, 'theme', t('外观'), { auto: t('跟随系统'), day: t('亮色'), night: t('暗色') })
-    localOption(display, 'layout', t('首页布局'), {pro:t('专业'),classic:t('经典'),simple:t('极简')})
-    localOption(display, 'precision', t('压力与流量精度'), { 1: t('一位小数'), 2: t('两位小数') })
-    localOption(display, 'review', t('萃取后自动回看'), null, t('保留本杯曲线到下次萃取。关闭后可点「上杯曲线」回看。'))
-    localOption(display,'focus',t('萃取时自动专注'),null,t('萃取时放大图表，保留停止和警示。'))
+    append('h3',t('首页布局'),content)
+    layoutChoices(content,{append,gateway,preferences,update},saved=>{storageWarning.hidden=saved})
+    const readings = group(t('本杯读数'))
+    localOption(readings, 'precision', t('压力与流量精度'), { 1: t('一位小数'), 2: t('两位小数') })
+    localOption(readings, 'review', t('萃取后自动回看'), null, t('保留本杯曲线到下次萃取。关闭后可点「上杯曲线」回看。'))
+    localOption(readings,'focus',t('萃取时自动专注'),null,t('萃取时放大图表，保留停止和警示。'))
     const stock = group(t('豆子库存'))
     localOption(stock,'lowStock',t('低库存提醒'),Object.fromEntries([0,36,54,72,90,180].map(g=>[g,g ? g+' g' : t('关闭')])))
     if (!gateway.demo) {

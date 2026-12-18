@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
-const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'gateway.js', 'graph.js', 'recipe.js', 'session.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt']
+const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'gateway.js', 'graph.js', 'recipe.js', 'session.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt',
+  'daybreak.js', 'daybreak.css', 'dawn.webp', 'crema.webp', 'preview-pro.webp', 'preview-classic.webp', 'preview-simple.webp', 'preview-daybreak.webp']
 const contents = (archive, entry) => execFileSync('unzip', ['-p', archive, entry])
 const names = archive => execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n').sort()
 
@@ -32,6 +33,7 @@ test('one installable skin supports both themes and rebuilds consistently', asyn
   assert.deepEqual(contents(shipped, 'LICENSE'), license)
   const manifest = JSON.parse(contents(shipped, 'skin-manifest.json'))
   assert.equal(manifest.id, 'trace-pro')
+  assert.match(manifest.description,/四种布局/)
   assert.equal(manifest.version, version)
   assert.ok(manifest.description.startsWith('简体中文 / 繁體中文 / English / Español / 日本語 / 한국어'))
   const classic = contents(shipped, 'classic.css').toString()
@@ -41,6 +43,12 @@ test('one installable skin supports both themes and rebuilds consistently', asyn
   assert.ok(!classic.includes(') :not(:lang(zh)) .screen'))
   assert.match(classic, /@media\(prefers-reduced-motion:reduce\)/)
   const html = contents(shipped, 'index.html').toString()
+  assert.match(html, /href="\.\/daybreak\.css"/)
+  assert.doesNotMatch(contents(shipped,'daybreak.css').toString(), /@container|[0-9]cqw/)
+  for (const name of assets.filter(asset=>asset.endsWith('.webp'))) {
+    const bytes = contents(shipped,name)
+    assert.equal(bytes.toString('ascii',8,12),'WEBP',name)
+  }
   assert.match(html, /data-breakpoints="[^"]*min-600 max-899/)
   assert.match(html, /id="mode"/)
   for (const id of ['slots','beans','shots','tools','cup','demo']) assert.ok(html.includes('id="' + id + '"'))

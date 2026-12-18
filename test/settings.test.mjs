@@ -1,7 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Gateway } from '../src/gateway.js'
-import { readPreferences, savePreferences } from '../src/preferences.js'
+import { defaults, readPreferences, savePreferences } from '../src/preferences.js'
+
+test('Pro is the default and only recognized home layouts round-trip independently of theme',()=>{
+  let saved
+  const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value}}
+  assert.equal(defaults('unified').layout,'pro')
+  assert.equal(readPreferences('unified',storage).layout,'pro')
+  for (const layout of ['bad','constructor',null,['daybreak']]) {
+    saved=JSON.stringify({layout})
+    assert.equal(readPreferences('unified',storage).layout,'pro')
+  }
+  for (const layout of ['pro','classic','simple','daybreak']) for (const theme of ['day','night','auto']) {
+    const prefs={...defaults('unified'),layout,theme}
+    assert.ok(savePreferences('unified',prefs,storage))
+    assert.deepEqual(readPreferences('unified',storage),prefs)
+  }
+})
 
 test('legacy themes, edition isolation and invalid saved data', () => {
   const values = new Map([['trace-pro:theme:night', 'day']])

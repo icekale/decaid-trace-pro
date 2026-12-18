@@ -8,25 +8,85 @@
  <title>Trace Pro · 全景调压 | Decaid</title>
  <link rel="stylesheet" href="./fonts.css">
  <link rel="stylesheet" href="./style.css">
+ <link rel="stylesheet" href="./daybreak.css">
  <script type="module" src="./app.js"></script>
 </head>
 <body>
 <main>
  <section id="instrument" data-breakpoints="__BREAKPOINTS__" data-theme="night" aria-label="Decaid 萃取面板">
   <div class="screen" data-status="offline">
+   <div id="daybreak" hidden>
+    <header id="dayHead">
+     <div class="day-brand" aria-label="Trace Pro">
+      <svg viewBox="0 0 44 38" aria-hidden="true"><path d="M0 19A22 22 0 0 1 44 19Z M0 22h44v4H0z M3 29h38v3H3z M8 35h28v2H8z"/></svg>
+      <strong>TRACE</strong>PRO
+     </div>
+     <span id="dayMachine"></span>
+     <span id="dayLiveTitle"></span>
+     <nav id="dayNav" aria-label="工作台"></nav>
+    </header>
+    <section id="dayIdle">
+     <div class="day-scene">
+      <div class="day-copy">
+       <div class="day-byline"><span id="dayState"></span><span id="dayOrigin"></span></div>
+       <h1 id="dayTitle"></h1>
+       <div id="dayBeans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19C-3 11 12 -3 19 5C27 13 12 27 5 19Z M5 19C5 12 17 12 19 5"/></svg><span id="dayGrind"></span></div>
+      </div>
+      <div id="dayShelf"></div>
+     </div>
+     <div id="dayBrew">
+      <button id="dayRecipe" aria-label="编辑粉量、目标液重与水温">
+       <span><small>粉量</small><b></b><em>g</em></span>
+       <span><small>目标液重</small><b></b><em>g</em></span>
+       <span><small>设定水温</small><b></b><em>°C</em></span>
+       <span><small>最长时长</small><b></b><em>s</em></span>
+      </button>
+     </div>
+     <div id="dayTools"></div>
+    </section>
+    <section id="dayLive">
+     <div class="day-timing">
+      <div id="dayClock"><small id="dayTimeLabel"></small></div>
+      <div id="dayStages">
+       <div id="dayStageRow"><span id="dayStage"></span><button id="dayReplay">回看曲线</button></div>
+      </div>
+     </div>
+    </section>
+    <section id="dayResult">
+     <div class="day-finished"><strong>萃取完成</strong><span id="daySaved" hidden></span></div>
+     <div><h1 id="dayResultTitle"></h1><div id="dayDetails"></div></div>
+     <div class="day-output">
+      <div><small id="dayMassLabel"></small><b id="dayMass"></b><em>g</em></div>
+      <div><small>液重偏差</small><b id="dayDelta"></b><em>g</em></div>
+     </div>
+     <div class="day-totals">
+      <div><small>萃取时间</small><b id="dayDuration"></b><em>s</em></div>
+      <div><small>出液时长</small><b id="dayOutput"></b><em>s</em></div>
+      <div><small>粉液比</small><b id="dayResultRatio"></b></div>
+     </div>
+     <div id="dayReview"></div>
+    </section>
+    <div id="dayCoffee">
+     <div id="dayFeedback" role="group" aria-label="口感反馈" hidden>
+      <strong>这杯怎么样？</strong>
+      <button aria-haspopup="dialog">满意，想复现</button><button aria-haspopup="dialog">还想调</button><button>稍后再说</button>
+     </div>
+    </div>
+    <div id="dayNotice"></div>
+   </div>
    <header class="top">
     <button class="nav-action" id="library" title="曲线库" aria-haspopup="dialog" disabled>
      <svg class="signature" viewBox="0 0 36 30" aria-hidden="true"><path d="M2 23h4c6 0 4-17 11-17h4c5 0 5 9 13 9"/><path d="M2 29h5c8 0 6-17 11-17h2c4 0 5 9 14 9" opacity=".48"/></svg>
      曲线库
     </button>
     <h1><span id="demoBadge" hidden>演示</span><button class="profile" id="profiles" aria-haspopup="dialog" title="从 Decaid 曲线库选择" disabled>
-     <span id="profileName">Trace Pro</span><i>expand_more</i>
+     <span id="profileName">Trace Pro</span><span id="dayName" hidden></span><span id="daySeal" hidden></span><i>expand_more</i>
     </button></h1>
     <button class="chip" id="recipe" aria-label="编辑粉量、目标液重与水温" aria-expanded="false" disabled><span id="planLabel">配方</span><span id="brewText">未读取</span><i>expand_more</i></button>
     <div class="status-time"><span class="state" id="phaseStatus">连接中</span><time><b data-read="time">—</b> <small>s</small></time></div>
     <div id="devices">
      <span id="waterLevel"><span id="waterHeight"></span><strong id="waterVolume"></strong></span>
-     <span id="scaleStatus"><span id="scaleName"></span><strong id="battery"></strong></span>
+     <span id="scaleStatus"><span class="day-only" id="dayScaleMass"></span><span id="scaleName"></span><strong id="battery"></strong></span>
     </div>
     <button id="mode" class="round" aria-label="切换亮暗主题"><i>light_mode</i></button>
     <button class="nav-action" id="settings" title="设置" aria-haspopup="dialog">
@@ -37,8 +97,9 @@
    <div id="shortcuts">
    <nav id="workbar" aria-label="工作台">
     <div id="workActions">
+     <button id="layout" aria-haspopup="dialog" title="首页布局">专业</button>
      <button id="recap" hidden>萃取总结</button><button id="beans">咖啡豆</button><button id="shots">历史</button><button id="ghost" hidden>参考曲线</button>
-     <button id="layout">专业</button><button id="demo" hidden>离线演示</button>
+     <button id="demo" hidden>离线演示</button>
     </div>
    </nav>
    <nav id="slots" aria-label="常用曲线"></nav>
@@ -95,8 +156,12 @@
     <button id="about" aria-label="设备信息与操作说明">说明</button>
     <footer class="foot">
      <button data-layer="weight" aria-pressed="true" class="weight" title="切换液重曲线"><span class="label" id="massLabel">液重</span><div class="value"><b data-read="weight">—</b><small>g</small></div></button>
-     <div class="summary"><div class="scale"><div id="weightBar"></div></div><div class="weight-hint"><span id="remaining">未连接秤</span><span id="yield">目标 —</span></div></div>
-     <button class="tune" id="tune" aria-label="打开分段调压" disabled><i>tune</i><span>调压</span></button>
+     <div class="summary">
+      <div class="scale"><div id="weightBar"></div></div>
+      <div class="weight-hint"><span id="remaining">未连接秤</span><span id="yield">目标 —</span><strong class="day-only" id="dayPercent"></strong></div>
+      <div class="day-only day-ratio"><small>粉液比</small><b id="dayRatio"></b></div>
+     </div>
+     <button class="tune" id="tune" aria-label="打开分段调压" disabled><i>tune</i><span>调压</span><span class="day-only">下杯调压</span></button>
      <div class="editor-controls" hidden>
       <button id="restore" title="还原参数或全部调整" aria-haspopup="dialog">还原</button><button id="cancel">收起</button><button id="save">应用配方</button>
      </div>
