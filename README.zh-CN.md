@@ -2,7 +2,7 @@
 
 **[推荐通过 GitHub Release 安装](#安装与首次使用)**。以后在 Decaid 里点 **Skins → 齿轮菜单 → Check for updates** 即可更新 Trace Pro。
 
-[English](README.md)　·　[手动安装包（v0.102.0 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[English](README.md)　·　[手动安装包（v0.102.1 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局用双表盘看时间和液重，在**经典**布局看杯中液面随萃取上升。切到**专业**布局，还能叠加上一杯的曲线，调整下一杯的压力和进水流量。
 
@@ -65,14 +65,19 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.102.1 更新
+
+- **专业布局**默认给压力和流量曲线留出更多高度。待机、萃取和回看时，读数与分段卡更紧凑，压力刻度和时间轴不变。
+- 手机和平板在分段调压时都可以点 **放大**，收起读数区以便拖动节点。萃取中仍可查看实时液重、停机警示并操作停止键。
+
+<details>
+<summary>查看往期更新 · 0.102.0 至 0.7.1</summary>
+
 ## 0.102.0 更新
 
 - 新增可选的 **破晓** 布局：待机时在日出山景上核对配方，萃取时对照实时曲线、液重标尺和粉液比，结束后查看本杯摘要。匹配到保存记录后即可选择口感反馈，确认保存才会写入笔记。
 - 点首页当前布局名或在 **设置 → 界面与读数 → 首页布局** 中，通过缩略图直接选择四种布局。开始萃取时收起选择器。**新用户仍默认使用专业布局**，已保存的布局和亮暗偏好不变。
 - 优化专业和经典布局的读数及设备状态显示。**设置 → 设备连接 → 首页操作确认** 中可分别关闭休眠和唤醒确认，默认均开启。
-
-<details>
-<summary>查看往期更新 · 0.101.0 至 0.7.1</summary>
 
 ## 0.101.0 更新
 
@@ -240,15 +245,15 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 #### 中国大陆备用下载
 
-如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.102.0** 安装包。
+如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.102.1** 安装包。
 
-- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.0/downloads/Decaid-Trace-Pro.zip)
-- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)
-- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)
+- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.102.1/downloads/Decaid-Trace-Pro.zip)
+- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.1/Decaid-Trace-Pro.zip)
+- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.1/Decaid-Trace-Pro.zip)
 
 保留 ZIP 压缩格式，在 Decaid 中打开 **Skins → 齿轮菜单 → Install skin → ZIP file**，从「下载」中选中 `Decaid-Trace-Pro.zip`。通过 ZIP 安装后，每次更新都需手动下载并安装新版。
 
-**SHA-256**　`1e45227ae1ccfb2e65af3c4039e9bf39a43691f3b6bf8232859b925f8b0a66ac`
+**SHA-256**　`01626c57c951db22e25992422458ad52946dc655085253bc9feea1e77835871a`
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
@@ -287,7 +292,7 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 | ![曲线库的分类、预览图、压力和进水峰值](media/zh-profiles-dark.png) | ![拖动保压节点时，浮标显示压力和时长的变化](media/zh-editor-dark.png) |
 | 点左上角 **曲线库** 或当前配方名，按译名、原名或作者搜索。选中后核对分段，再点 **载入草稿**。 | 点一张分段卡片，上下拖动紫色节点调整压力或流量，左右拖动调整时长。也可以用加减键微调。 |
 
-小屏编辑时，点 **放大** 可为曲线腾出更多空间。按住紫色节点，浮标会显示阶段名、目标值和时长。拖动时，括号内显示目标值和时长各自相对拖动起点的变化量。相邻节点重叠时会选中最近的圆心，阶段卡片也能直接选段。
+编辑分段时，手机和平板都可以点 **放大**，暂时收起读数区，把空间留给曲线。点 **缩小** 恢复读数。萃取中的停止按钮和警示始终保留。按住紫色节点，浮标会显示阶段名、目标值和时长。拖动时，括号内显示目标值和时长各自相对拖动起点的变化量。相邻节点重叠时会选中最近的圆心，阶段卡片也能直接选段。
 
 **整杯参数**在顶部粉量、液重和水温这一栏。点开修改，核对每段的上限和跳段条件，再点 **应用配方 → 确认应用** 写入 Decaid 当前工作流。准备好后，另点 **开始萃取 → 确认启动**。想把改过的分段留在库里，点 **曲线库 → 另存当前曲线**。
 

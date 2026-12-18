@@ -2,7 +2,7 @@
 
 We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.102.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.102.1 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
@@ -65,14 +65,19 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.102.1
+
+- **Pro** gives pressure and flow curves more vertical space by default. More compact readings and stage cards leave room for the trace before, during and after a shot without changing the pressure or time scales.
+- Tap **Expand** in the stage editor on phones and tablets to hide readings and drag curve handles. Live yield, stop warnings and the Stop button remain available during a shot.
+
+<details>
+<summary>Earlier releases · 0.102.0 to 0.7.1</summary>
+
 ## Changes in 0.102.0
 
 - **Daybreak** is a new optional layout. Check your recipe against a sunrise, track live curves, yield and ratio while brewing, and review the finished shot. Taste feedback is available once the saved record matches the shot. Notes change only when you save.
 - Tap the current layout name or open **Settings → Display → Home layout** to choose from four previews. The picker closes when brewing begins. **Pro remains the default** for new users. Existing layout and theme choices are preserved.
 - Refined readings and device status in Pro and Classic. **Settings → Devices → Dashboard confirmations** now lets you turn off the Sleep and Wake prompts independently. Both remain on by default.
-
-<details>
-<summary>Earlier releases · 0.101.0 to 0.7.1</summary>
 
 ## Changes in 0.101.0
 
@@ -238,7 +243,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.102.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -275,7 +280,7 @@ For a connected machine, pair it and the primary scale in Decaid. While idle, ch
 | ![Profiles with filter tabs, previews and peak values](media/en-profiles-dark.png) | ![Dragging the pressure hold node shows changes in pressure and duration](media/en-editor-dark.png) |
 | Tap **Profiles** or the profile name. Search by original name, translated name or author, then select **Load draft**. | Tap a stage. Drag its purple node vertically for pressure or flow, horizontally for duration. Use the stepper buttons for fine adjustments. |
 
-On smaller screens, tap **Expand** to give the chart more room. Hold a purple handle to see the stage, target and duration. As you drag, the numbers in parentheses show how much each value has changed since you started dragging. Where handles overlap, the closest center wins. You can also select the exact stage from its card.
+When editing a stage on a phone or tablet, tap **Expand** to hide the readings and give the chart more room. Tap it again to restore the readings. Stop and warnings stay visible during a shot. Hold a purple handle to see the stage, target and duration. As you drag, the numbers in parentheses show how much each value has changed since you started dragging. Where handles overlap, the closest center wins. You can also select the exact stage from its card.
 
 **Set the whole recipe** by tapping the dose, yield and temperature at the top. Check the stage limits, then choose **Apply → Apply recipe** to update the Decaid workflow. **Brew → Start** is a separate confirmation. To keep a variation, use **Profiles → Save a copy**.
 

@@ -145,6 +145,20 @@ test('the dial keeps major divisions on compact screens with fewer fine ticks',(
   assert.equal(large.filter(w=>w===Math.max(...large)).length,11)
 }))
 
+test('Pro keeps the pressure scale usable as the chart grows through the annotation breakpoint',()=>withCanvasGlobals(()=>{
+  function plot(height) {
+    const {canvas}=cup(1200,height)
+    return drawGraph(canvas,{layout:'pro',points:[],layers:new Set(['pressure','target']),extent:30})
+  }
+  const short=plot(169)
+  const annotated=plot(170)
+  const normal=plot(200)
+  assert.ok(annotated.bottom-annotated.top>=short.bottom-short.top)
+  assert.equal(normal.levelMax,10)
+  assert.ok(normal.levelAt(0)-normal.levelAt(10)>=138)
+  assert.equal(normal.timeAt(15),short.timeAt(15))
+}))
+
 test('the Classic time scale adds subdivisions inside the plot without moving samples',()=>withCanvasGlobals(()=>{
   function plot(axis, width=740) {
     const {canvas,log}=cup(width,300)

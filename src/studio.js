@@ -323,7 +323,9 @@ export function studio(options) {
       get('.workflow').before(milestonesRow)
     }
     shortcuts.classList.toggle('telemetry',telemetry)
-    shortcuts.toggleAttribute('hidden',!telemetry && gateway.dispensing && !gateway.demo && !ghost)
+    const stageEditor = editing && view.selected >= 0
+    const hideBusy = gateway.dispensing && !telemetry && (!gateway.demo || view.layout === 'pro')
+    shortcuts.toggleAttribute('hidden',!ghost && (stageEditor || hideBusy))
   }
   let expanded = false
   cup.onclick = () => {

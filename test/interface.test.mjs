@@ -3690,6 +3690,35 @@ async function pourNearGoal({emit,machine}) {
   await tick()
 }
 
+test('stage chart expansion is reversible and preserves live stop and replay controls',async t=>{
+  const ui=await page(t)
+  const {get,writes}=ui
+  const zoom=get('#enlarge')
+  get('#tune').click()
+  assert.equal(get('#shortcuts').hidden,true)
+  get('#cancel').click()
+  assert.equal(get('#shortcuts').hidden,false)
+  await pourNearGoal(ui)
+  get('#tune').click()
+  assert.equal(get('#shortcuts').hidden,true)
+  assert.equal(zoom.hidden,false)
+  assert.equal(zoom.getAttribute('aria-controls'),get('#plot').id)
+  assert.equal(zoom.getAttribute('aria-expanded'),'false')
+  zoom.click()
+  assert.equal(zoom.getAttribute('aria-expanded'),'true')
+  assert.ok(get('.screen.editing.enlarged'))
+  assert.ok(get('#action.stop:enabled'))
+  get('#cancel').click()
+  assert.equal(zoom.hidden,true)
+  assert.equal(zoom.getAttribute('aria-expanded'),'false')
+  assert.equal(get('.screen.enlarged'),null)
+  assert.equal(get('#shortcuts').hidden,false)
+  get('#events [data-event=first]').click()
+  assert.equal(get('#returnLive').hidden,false)
+  assert.ok(get('#action.stop:enabled'))
+  assert.deepEqual(writes,[])
+})
+
 test('wide live header keeps the same milestones through editing, replay and layout changes',async t=>{
   const ui=await page(t)
   const {get,writes}=ui
@@ -4110,6 +4139,7 @@ test('demo stays labeled in focus mode and draft help follows custom colors',asy
   assert.equal(screen.style.getPropertyValue('--weight'),colors.weight)
   assert.equal(get('#demoBadge').hidden,false)
   assert.equal(get('#demoBadge').closest('#shortcuts'),null)
+  assert.equal(get('#shortcuts').hidden,true)
 })
 
 test('Classic pairs the recipe limits with an empty glass, then tracks the selected sample',async t=>{

@@ -52,6 +52,19 @@ test('curve handles use the shared 44px touch minimum in every layout', () => {
   assert.equal(minimum[2], 'var(--touch)')
 })
 
+test('Pro expansion overrides the regular plot minimum even when the editor needs scrolling',()=>{
+  const minimum=selector=>{
+    const body=css.split(selector+' {').at(-1).split('}')[0]
+    const match=body.match(/min-height:clamp\((\d+)px,([\d.]+)vh,(\d+)px\)/)
+    assert.ok(match,selector)
+    const [floor,ratio,ceiling]=match.slice(1).map(Number)
+    return height=>Math.max(floor,Math.min(ceiling,ratio*height/100))
+  }
+  const regular=minimum('.screen[data-layout=pro] #plot')
+  const enlarged=minimum('.screen[data-layout=pro].editing.enlarged #plot')
+  for (const height of [480,500,600,800]) assert.ok(enlarged(height)>regular(height))
+})
+
 test('live replay provides a full-size return button and keeps the live summary in the editor', () => {
   const button = css.match(/#returnLive\s*\{([^}]+)\}/)[1]
   assert.match(button, /min-width:\s*var\(--touch\)/)

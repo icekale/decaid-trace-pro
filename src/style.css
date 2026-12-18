@@ -1084,7 +1084,10 @@ textarea.entry { min-height:78px; resize:vertical }
 .support.warn #hint { overflow:visible }
 .screen .foot .weight { min-height:var(--touch); justify-content:center }
 #verify,#enlarge { min-width:44px; min-height:44px; flex:none; color:var(--accentBlue); padding-inline:5px; font-size:var(--label) }
-#enlarge { display:none }
+#enlarge { margin-left:auto }
+.screen.editing .stage-times { min-height:var(--touch) }
+.screen.editing.enlarged .numbers,.screen.editing.enlarged #shortcuts { display:none }
+.screen[data-layout=pro].editing.enlarged #plot { min-height:clamp(190px,35vh,420px); max-height:none }
 #nodeTip {
   position:absolute; transform:translateX(-50%); z-index:3; pointer-events:none;
   border:1px solid var(--draft); border-radius:10px; background:var(--paper); color:var(--ink);
@@ -1093,10 +1096,6 @@ textarea.entry { min-height:78px; resize:vertical }
 }
 #handles.moving .node[aria-pressed=false] { opacity:.45 }
 @container (max-width:899px) {
-  .screen #enlarge { display:block; margin-left:auto }
-  .screen.editing .stage-times { min-height:44px }
-  .screen.editing.enlarged :is(.numbers,#shortcuts) { display:none }
-  .screen.editing.enlarged .chart-shell { min-height:clamp(225px,46vh,480px); max-height:none }
   .screen:not(.editing) .support:not(.warn) #hint { line-height:1.3 }
 }
 @container (max-width:599px) {
@@ -1551,7 +1550,21 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen .numbers .value { flex-wrap:wrap; justify-content:center; row-gap:0 }
 }
 @container (min-width:600px) {
-  .screen[data-layout=pro]:not(.editing) #phases { height:auto; min-height:clamp(72px,7.7cqw,110px) }
+  .screen[data-layout=pro]:not(.editing) #phases { height:auto; min-height:clamp(52px,7.6vh,78px) }
+  .screen[data-layout=pro]:not(.editing) #phases .phase {
+    display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+    padding:clamp(4px,.78vh,9px) 1.1cqw; gap:2px .6em;
+  }
+  .screen[data-layout=pro]:not(.editing) .phase-line { grid-column:1/-1; min-width:0 }
+  .screen[data-layout=pro]:not(.editing) .phase-info { display:contents }
+  .screen[data-layout=pro]:not(.editing) .phase-foot { grid-area:2/2; min-width:0; justify-content:center }
+  .screen[data-layout=pro]:not(.editing) .phase .estimate { grid-area:2/3 }
+  .screen[data-layout=pro]:not(.editing) .phase:nth-last-child(n+4) .phase-foot,
+  .screen[data-layout=pro]:not(.editing) .phase:nth-last-child(n+4) ~ .phase .phase-foot { grid-area:3/1/4/-1; justify-content:start }
+}
+@container (min-width:600px) and (max-width:819px) {
+  .screen[data-layout=pro]:not(.editing) #phases .phase-foot { grid-area:3/1/4/-1; justify-content:start }
+  .screen[data-layout=pro]:not(.editing) #phases .phase { row-gap:1px; padding-block:4px }
 }
 @container (max-width:599px) {
   .screen[data-layout=pro]:not(.editing) .workflow { height:auto; padding-bottom:6px }
@@ -1569,6 +1582,9 @@ textarea.entry { min-height:78px; resize:vertical }
 @media (max-height:640px) and (orientation:portrait) {
   .screen[data-layout=pro]:not(.editing) #phases .phase { gap:2px; padding:5px 7px }
   .screen[data-layout=pro] .phase-info { gap:1px }
+  .screen[data-layout=pro] .numbers .kpi { padding-block:1px; gap:0 }
+  .screen[data-layout=pro] .numbers .control-mode { display:none }
+  .screen[data-layout=pro]:not(.editing) #plot { min-height:155px }
 }
 @media (max-height:550px) and (orientation:landscape) {
   .screen[data-layout=pro] .numbers .kpi { gap:2px }
@@ -1730,8 +1746,8 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen .foot #action { border-radius:var(--radius) }
   .screen .numbers .label { justify-content:center; max-width:100% }
   .screen .numbers button .label:after,.screen .foot button.weight .label:after { width:1.12em; height:1.12em; color:var(--muted) }
-  .screen[data-layout=pro] .numbers { margin-top:.55cqw; gap:0; padding:0; overflow:hidden }
-  .screen[data-layout=pro] .numbers .kpi { gap:.36cqw; padding:.8cqw .35cqw; border-radius:0 }
+  .screen[data-layout=pro] .numbers { margin-top:3px; gap:0; padding:0; overflow:hidden }
+  .screen[data-layout=pro] .numbers .kpi { gap:2px; padding:clamp(3px,.55vh,7px) .35cqw; border-radius:0 }
   .screen[data-layout=pro] .numbers .value { color:var(--ink) }
   .screen[data-layout=pro] .numbers .kpi .label { font-weight:500 }
   .screen[data-layout=pro] .numbers[data-control=flow] .inlet,
@@ -1806,16 +1822,15 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen[data-layout=pro] .numbers.standard[data-control=flow] {
     grid-template-areas:'inlet goal pressure outlet temperature' 'inlet deviation pressure outlet temperature';
   }
-  .screen[data-layout=pro] .numbers.standard .kpi { padding-block:1.05cqw; gap:.44cqw }
-  .screen[data-layout=pro] .numbers.standard .value { font-size:clamp(28px,3.22cqw,48px) }
+  .screen[data-layout=pro] .numbers.standard .value { font-size:clamp(24px,min(2.7cqw,3.9vh),42px) }
   .screen[data-layout=pro] .numbers.standard .value small { font-size:var(--label) }
   .screen[data-layout=pro] .numbers.standard .outlet,.screen[data-layout=pro] .numbers.standard .temperature { border-inline-start-color:var(--line) }
   .screen[data-layout=pro] .numbers.standard[data-control=flow] .inlet .value,
-  .screen[data-layout=pro] .numbers.standard[data-control=pressure] .pressure .value { font-size:clamp(37px,4.14cqw,64px) }
+  .screen[data-layout=pro] .numbers.standard[data-control=pressure] .pressure .value { font-size:clamp(32px,min(3.6cqw,5.1vh),54px) }
   .screen[data-layout=pro] .numbers.standard .goal,.screen[data-layout=pro] .numbers.standard .deviation {
     display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; justify-items:start;
     color:var(--control-color); background:var(--active); background:color-mix(in srgb,currentColor 9%,var(--quiet));
-    padding:.55cqw 1.1cqw; row-gap:.2em; text-align:left;
+    min-height:0; padding:2px 1cqw; row-gap:0; text-align:left;
   }
   .screen[data-layout=pro] .numbers.standard .deviation { border-top:1px solid var(--line) }
   .screen[data-layout=pro] .numbers.standard .goal .label:before { display:none }
@@ -1824,7 +1839,6 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen[data-layout=pro] .numbers.standard .deviation.flag .value { color:var(--warningInk); background:var(--warningBg); border-radius:6px; padding-inline:.2em }
   .screen[data-layout=pro] .numbers.standard .deviation.flag .value small { color:inherit }
   .numbers.standard #controlLimit,.numbers.standard #deviationState { grid-column:1/-1; white-space:normal }
-  .screen[data-layout=pro]:not(.editing) #phases .phase { padding:1.15cqw 1.45cqw; gap:.62cqw }
   .screen:not(.editing) .phase-line strong { font-size:var(--heading) }
   .screen:not(.editing) .phase .estimate { font-size:var(--label) }
   .screen:not(.editing) .phase { box-shadow:inset 0 0 0 1px var(--line) }
@@ -1866,13 +1880,35 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen .top { height:clamp(48px,4.5cqw,60px) }
   .screen #shortcuts { min-height:46px }
   .screen #shortcuts.telemetry { padding:0 }
-  .screen[data-layout=pro] .numbers.standard .kpi { padding-block:.6cqw; gap:.25cqw }
-  .screen[data-layout=pro] .numbers.standard .goal,.screen[data-layout=pro] .numbers.standard .deviation { padding-block:.3cqw }
-  .screen[data-layout=pro] #plot { margin-block:.6cqw; min-height:clamp(115px,11.5cqw,170px) }
-  .screen[data-layout=pro]:not(.editing) #phases .phase { padding:.72cqw 1.2cqw; gap:.28cqw }
-  .screen[data-layout=pro]:not(.editing) #phases { min-height:74px }
   .screen:not(.editing) .foot { height:clamp(58px,5.55cqw,80px) }
   .screen[data-layout=classic] .extraction { padding-block:.8cqw; grid-template-rows:auto minmax(120px,1fr) auto auto }
   .screen[data-layout=classic]:not(.cup-expanded) .numbers.standard .kpi { padding-block:.45cqw }
   .screen[data-layout=classic] .cup-progress { margin-bottom:2%; padding-bottom:.5em }
+}
+@media (min-width:600px) and (min-height:456px) {
+  .screen[data-layout=pro] .top { height:auto; min-height:clamp(46px,6.5vh,66px) }
+  .screen[data-layout=pro] #shortcuts { min-height:var(--touch); padding-block:0 }
+  .screen[data-layout=pro] #shortcuts #slots,.screen[data-layout=pro] #shortcuts #workbar { padding-block:1px }
+  .screen[data-layout=pro] #plot { min-height:clamp(136px,26vh,360px); margin-block:clamp(4px,.8vh,10px) }
+  .screen[data-layout=pro]:not(.editing) .workflow { height:auto; padding-bottom:clamp(4px,.7vh,8px) }
+  .screen[data-layout=pro]:not(.editing) .stage-times { height:clamp(24px,3.4vh,34px) }
+  .screen[data-layout=pro].editing #editor { padding-block:5px }
+  .screen[data-layout=pro].editing #about { grid-area:1/2 }
+  .screen[data-layout=pro].editing .dock:not(.dispensing) .foot { grid-column:1 }
+  .screen[data-layout=pro].editing .dock .support { grid-column:1/-1 }
+  .screen[data-layout=pro] .dock .foot { height:auto; min-height:clamp(52px,7.6vh,76px); padding-block:3px }
+  .screen[data-layout=pro] .dock .weight .value { font-size:clamp(25px,4.2vh,40px) }
+  .screen[data-layout=pro] .foot :is(#action,#tune,.editor-controls button) { height:clamp(44px,6.4vh,62px) }
+  .screen[data-layout=pro] .dock .support { min-height:20px; padding-bottom:2px }
+  .screen[data-layout=pro] .dock .shot-state.return-only { order:0; flex:0 1 auto; max-width:30% }
+}
+@media (min-width:900px) {
+  .screen[data-layout=pro] .numbers.standard .control-mode { display:none }
+}
+@container (min-width:600px) and (max-width:760px) {
+  .screen[data-layout=pro] .dock.dispensing .foot .editor-controls { flex:0 0 auto; order:0 }
+  .screen[data-layout=pro] .editor-controls button { padding-inline:6px; font-size:var(--label) }
+  .screen[data-layout=pro] #fields[data-group=target] .mode-pair { flex-basis:100px }
+  .screen[data-layout=pro] #fields[data-group=target] .mode-pair button { padding-inline:2px; font-size:11px }
+  .screen[data-layout=pro] #editor[data-panel=target] #options { padding-inline:4px; font-size:var(--caption) }
 }
