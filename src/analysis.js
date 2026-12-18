@@ -1,6 +1,7 @@
 import { planOf, pretty } from './recipe.js'
 import { recordedShot, sampleIndex as pointIndex, summary } from './session.js'
 import { shotDose } from './inventory.js'
+import { alignProfile } from './espresso.js'
 
 function previewTrace(points,duration,channel) {
   if (!(duration>0)) return null
@@ -35,7 +36,10 @@ export function analyze(record, live = null, compact = false) {
     return {record:metadata,plan,stats:values,dose,ratio,delta,title:plan.profile.title,traces}
   }
   const points = shot.points.map((point,i)=>({...point,weight:stats.net[i]}))
-  return {record,plan,stats,points,dose,ratio,delta,title:plan.profile.title}
+  const alignment = alignProfile(points,plan.profile)
+  const trackedIssue = typeof shot.measurements==='function' && shot.measurements().read().issue
+  const scaleIssue = stats.issue || trackedIssue || (shot.scaleLost ? 'lost' : '')
+  return {record,plan,stats,points,dose,ratio,delta,title:plan.profile.title,alignment,partial:shot.partial,scaleIssue}
 }
 
 export function sampleIndex(shot, target) {
@@ -50,7 +54,7 @@ export function sampleIndex(shot, target) {
 }
 
 export function seriesAt(shot, time, align) {
-  const target = time + (align ? shot.stats.first : 0)
+  const target = time + (typeof align==='number' ? align : align ? shot.stats.first : 0)
   return shot.points[sampleIndex(shot,target)] ?? null
 }
 
@@ -115,7 +119,7 @@ export async function profileUsage(host,active) {
 
 const singleShotHosts = new WeakSet()
 
-async function batchRecords(host,ids) {
+async function batchRecords(host,ids,signal) {
   const records = new Map()
   if (ids.length < 3 || singleShotHosts.has(host)) return records
   const query = new URLSearchParams()
@@ -124,7 +128,7 @@ async function batchRecords(host,ids) {
     query.append('ids',id)
   }
   try {
-    const response = await host.request('shots?'+query,'GET',undefined,12000)
+    const response = await host.request('shots?'+query,'GET',undefined,12000,signal)
     if (!Array.isArray(response) || response.length && !response.some(record=>Array.isArray(record?.measurements))) {
       singleShotHosts.add(host)
       return records
@@ -138,19 +142,19 @@ async function batchRecords(host,ids) {
   return records
 }
 
-export async function readShots(host,ids,active,accept) {
+export async function readShots(host,ids,active,accept,signal) {
   let index = 0
   async function worker() {
     while (active() && index < ids.length) {
       const start = index
       const batch = ids.slice(start,start+(singleShotHosts.has(host) ? 1 : 5))
       index += batch.length
-      const records = await batchRecords(host,batch)
+      const records = await batchRecords(host,batch,signal)
       for (const [offset,id] of batch.entries()) {
         if (!active()) return
         let record = records.get(id)
         if (!record) {
-          try { record = await host.request('shots/'+encodeURIComponent(id)) }
+          try { record = await host.request('shots/'+encodeURIComponent(id),'GET',undefined,5000,signal) }
           catch { record = null }
         }
         if (active()) accept(record?.id===id ? record : null,start+offset)

@@ -5,6 +5,7 @@ import { analyze, detailsFor, invalidateUsage, metadata, statsFor } from './anal
 import { compareShots, exportActions, numbers, ratioText, shotChart, shotPreview, trends } from './reports.js'
 import { weightNotice } from './session.js'
 import { historyCleanup } from './cleanup.js'
+import { shotCoach } from './coach.js'
 
 const id = encodeURIComponent
 const compact = items => items.filter(Boolean).join(' · ')
@@ -36,6 +37,10 @@ export function journal(ui) {
   const request = (...args) => gateway.request(...args)
   const bestKey = 'trace-pro:best'
   const best = new Map()
+  const coach = shotCoach(ui,date,shot,compare)
+  function compare(a,b,back=list) {
+    compareShots(ui,a,b,comparison,back,coach)
+  }
   try {
     if (!gateway.demo) {
       for (const [key,value] of JSON.parse(localStorage.getItem(bestKey) || '[]')) best.set(key,value)
@@ -371,13 +376,14 @@ export function journal(ui) {
       refresh()
     })
     const download = button(bar,t('导出所选'),()=>exportSelected(selected))
+    const analyze = button(bar,t('分析所选'),()=>coach.dashboard([...selected.keys()],()=>showHistory(selected),true))
     button(bar,t('取消'),list)
     const remove = button(bar,t('删除'),()=>confirmDelete(selected),'delete-shots')
     function refresh() {
       count.textContent = t('已选 {n} 杯',{n:selected.size})
       all.disabled = !rows.size
       all.textContent = rows.size && allSelected() ? t('取消全选本页') : t('全选本页')
-      download.disabled = remove.disabled = !selected.size
+      analyze.disabled = download.disabled = remove.disabled = !selected.size
       for (const [record,row] of rows) row.setAttribute('aria-pressed',selected.has(record.id))
     }
     refresh()
@@ -448,6 +454,7 @@ export function journal(ui) {
   async function deleteShot(shotId) {
     if (!await confirmRemoval(shotId)) return false
     invalidateUsage(gateway)
+    coach.remove(shotId)
     ui.forgetShot(shotId)
     return true
   }
@@ -499,6 +506,9 @@ export function journal(ui) {
         return showHistory(selected,message)
       }
       wait.textContent = page.items.length ? (offset+1)+'–'+(offset+page.items.length)+' / '+countLabel(page.total,'杯') : t('暂无记录。')
+      if (!selection && !pick && page.items.length) {
+        button(panel.querySelector('.filters'),t('分析中心'),()=>coach.dashboard(page.items.map(row=>row.id),list))
+      }
       const stats = []
       for (const record of page.items) {
         const {profile,context} = record.workflow || {}
@@ -568,13 +578,13 @@ export function journal(ui) {
     if (initial != null) group.children[initial].click()
   }
 
-  async function shot(shotId,recap=false,stockMessage='',initialFeedback=null) {
+  async function shot(shotId,recap=false,stockMessage='',initialFeedback=null,back=list) {
     if (recap) { pick=null; filters={}; offset=0 }
     const panel = sheet('record',recap ? t('萃取总结') : t('萃取详情'))
     if (!panel) return
     if (stockMessage) append('p',stockMessage,panel)
     if (recap) button(panel,t('收起'),close)
-    else button(panel,t('返回历史'),list)
+    else button(panel,back===list?t('返回历史'):t('分析中心'),back)
     try {
       const path = 'shots/'+id(shotId)
       const record = await request(path)
@@ -586,7 +596,7 @@ export function journal(ui) {
       if (!recap && pick && pick.record.id!==shotId) {
         const first = pick
         pick = null
-        return compareShots(ui,first,data,comparison,list)
+        return compare(first,data)
       }
       append('h3',shortName(data.title),panel)
       append('p',compact([date(record.timestamp),contextLine(gateway.displayContext(plan.context))]),panel)
@@ -607,7 +617,8 @@ export function journal(ui) {
             const previous = page.items.find(row=>row.id!==shotId && Date.parse(row.timestamp)<=Date.parse(record.timestamp))
             if (!previous) throw Error(t('暂无记录。'))
             const prior = await request('shots/'+id(previous.id))
-            if (panel.isConnected) compareShots(ui,analyze(prior),data,comparison,list)
+            if (prior?.id!==previous.id) throw Error(t('记录不存在'))
+            if (panel.isConnected) compare(analyze(prior),data)
           } catch (err) { error(panel,err) }
         })
       }
@@ -621,7 +632,8 @@ export function journal(ui) {
       ui.protectForm(panel,'shot:'+shotId,[rating,notes],record.updatedAt)
       if (recap) tasteFeedback(panel,actions,form,notes,initialFeedback)
       const batchId = plan.context.beanBatchId
-      const bucket = batchId ? (await request('bean-batches/'+id(batchId)).catch(()=>null))?.beanId : null
+      const batch = batchId ? await request('bean-batches/'+id(batchId)).catch(()=>null) : null
+      const bucket = batch?.beanId
       if (!panel.isConnected) return
       if (bucket && dose) {
         const stock = button(actions,t('扣除一杯 ')+pretty(dose)+' g',async()=>{
@@ -666,11 +678,12 @@ export function journal(ui) {
         invalidateUsage(gateway)
         if (panel.isConnected) {
           if (recap) close()
-          else list()
+          else back()
           ui.notice(t('评分和笔记已保存。'))
         }
       })
       form.append(saveNotes)
+      coach.attach(panel,actions,data,batch,recap)
       if (!recap) comparison(panel,stats,current())
       exportActions(ui,panel,[data])
     } catch (err) { error(panel,err) }
@@ -712,5 +725,6 @@ export function journal(ui) {
     best.clear()
     for (const [bean,shot] of entries) best.set(bean,shot)
   }
-  return { beans, history, shot, comparison, snapshot:()=>[...best], restore, checkCleanup:cleanup.check }
+  return { beans, history, shot, comparison, snapshot:()=>[...best], restore, checkCleanup:cleanup.check,
+    resetReview:coach.resetReview, savedRecord:coach.savedRecord, autoReview:coach.autoReview }
 }

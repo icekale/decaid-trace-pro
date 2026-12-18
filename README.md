@@ -296,6 +296,18 @@ When editing a stage on a phone or tablet, tap **Expand** to hide the readings a
 
 Open **···** beside a profile to review its versions or copy it to a draft. Change a stage and save a copy to keep the previous version. Decaid reuses profiles with identical execution parameters. Rename or archive custom profiles here and use **Archived** to bring them back. Usage counts and the latest rating come from shot history.
 
+## AI barista and local review
+
+Open **Shot recap** or choose a shot in **History → AI barista**. Check total time, estimated first drop, flow time and the stop reason. Tap a time window to inspect the measured traces. Classic Italian focuses on the 9 bar hold. Gentle and sweet and E61 compare the hold with the observed pressure decline. Adaptive v3 shows the last inlet reading before flow control and the initial flow target. Temperature follows the stage sensor. Inferred legacy stages are labeled. Toggle **Review saved shots automatically** under Display in Settings.
+
+Use **Dictate a note** to type or dictate with your keyboard. **Extract details** can prefill readings from Chinese dictation. Check the dial, RPM, roast and which direction grinds finer, then **Save local notes**. Use a shared bag label for shots without batch IDs. Exclude interrupted or test shots with a reason. Local notes live in this browser. Clearing site data or deleting the shot in Trace Pro removes them. Demo notes and notes saved while storage is unavailable last for the session. Save and export Decaid ratings and notes separately.
+
+**History → Analysis center** reviews the current page. Use **Manage → Analyze selection** for shots across pages. Filter by profile, roast or batch, select A and B and compare **Pressure, inlet and cup flow**. Align the main stage when both shots have a matching stage type. **Compare with a favorite from this batch** pairs the latest eligible shot (B) with the most recent earlier shot (A) you marked for repetition in local notes. Both shots must be in the filtered set and share a batch and recipe.
+
+**Ask the assistant** offers a local reading and optional API calls to OpenAI, DeepSeek, Claude or a custom relay. Use a CORS-enabled service and temporary Bearer tokens. Keep long-lived keys on your server. For a relay, enter its HTTPS base URL (e.g. `https://relay.example/v1`), protocol and model. **Test connection** sends a fixed phrase. Questions default to text only. Optionally include a summary of one or two shots with measurements and confirmed feedback. Check **Preview request** before **Confirm and send**. Responses are plain text. Machine controls stay with the operator.
+
+In the embedded Decaid view use keyboard dictation. **Transcribe audio** lets you separately choose OpenAI or a compatible relay. Confirm to send the selected clip and transcription parameters, then edit the text. The keyboard and API process audio separately. Tests, questions and transcription may incur charges. Closing the panel or backgrounding the page clears temporary tokens.
+
 ## Compare two shots
 
 Open **History → Filters** to narrow the list by beans, batch, grinder, a profile chosen from your history or rating. Keywords search partial profile names and tasting notes. Select a shot, tap **Compare as A**, then choose B. Align the curves by start or first drop and drag the cursor to read both samples. Gaps and missing values show a dash. Set either shot as a reference to keep it across restarts.

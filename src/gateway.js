@@ -225,11 +225,14 @@ export class Gateway {
     return ''
   }
 
-  async request(path, method = 'GET', body, timeout = 5000) {
+  async request(path, method = 'GET', body, timeout = 5000, signal = null) {
     if (!this.available || !this.online) throw localizedError(unavailable)
     const url = new URL('/api/v1/' + path, this.origin)
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), timeout)
+    const abort = ()=>controller.abort()
+    if (signal?.aborted) abort()
+    signal?.addEventListener('abort',abort)
+    const timer = setTimeout(abort, timeout)
     try {
       const response = await fetch(url, {
         method, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
@@ -251,6 +254,7 @@ export class Gateway {
       if (error instanceof TypeError) throw localizedError(unavailable)
       throw error
     } finally {
+      signal?.removeEventListener('abort',abort)
       clearTimeout(timer)
     }
   }

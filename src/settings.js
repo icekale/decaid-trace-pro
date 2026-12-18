@@ -124,6 +124,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     const readings = group(t('本杯读数'))
     localOption(readings, 'precision', t('压力与流量精度'), { 1: t('一位小数'), 2: t('两位小数') })
     localOption(readings, 'review', t('萃取后自动回看'), null, t('保留本杯曲线到下次萃取。关闭后可点「上杯曲线」回看。'))
+    localOption(readings, 'autoReview', t('保存后自动复盘'), null, t('在本机分析，在萃取总结中查看。'))
     localOption(readings,'focus',t('萃取时自动专注'),null,t('萃取时放大图表，保留停止和警示。'))
     const stock = group(t('豆子库存'))
     localOption(stock,'lowStock',t('低库存提醒'),Object.fromEntries([0,36,54,72,90,180].map(g=>[g,g ? g+' g' : t('关闭')])))

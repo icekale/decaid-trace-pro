@@ -1,0 +1,303 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { analyze } from '../src/analysis.js'
+import { brewFacts, grindChange, compareContext, roastLevel, tastingLog, confirmedFeedback } from '../src/espresso.js'
+import { spokenFields } from '../src/dictation.js'
+import { Demo } from '../src/demo.js'
+
+const step = (pump,goal,seconds,limit=0,transition='fast')=>({
+  name:'',pump,[pump]:String(goal),seconds,limiter:{value:limit},temperature:90,sensor:'coffee',transition
+})
+const fill = (seconds,pressure=4)=>({...step('flow',8,seconds),exit:{type:'pressure',condition:'over',value:pressure}})
+function italian(legacy=false) {
+  const soak = legacy ? [fill(8)] : [fill(2),fill(6)]
+  return [...soak,step('pressure',9,3),step('pressure',9,32,4.5)]
+}
+function decline(bar=6,end=4,limit=4) {
+  return [fill(2),fill(18),step('pressure',bar,3),step('pressure',bar,bar===6?13:7,limit),step('pressure',end,30,limit,'smooth')]
+}
+function adaptive() {
+  return [step('flow',8,5),fill(12,3),{...step('pressure',3,12),exit:{type:'flow',condition:'under',value:3}},step('pressure',.1,6),
+    {...step('pressure',11,6,3.5,'smooth'),exit:{type:'pressure',condition:'over',value:7.7}},
+    {...step('flow',1.5,0,8.6),exit:{type:'pressure',condition:'over',value:0}},step('flow',3.5,60,8.6,'smooth')]
+}
+function sample(steps,spans) {
+  const measurements = []
+  for (const [phase,seconds,target,source=phase] of spans) {
+    const pump = steps[source].pump
+    for (let i=0;i<seconds*4;i++) {
+      const time = measurements.length/4
+      const timestamp = new Date(1700000000000+1000*time).toISOString()
+      measurements.push({machine:{timestamp,state:{state:'espresso',substate:time<2?'preinfusion':'pouring'},profileFrame:phase,
+        targetPressure:pump==='pressure'?target:-1,targetFlow:pump==='flow'?target:-1,pressure:pump==='pressure'?target:6,
+        flow:pump==='flow'?target:2,mixTemperature:94,targetMixTemperature:93,groupTemperature:90,targetGroupTemperature:91},
+        scale:{timestamp,weightFlow:time<4?0:1.2,weight:Math.max(0,time-4)*1.2}})
+    }
+  }
+  const context = {beanBatchId:'batch',grinderId:'grinder',grinderBurrs:'flat',targetDoseWeight:18,grinderSetting:'14.30',targetYield:35}
+  return {id:'s',timestamp:'2026-01-01',workflow:{profile:{title:'Any name',beverage_type:'espresso',steps},context},measurements,stopReason:'targetWeight'}
+}
+const classic = ()=>sample(italian(),[[0,2,8],[1,2,8],[2,3,9],[3,9,9]])
+
+test('demo includes the selected temperature sensor and setpoint in a review',()=>{
+  const shot=analyze(new Demo(()=>{}).shots[0])
+  const window=brewFacts(shot).windows[0]
+  assert.equal(window.sensor,'coffee')
+  assert.equal(window.targetTemp,93)
+  assert.ok(Math.abs(window.temperature-93)<.4)
+})
+
+test('classic uses real pressure hold, scale flow and group sensor, without inventing a decline',()=>{
+  const facts = brewFacts(analyze(classic()))
+  assert.equal(facts.family,'classic')
+  assert.equal(facts.duration,15.75)
+  assert.equal(facts.first+facts.output,facts.duration)
+  assert.equal(facts.stop,'targetWeight')
+  assert.equal(facts.phaseStart,7)
+  assert.equal(facts.windows[0].from,8)
+  assert.equal(facts.windows[0].to,11)
+  assert.equal(facts.windows[0].pressure,9)
+  assert.equal(facts.windows[0].inlet,2)
+  assert.equal(facts.windows[0].outlet,1.2)
+  assert.equal(facts.windows[0].sensor,'coffee')
+  assert.equal(facts.windows[0].temperature,90)
+  assert.equal(facts.windows[0].targetTemp,91)
+  assert.equal(facts.decline,null)
+  const old = sample(italian(true),[[0,4,8],[1,3,9],[2,5,9]])
+  old.workflow.profile.steps.at(-1).sensor='water'
+  old.workflow.profile.steps[0].flow=4.5
+  assert.equal(brewFacts(analyze(old)).windows[0].temperature,94)
+  assert.equal(brewFacts(analyze(old)).family,'classic')
+})
+
+test('gentle and E61 use the observed decline, not a transient dip or nominal endpoint',()=>{
+  const record = sample(decline(),[[0,2,8],[1,4,8],[2,3,6],[3,10,6]])
+  record.measurements.at(-8).machine.pressure=3.8
+  const gentle = brewFacts(analyze(record))
+  assert.equal(gentle.family,'gentle')
+  assert.equal(gentle.decline,null)
+  assert.equal(gentle.phaseStart,9)
+  const early = sample([fill(20),...decline().slice(2)],[[0,3,4],[1,3,6],[2,13,6]])
+  early.workflow.profile.steps[0].flow=4
+  assert.equal(brewFacts(analyze(early)).family,'gentle')
+  const e61 = sample(decline(8.4,6,3.5),[[0,2,8],[1,2,8],[2,3,8.4],[3,7,8.4],[4,6,8]])
+  e61.measurements.at(-1).machine.pressure=7.9
+  const facts = brewFacts(analyze(e61))
+  assert.equal(facts.family,'e61')
+  assert.equal(facts.decline.start,14)
+  assert.equal(facts.decline.seconds,5.75)
+  assert.equal(facts.decline.target,8)
+  assert.equal(facts.decline.pressure,7.9)
+  assert.equal(facts.windows.at(-1).from,15)
+  e61.workflow.profile.title='Best overall pressure profile'
+  e61.workflow.profile.steps[4].pressure=7
+  assert.equal(brewFacts(analyze(e61)).family,null)
+})
+
+test('adaptive v3 aligns the post-pressurization inlet target, including collapsed legacy frames',()=>{
+  for (const legacy of [false,true]) {
+    const spans = legacy ? [[0,2,8],[1,5,3,2],[2,6,.2,3],[3,4,8,4],[4,8,1.7,6]] :
+      [[0,2,8],[1,2,8],[2,5,3],[3,6,.2],[4,4,8],[6,8,1.7]]
+    const record = sample(adaptive(),spans)
+    const shot = analyze(record)
+    const facts = brewFacts(shot)
+    assert.equal(facts.family,'adaptive')
+    assert.equal(facts.inferred,legacy)
+    assert.equal(facts.phaseStart,legacy ? 17 : 19)
+    assert.equal(facts.transition.inlet,2)
+    assert.equal(facts.transition.target,1.7)
+    assert.equal(facts.windows.at(-1).from,facts.phaseStart+2)
+    assert.equal(facts.windows.at(-1).to,facts.phaseStart+5)
+    assert.equal(shot.points.at(-1).target,1.7)
+    assert.equal(shot.points.at(-1).phase,6)
+    assert.equal(record.measurements.at(-1).machine.profileFrame,legacy ? 4 : 6)
+    record.workflow.profile.title='Adaptive v3'
+    record.workflow.profile.steps[4].exit.value=8.8
+    assert.equal(brewFacts(analyze(record)).family,null)
+  }
+})
+
+test('a legacy v3 with the zero-duration stage omitted keeps the two distinct fill stages',()=>{
+  const record=sample(adaptive(),[[0,2,8],[1,2,8],[2,5,3],[3,6,.18],[4,4,8],[5,8,1.7,6]])
+  const inferred=brewFacts(analyze(record))
+  assert.equal(inferred.inferred,true)
+  assert.equal(inferred.phaseStart,19)
+  assert.equal(inferred.transition.target,1.7)
+  for (const m of record.measurements.slice(-32)) m.machine.targetFlow=-1
+  const uncertain=brewFacts(analyze(record))
+  assert.equal(uncertain.phaseStart,null)
+  assert.equal(uncertain.transition,null)
+})
+
+test('a skipped preinfusion needs corroborated targets and an observed, continuous hold',()=>{
+  const record=sample(italian(true),[[0,3,9,1],[1,12,9,2]])
+  record.workflow.profile.steps[0].flow=4.5
+  for (const [i,m] of record.measurements.slice(0,12).entries()) m.machine.targetPressure=Math.min(9,i+1)
+  const facts=brewFacts(analyze(record))
+  assert.equal(facts.inferred,true)
+  assert.equal(facts.phaseStart,3)
+  for (const m of record.measurements.slice(12)) m.machine.targetPressure=3
+  assert.equal(brewFacts(analyze(record)).phaseStart,null)
+})
+
+test('remaps only consistent legacy signals and rejects contradictory, incomplete or interrupted stages',()=>{
+  const legacy = sample(decline(),[[0,4,8],[1,3,6,2],[2,13,6,3],[3,8,5,4]])
+  assert.equal(brewFacts(analyze(legacy)).decline.start,20)
+  assert.equal(brewFacts(analyze(legacy)).inferred,true)
+  const missing = sample(italian(true),[[0,3,9,1],[1,12,9,2]])
+  assert.equal(brewFacts(analyze(missing)).conflict,true)
+  assert.equal(brewFacts(analyze(missing)).phaseStart,null)
+  const faulty = classic()
+  for (const {machine} of faulty.measurements.slice(-30)) Object.assign(machine,{targetPressure:-1,targetFlow:2})
+  assert.equal(brewFacts(analyze(faulty)).phaseStart,null)
+  const gaps = classic()
+  gaps.measurements.splice(36,7)
+  const interrupted = brewFacts(analyze(gaps))
+  assert.equal(interrupted.usable,false)
+  assert.ok(!interrupted.windows.some(w=>w.from<9&&w.to>10))
+  const failed = classic()
+  failed.stopReason='error'
+  assert.equal(brewFacts(analyze(failed)).usable,false)
+  failed.stopReason='targetWeight'
+  failed.workflow.profile.beverage_type='cleaning'
+  assert.equal(brewFacts(analyze(failed)).usable,false)
+  const short = classic()
+  short.measurements=short.measurements.slice(20)
+  assert.equal(brewFacts(analyze(short)).usable,false)
+  assert.equal(brewFacts(analyze({})).duration,null)
+})
+
+test('scale loss and frozen samples keep the independent measurements',()=>{
+  const row = classic()
+  for (const m of row.measurements) m.scale=null
+  const facts=brewFacts(analyze(row))
+  assert.equal(facts.windows[0].outlet,null)
+  assert.equal(facts.windows[0].pressure,9)
+  assert.equal(facts.first,null)
+  assert.equal(facts.output,null)
+  const stuck=classic()
+  for (const m of stuck.measurements.slice(32)) m.scale=stuck.measurements[31].scale
+  assert.equal(brewFacts(analyze(stuck)).windows[0].outlet,null)
+})
+
+test('comparable shots need a real batch or a matching explicit bag, profile and known mill direction',()=>{
+  const a = analyze(classic()), b = analyze(classic())
+  const logA = {grind:'4.20',rpm:'800',direction:'smaller'}
+  const logB = {...logA,grind:'4.10'}
+  assert.equal(compareContext(a,b,logA,logB).sameBatch,true)
+  assert.equal(grindChange(a,b,logA,logB),'finer')
+  assert.equal(grindChange(b,a,logB,logA),'coarser')
+  assert.equal(grindChange(a,b,logA,{...logB,rpm:''}),null)
+  b.plan.context.beanBatchId=null
+  a.plan.context.beanBatchId=null
+  assert.equal(compareContext(a,b,logA,logB).sameBatch,false)
+  assert.equal(compareContext(a,b,{bag:'July'},{bag:'July'}).sameBatch,true)
+  b.plan.profile.steps.at(-1).temperature=92
+  assert.equal(compareContext(a,b).sameRecipe,false)
+  b.plan.profile.steps.at(-1).temperature=90
+  b.plan.profile.target_volume_count_start=3
+  assert.equal(compareContext(a,b).sameRecipe,false)
+  b.plan.profile.target_volume_count_start=undefined
+  b.plan.weight=45
+  assert.equal(compareContext(a,b).sameRecipe,false)
+  b.plan.weight=a.plan.weight
+  b.record.workflow.context.targetWaterVolume=42
+  assert.equal(compareContext(a,b).sameRecipe,false)
+  b.record.workflow.context.targetWaterVolume=undefined
+  b.plan.dose=17.5
+  assert.equal(compareContext(a,b).sameRecipe,false)
+  assert.equal(roastLevel('medium-light'),'medium-light')
+  assert.equal(roastLevel('中深烘焙'),'medium-dark')
+  assert.equal(roastLevel('unreported'),'')
+  assert.deepEqual(confirmedFeedback({bag:'private',mill:'private',text:'private',grind:'23.00',rpm:'880',taste:'ok',speed:'fast',roast:'medium'}),
+    {grind:'23.00',rpm:880,taste:'ok',speed:'fast',roast:'medium'})
+  assert.deepEqual(confirmedFeedback({grind:'private',rpm:'undocumented',taste:'private',speed:'private',roast:'private',direction:'private'}),{})
+})
+
+test('stock stages require consistent timing, conditional exits and inlet or pressure caps',()=>{
+  const row=sample(adaptive(),[[0,2,8],[1,2,8],[2,5,3],[3,6,.18],[4,4,8],[6,8,1.7]])
+  row.workflow.profile.steps[2].exit.condition='over'
+  assert.equal(brewFacts(analyze(row)).family,null)
+  const altered=sample(decline(8.4,6,3.5),[[0,2,8],[1,2,8],[2,3,8.4],[3,7,8.4],[4,6,8]])
+  altered.workflow.profile.steps[4].seconds=5
+  assert.equal(brewFacts(analyze(altered)).family,null)
+  const custom=classic()
+  custom.workflow.profile.steps.at(-1).exit={type:'flow',condition:'under',value:2}
+  assert.equal(brewFacts(analyze(custom)).family,null)
+})
+
+test('a hole in scale coverage and a replacement cup cannot produce confident cup feedback',()=>{
+  const row=classic()
+  for (const m of row.measurements.slice(34,40)) m.scale=null
+  assert.equal(brewFacts(analyze(row)).windows[0].outlet,null)
+  const changed=classic()
+  changed.annotations={actualYield:32}
+  for (const m of changed.measurements.slice(-12)) m.scale.weight=0
+  assert.equal(brewFacts(analyze(changed)).first,null)
+  assert.equal(brewFacts(analyze(changed)).windows[0].outlet,null)
+  const legacy=classic()
+  for (const {machine} of legacy.measurements) {
+    machine.targetGroupTemperature=-1
+    machine.groupTemperature=0
+  }
+  const window=brewFacts(analyze(legacy)).windows[0]
+  assert.equal(window.temperature,null)
+  assert.equal(window.targetTemp,null)
+})
+
+test('unknown and malformed plans do not trigger stock advice or disrupt legacy analysis',()=>{
+  const missing=classic()
+  missing.workflow.profile.steps=null
+  assert.equal(brewFacts(analyze(missing)).phaseStart,null)
+  const malformed=classic()
+  malformed.workflow.profile.steps[3]=null
+  assert.equal(brewFacts(analyze(malformed)).family,null)
+  const unknown=classic()
+  unknown.workflow.profile.steps[1].pump='steam'
+  assert.equal(brewFacts(analyze(unknown)).family,null)
+  const wrong=classic()
+  for (const {machine} of wrong.measurements.slice(28)) machine.targetPressure=4
+  assert.equal(brewFacts(analyze(wrong)).phaseStart,null)
+  const gap=classic()
+  gap.measurements.splice(24,6)
+  const partial=brewFacts(analyze(gap))
+  assert.equal(partial.phaseStart,null)
+  assert.equal(partial.usable,false)
+})
+
+test('local observations round-trip precisely, isolate sessions and detect competing writes',()=>{
+  const storage=new Map()
+  const disk={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}
+  const row=classic()
+  const log=tastingLog({demo:false},disk)
+  const other=tastingLog({demo:false},disk)
+  const draft=log.read(row)
+  log.save(row,{bag:'A',grind:'23.00',excluded:'failed'},draft)
+  assert.equal(other.read(row).grind,'23.00')
+  assert.equal(other.read(row).excluded,'failed')
+  assert.throws(()=>other.save(row,{grind:'25'},draft))
+  assert.deepEqual(log.read({...row,timestamp:'2026-01-02'}),{})
+  const demo=tastingLog({demo:true},disk)
+  assert.deepEqual(demo.read(row),{})
+  demo.save(row,{grind:'1.20'},{})
+  assert.equal(demo.read(row).grind,'1.20')
+  log.remove(row.id)
+  assert.deepEqual(log.read(row),{})
+  assert.equal(storage.size,0)
+})
+
+test('spoken observations distinguish past, plans, uncertainty, roast names and a separate preference',()=>{
+  const note = spokenFields('昨天刻度十七，这杯刻度二十三，八百转，中深烘焙。味道还行，流速稍微快了一点。下杯想试二十。')
+  assert.equal(note.grind,'23')
+  assert.equal(note.rpm,'800')
+  assert.equal(note.speed,'fast')
+  assert.equal(note.taste,'ok')
+  assert.equal(note.roast,'medium-dark')
+  assert.equal(spokenFields('研磨刻度四点一零，转速没动').grind,'4.10')
+  for (const phrase of ['刻度可能是19','昨天刻度24','下杯调到24','刻度4.2，刻度4.3','刻度忘了','是不是要磨到19？','刻度21，记不清了']) {
+    assert.equal(spokenFields(phrase).grind,undefined,phrase)
+  }
+  assert.equal(spokenFields('中度烘焙 V3，满意想复现').roast,undefined)
+  assert.equal(spokenFields('满意，想复现').taste,undefined)
+  assert.equal(spokenFields('感觉不快，转速没动').rpm,undefined)
+})

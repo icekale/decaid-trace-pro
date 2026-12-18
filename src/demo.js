@@ -16,9 +16,11 @@ function sample(plan,time,origin,weight) {
   const flow = active.mode==='flow'
   const pressure = flow ? Math.min(9,time*.8) : target
   const timestamp = new Date(origin + time*1000).toISOString()
+  const setting = +plan.profile.steps[active.index].temperature
   const machine = {timestamp,state:{state:'espresso',substate:active.index?'pouring':'preinfusion'},profileFrame:active.index,
     pressure: Math.max(0,pressure + .12*Math.sin(time*2)),flow:flow ? target : 1.9 + .2*Math.sin(time),
-    mixTemperature:+plan.profile.steps[active.index].temperature+.3*Math.sin(time),targetPressure:pressure,targetFlow:flow ? target : 0}
+    mixTemperature:setting+.3*Math.sin(time),targetMixTemperature:setting,groupTemperature:setting+.15*Math.sin(time),
+    targetGroupTemperature:setting,targetPressure:pressure,targetFlow:flow ? target : 0}
   return {machine,scale:{timestamp,battery:92,weight,weightFlow:time<4?0:1.65}}
 }
 
