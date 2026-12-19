@@ -8,7 +8,7 @@ const traditional = {
   後:'后',來:'来',著:'着',終:'终',結:'结',經:'经',機:'机',鐘:'钟',選:'选',萬:'万',隨:'随',請:'请',薦:'荐',壓:'压',溫:'温',變:'变',說:'说',復:'复',
   兒:'儿',頭:'头',標:'标',當:'当',對:'对',檔:'档',將:'将',長:'长',進:'进',錄:'录',錯:'错',減:'减',裡:'里',擰:'拧',
   開:'开',嘗:'尝',週:'周',評:'评',顯:'显',達:'达',幫:'帮',誤:'误',糾:'纠',禮:'礼',緊:'紧',鬆:'松',總:'总',
-  論:'论',聽:'听',據:'据'
+  論:'论',聽:'听',據:'据',夠:'够',於:'于'
 }
 const numerals = '0-9零〇一二三四五六七八九十百千万两'
 const readout = '['+numerals+']+(?:[.点]['+numerals+']+)?'
@@ -22,20 +22,27 @@ const complete = '(?='+boundary+')'
 const motorUnit = '(?:转(?!速)(?:[/每]分钟)?|rpm)'
 const rpmMention = new RegExp('转速|rpm|['+numerals+']'+motorUnit)
 const dialMention = /刻度|研磨|格|磨到|磨回/
-const dialChange = /[调改换磨往向拧再更][细粗紧松]|(?:^|刻度|研磨度?|后来|然后|最后|稍微|就|又)[细粗紧松](?:了|一点|一些|一格|点|些)/
-const rpmChange = /[提降加减]速|提高|降低|加快|减慢|调[高低快慢]|[高低]速档|[快慢]了?一档|(?:^|转速|后来|然后|最后|再|就|又)[高低升降快慢](?:了|一点|些)/
-const changeWithoutValue = /[调改换].+|^或者|之间$/
-const correction = /不对|错了|说错|记错|口误|更正|纠正|改口/
-const unsure = /不(?:是)?(?:太|很|大)?确定|记不[太大]?[清得住]|说不准|忘了|先留空|不[太大]?记得|想不起来|没有?(?:把握|记住)|存疑|不清楚/
 const sequence = /后来|最后|最终|结果|然后|接着|随后|中途|之后|所以|于是|实际|其实/
+const dialChange = new RegExp('[调改换磨往向拧再更][细粗紧松]|(?:^|刻度|研磨度?|稍微?|略|后面|就|又|'+
+  sequence.source+')[细粗紧松](?:了|一点|一些|一格|点|些)')
+const rpmChange = /[提降加减]速|提高|降低|加快|减慢|调[高低快慢]|[高低]速档|[快慢]了?一档|(?:^|转速|后来|然后|最后|再|就|又)[高低升降快慢提](?:了|一点|些)/
+const changeWithoutValue = /[调改换].+|(?:刻度|研磨度?|转速)(?:又|再|也)?[动变](?:了|过)|^或者|之间$/
+const correction = /不对|错了|说错|记错|口误|更正|纠正|改口/
+const unsure = /不(?:是)?(?:太|很|大|敢)?(?:确定|清楚|肯定)|记得?不[太大]?[清得住]|[说拿吃]不准|忘了|先留空|不[太大]?记得|想不起来|没有?(?:把握|记住|看清|注意看)|存疑|不一定对|印象(?:有点)?模糊|(?:应该|大概|可能)吧$/
 const followUp = new RegExp(sequence.source+'|不是|并非|'+correction.source)
-const readingBoundary = new RegExp('(['+numerals+'](?:转|rpm)?)(?=转速|刻度|研磨)','g')
+const brewUnit = '(?:秒|分|克|毫|杯|度|巴|bar|ml|mm|g|s|°|%)'
+const readingBoundary = new RegExp('(['+numerals+'](?:转|rpm|'+brewUnit+')?)(?=转速|刻度|研磨|(?:'+sequence.source+')(?:又|再|就)?[调改换])','g')
 const directedChange = new RegExp('[细粗高低]|'+motorUnit+'$')
 const readingToken = new RegExp(readout,'g')
 const otherMeasurement = /水温|温度|压力|流量|流速|进水|杯流|出液量?|出杯|粉[量重]|液重|时间|时长|预浸|首滴|萃取[率量]|峰值|水量|评分|打分|tds/
-const measurementSequence = new RegExp('('+otherMeasurement.source+')(?:'+sequence.source+')','g')
-const unitValue = new RegExp(readout+'(?:秒|分|克|毫|杯|度|巴|bar|ml|mm|g|s|°|%)')
+const fieldSequence = new RegExp('('+otherMeasurement.source+'|刻度|研磨度?|转速)(?:'+sequence.source+')','g')
+const unitValue = new RegExp(readout+brewUnit)
 const unitValues = new RegExp(unitValue.source,'g')
+const brewTarget = '(?:'+otherMeasurement.source+')'
+const brewAdjustment = new RegExp(brewTarget+'(?:又|再|也|就)?[调改换]|'+
+  '[调改换][高低快慢大小整节]?了?(?:完|的是|一?下|一点)?(?!出(?:液量?|杯)['+numerals+'])'+brewTarget+'|'+
+  '[调改换](?:[高低快慢大小整]?[到至成为回]|[高低快慢大小])了?'+unitValue.source,'g')
+const beanChange = /(?:换|改用|改成)[^调改换]{0,8}豆(?!机)|豆子?换/g
 const measurementPause = new RegExp('(一点|一些|一格|一档)(?='+otherMeasurement.source+')','g')
 const measuredValue = new RegExp('(?:'+otherMeasurement.source+'|粉|出)'+
   '(?:峰值|平均|最[高低大小快慢]|大[概约]|从|是|为|在|约|设[定在为]|调[高低]?|[提升降改]|到了?|达到){0,3}'+
@@ -58,7 +65,7 @@ const question = /吗|是否|应否|是不是|会不会|怎样|怎么|能否|可
 
 function reading(directions,unit='') {
   const change = '(?:(?:[往向]['+directions+'])?(?:调['+directions+'整]?|改|换)(?:至|回|成|为|到)|[调改换](?=['+numerals+']))'
-  const assignment = '也?(?:是|还是|为|用了|用|在|到|设在|设为|'+change+')?了?'
+  const assignment = '也?(?:是|还是|为|用了|用|在|到|设在|设为|[肯确]定是|固定[在为]|'+change+')?了?'
   const previous = '(?:(?:[从由]|一?开始是?|原来是?|先是)?'+readout+unit+' ?'+continuation+change+'了?)*'
   return assignment+previous+'('+readout+')'+unit+complete
 }
@@ -169,16 +176,21 @@ export function spokenFields(value) {
   function checkChange(text) {
     const start=text.search(sequence)
     const change=start<0 ? text : text.slice(start)
-    if (dialChange.test(text) && candidates.grind.size) uncertain.add('grind')
+    const dialAdjusted=dialChange.test(text) || dialMention.test(change) && changeWithoutValue.test(change)
+    if (dialAdjusted && candidates.grind.size) uncertain.add('grind')
     if (unresolvedReading(text)) return invalidate(text,both)
     if (rpmMention.test(text) && (rpmChange.test(text) || changeWithoutValue.test(text))) return invalidate(text)
-    if (otherMeasurement.test(change) || unitValue.test(change) || /豆(?!机)/.test(change)) return
+    if (otherMeasurement.test(change) || unitValue.test(change) || /豆(?!机)/.test(change)) {
+      const remaining=text.replace(brewAdjustment,'').replace(beanChange,'')
+      if (/[调改换]/.test(remaining)) invalidate(remaining,both)
+      return
+    }
     if (rpmChange.test(change) || changeWithoutValue.test(change)) invalidate(change,both)
     else if (correction.test(change) || /[加减]了(?:点|些)$/.test(change)) invalidate(text)
   }
   function reconsider(text) {
     if (!text) return
-    const fields=text.replace(measurementSequence,'$1').replace(readingBoundary,'$1,')
+    const fields=text.replace(fieldSequence,'$1').replace(readingBoundary,'$1,')
     for (const field of fields.split(',')) checkChange(field)
   }
   let explicitShot=false
@@ -188,7 +200,16 @@ export function spokenFields(value) {
       explicitShot=true
     } else if (/^(口感|喝起来|味道)/.test(text)) context='current'
     if (nextShot.test(text)) context='future'
-    if (context==='future') continue
+    if (context==='future') {
+      const previous=parts[index-1] || ''
+      if (correction.test(text)) {
+        context='proposal'
+        reconsider(text)
+      } else if (/^(?:后来|实际|其实)/.test(text) && nextShot.test(previous) && !unresolvedReading(previous)) {
+        reconsider(text)
+      }
+      continue
+    }
     if (earlierShot.test(text.replace(comparison,''))) {
       context=unresolvedReading(text) ? 'earlier' : 'proposal'
       const start=text.search(followUp)
@@ -201,7 +222,12 @@ export function spokenFields(value) {
       continue
     }
     if (unsure.test(text)) {
-      if (!otherMeasurement.test(text) || dialMention.test(text) || rpmMention.test(text)) invalidate(text)
+      const dial=dialMention.test(text), motor=rpmMention.test(text)
+      if (dial) uncertain.add('grind')
+      if (motor) uncertain.add('rpm')
+      if (!dial && !motor && !otherMeasurement.test(text)) invalidate('',text.includes('都') ? both : recent)
+      const start=text.search(correction)
+      reconsider(start<0 ? text : text.slice(start))
       continue
     }
     if (pause.test(text)) context='pause'
@@ -230,18 +256,22 @@ export function spokenFields(value) {
       continue
     }
     const clause = text.split(/不(?!过)|没|别|未调|未改/)[0]
-    if (!clause) continue
+    const rest=text.slice(clause.length)
     const adjustTaste = /还想再?调|想继续调/.test(clause)
     const tentative = /好像|应该|大概|可能|好似|或者|也许|估计|似乎|平时|常用|通常|一般用|约|疑似|据说|听说|[到至].*之间|[0-9零一二三四五六七八九十](?:或|还是|到|至|[-~]|和)[0-9零一二三四五六七八九十]/.test(text)
     let remaining = clause.replace(shotName,'').replace(statement,'').replace(initialSetting,'').replace(dose,'')
     if (!tentative && startsWithSetting.test(remaining)) {
-      if (!explicitShot && trialSuffix.test(parts[index+1])) continue
+      if (!explicitShot && trialSuffix.test(parts[index+1])) {
+        invalidate('',both)
+        continue
+      }
       recent=[]
       remaining=remaining.replace(settings,pick)
     }
     if (!adjustTaste) reconsider(remaining)
+    if (/^不(?:够|足|太)/.test(rest)) reconsider(rest.slice(2).split(/不|没|别|未/)[0])
     if (tentative) continue
-    const speed = clause.match(/(?:流速|出液|杯流|流量|速度|水流|流得|流的|流出来)(?:感觉|是|偏|略|略微|稍微|稍|稍稍|有点|有一点|有些|太|比较|很|还|有点儿|偏了|特别|明显|更|比昨天|比上杯){0,3}(快|慢|刚好|正好|合适)/) || clause.match(/^偏(快|慢)/)
+    const speed = clause.match(/(?:流速|出液|杯流|流量|速度|水流|流得|流的|流出来)(?:感觉|是|偏|略|略微|稍微|稍|稍稍|有点|有一点|有些|太|比较|很|还|有点儿|偏了|特别|明显|更|比昨天|比上一?杯){0,3}(快|慢|刚好|正好|合适)/) || clause.match(/^偏(快|慢)/)
     if (speed) candidates.speed.add(speed[1]==='快'?'fast':speed[1]==='慢'?'slow':'right')
     if (/^(还行|还可以)|(?:喝起来|味道|口感|这杯|喝着|感觉)(?:也|挺)?(?:还行|还可以|一般般)/.test(clause)) candidates.taste.add('ok')
     if (adjustTaste) candidates.taste.add('adjust')
