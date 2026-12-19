@@ -5,6 +5,9 @@ import { t } from './i18n.js'
 const settlingLoss = .5
 const settlingGain = 10
 
+export const reasons = { stoppingBackstop:'液重稳定等待结束', targetWeight: '达到目标液重', targetVolume: '达到目标水量', apiStop: '手动停止', appStop: 'App 停止',
+  machineEnded: '机器结束', noScale: '未连接秤', tareUnconfirmed: '秤未归零', disconnected: '设备断开', error: '机器报错' }
+
 export function weightNotice(issue) {
   return issue === 'changed' ? t('检测到换杯或重量突变，液重和平均杯流无法确认。') : t('秤数据不足，暂时无法确认净液重。')
 }
@@ -27,7 +30,8 @@ export function readSample(frame, plan, scale, timestamp = Date.parse(frame.time
   const measured = flow ? inlet : pressure
   const difference = measured == null || target == null ? null : Math.round((measured - target) * 100) / 100
   return { timestamp, phase, pouring: frame.state?.substate === 'pouring', flow, target, pressure, inlet, temperature: metric(frame.mixTemperature),
-    targetTemp: metric(frame.targetMixTemperature), difference, ...scaleReading(scale, timestamp) }
+    targetTemp: metric(frame.targetMixTemperature), groupTemperature: metric(frame.groupTemperature), targetGroupTemperature: metric(frame.targetGroupTemperature),
+    targetFlow: metric(frame.targetFlow), targetPressure: metric(frame.targetPressure), difference, ...scaleReading(scale, timestamp) }
 }
 
 export function statsAt(points, until) {

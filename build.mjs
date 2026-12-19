@@ -11,6 +11,7 @@ const { version } = JSON.parse(await readFile(join(project, 'package.json'), 'ut
 const source = name => join(project, 'src', name)
 const template = await readFile(source('index.html'), 'utf8')
 const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'recipe.js', 'session.js', 'graph.js', 'gateway.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt',
+  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'coach.js',
   'daybreak.js', 'daybreak.css', 'dawn.webp', 'crema.webp', 'preview-pro.webp', 'preview-classic.webp', 'preview-simple.webp', 'preview-daybreak.webp']
 for (const asset of assets.filter(name => name.endsWith('.js'))) execFileSync(process.execPath, ['--check', source(asset)])
 const manifest = {

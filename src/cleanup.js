@@ -6,7 +6,7 @@ const key = 'trace-pro:history-cleanup'
 const day = 86400000
 const periods = [7,30,90,180,365]
 
-export function historyCleanup(ui,protectedShots,deleteShot) {
+export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
   const {gateway,sheet,button,append,close,notice,error} = ui
   const idle = ()=>gateway.idle && !gateway.busy && !gateway.canStop && !document.hidden
   let demoRule = null
@@ -65,7 +65,7 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
         latest = Math.max(latest,time)
         if (time>=cutoff || keep.has(id) || preview && preview.get(id)!==time) continue
         if (typeof id!=='string' || !id.trim() || ['.','..','latest','ids'].includes(id)) continue
-        expired.push({id,time,title:row.workflow.profile.title})
+        if (!markedForRepeat(row)) expired.push({id,time,timestamp:row.timestamp,title:row.workflow.profile.title})
       }
     }
     if (active() && seen.size!==total) throw Error(t('记录已更新，请重新打开。'))
@@ -136,7 +136,7 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
     }
     if (saved && saved.serial!==machine) append('p',t('在这台机器上开启会替换原机器的清理设置。'),panel,'warning')
     append('p',t('本设备每 24 小时检查一次。打开 Trace Pro 且机器空闲时，清理机器 {serial} 的所有过期意式记录，包括筛选结果以外的记录。',{serial:machine}),panel)
-    append('p',t('保留最新一杯、本机最佳杯和参考杯。缺少机器序列号或日期的记录会跳过。'),panel)
+    append('p',t('保留最新一杯、本机最佳杯、满意杯和参考杯。缺少机器序列号或日期的记录会跳过。'),panel)
     if (gateway.demo) append('p',t('仅删除本次演示中的记录。'),panel)
     const label = append('label','',panel,'form-row')
     append('span',t('保留期限'),label)
@@ -197,7 +197,7 @@ export function historyCleanup(ui,protectedShots,deleteShot) {
     let failed = 0
     for (const row of rows) {
       if (!active()) return
-      if (protectedShots().has(row.id)) continue
+      if (protectedShots().has(row.id) || markedForRepeat(row)) continue
       if (await deleteShot(row.id)) deleted++
       else failed++
     }

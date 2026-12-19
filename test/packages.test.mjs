@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
 const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'gateway.js', 'graph.js', 'recipe.js', 'session.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt',
+  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'coach.js',
   'daybreak.js', 'daybreak.css', 'dawn.webp', 'crema.webp', 'preview-pro.webp', 'preview-classic.webp', 'preview-simple.webp', 'preview-daybreak.webp']
 const contents = (archive, entry) => execFileSync('unzip', ['-p', archive, entry])
 const names = archive => execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n').sort()

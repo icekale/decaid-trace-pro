@@ -296,6 +296,22 @@ When editing a stage on a phone or tablet, tap **Expand** to hide the readings a
 
 Open **···** beside a profile to review its versions or copy it to a draft. Change a stage and save a copy to keep the previous version. Decaid reuses profiles with identical execution parameters. Rename or archive custom profiles here and use **Archived** to bring them back. Usage counts and the latest rating come from shot history.
 
+## AI barista and local review
+
+Open **Shot recap** or choose a shot in **History → AI barista**. Check total time, estimated first drop, flow time and the stop reason. Tap a time window to inspect the measured traces. Toggle **Review saved shots automatically** under Display in Settings.
+
+Classic Italian espresso focuses on the 9 bar hold. For **Gentle and sweet** and **Best overall pressure profile** (8.4 → 6 bar), compare the hold, time spent in the decline and pressure at the end of the shot. Adaptive v3 shows the last inlet reading before flow control and the initial flow target. The scale measures cup flow separately. Temperature follows the stage sensor. The review matches recipe steps, keeps the saved profile title and labels inferred legacy stages. Other recipes get general guidance.
+
+Use **Dictate a note** to type or dictate with your keyboard. **Extract details** can prefill readings from Chinese dictation. Check the dial, RPM, roast (five levels from light to dark) and which direction grinds finer, then **Save local notes**. Use a shared bag label for shots without batch IDs. Exclude interrupted or test shots with a reason.
+
+Local notes live in this browser’s Trace Pro site data. Deleting a shot in Trace Pro removes its local note. Deleting the shot elsewhere can leave the note on this device. Clearing site data removes both notes and local settings. Demo notes and notes saved while storage is unavailable last for the session. Save and export Decaid ratings and notes separately.
+
+**History → Analysis center** reviews the current page. Use **Manage → Analyze selection** for shots across pages. Filter by profile, roast (including custom batch labels) or batch, select A and B and compare **Pressure, inlet and cup flow**. Align the main stage when both shots have a matching stage type. **Compare with a favorite from this batch** pairs the latest eligible shot (B) with the most recent earlier shot (A) you marked for repetition in local notes. Both shots must be in the filtered set and share a batch and recipe. Returning to the analysis center reuses the summaries and filters. Each comparison checks both records again.
+
+**Ask the assistant** offers a local reading and optional API calls to OpenAI, DeepSeek, Claude or a custom relay. Use a CORS-enabled service and temporary Bearer tokens. Keep long-lived keys on your server. For a relay, enter its HTTPS base URL (e.g. `https://relay.example/v1`), protocol and model. **Test connection** sends a fixed phrase. Questions default to text only. Optionally include a summary of one or two shots with measurements and confirmed feedback. Check **Preview request** before **Confirm and send**. Responses are plain text. Machine controls stay with the operator.
+
+In the embedded Decaid view use keyboard dictation. **Transcribe audio** lets you separately choose OpenAI or a compatible relay. Confirm to send the selected clip and transcription parameters, then edit the text. If you edit the draft while waiting, review the result and choose **Append transcript**. The keyboard and API process audio separately. Tests, questions and transcription may incur charges. Closing the panel, backgrounding the page, losing the connection, switching machines or starting a shot clears temporary tokens and aborts pending requests.
+
 ## Compare two shots
 
 Open **History → Filters** to narrow the list by beans, batch, grinder, a profile chosen from your history or rating. Keywords search partial profile names and tasting notes. Select a shot, tap **Compare as A**, then choose B. Align the curves by start or first drop and drag the cursor to read both samples. Gaps and missing values show a dash. Set either shot as a reference to keep it across restarts.
@@ -310,7 +326,7 @@ You can also export a page, a pair or a reporting period as CSV or JSON. Open a 
 
 Cleanup runs only while Trace Pro is in the foreground and the machine is idle. It checks every 24 hours after the first run. A missed check runs when the idle dashboard is next visible. Open the same menu to see the active rule and last result or turn cleanup off.
 
-Cleanup permanently deletes expired espresso records, samples, ratings and notes for the selected machine from Decaid, including shots outside the current filters. Stock deductions stay in effect. It keeps the latest shot, the dashboard replay, best shots and the reference on this device. It skips records without a valid timestamp or matching machine serial number. Cleanup settings stay in this browser and protection uses local marks. Unconfirmed deletions are retried at the next check.
+Cleanup permanently deletes expired espresso records, samples, ratings and notes for the selected machine from Decaid, including shots outside the current filters. Stock deductions stay in effect. It keeps the latest shot, the dashboard replay, best shots, favorites marked for repetition and the reference on this device. It skips records without a valid timestamp or matching machine serial number. Cleanup settings stay in this browser and protection uses local marks. Unconfirmed deletions are retried at the next check.
 
 **Settings → Display → Replay after brewing** is on by default. The measured curve stays on the dashboard until the next extraction begins and returns after rinsing, steaming or dispensing hot water. Tap **Next shot** to preview the recipe and **Last shot** to switch back. On reopening, Trace Pro restores the latest Decaid record if it is an espresso shot with usable samples and a matching machine serial number.
 

@@ -8,7 +8,7 @@ import { daybreak } from './daybreak.js'
 import { profilePreview } from './library.js'
 import { Completion, Bell, completeTrace } from './chime.js'
 import { Demo } from './demo.js'
-import { Recorder, sampleIndex, summary, weightNotice } from './session.js'
+import { Recorder, reasons, sampleIndex, summary, weightNotice } from './session.js'
 import { drawGraph, nearestNode } from './graph.js'
 import { baseline, checkPlan, clamp, control, copy, DraftEdits, exitKey, exits, fingerprint, limitCeiling,
   maxSteps, mergePlan, one, patchOf, planOf, pretty, reachedGoal, rearrange, ruleSummary, segments, setExit, shortName, stageName, temperatureRange, tenth, units } from './recipe.js'
@@ -125,8 +125,6 @@ const readings = Object.fromEntries(many('[data-read]').map(node => [node.datase
 const names = { schedIdle:'定时唤醒就绪', busy:'机器忙碌', calibration:'正在校准', selfTest:'正在自检', fwUpgrade:'固件升级中',
   idle: '就绪', booting: '启动中', sleeping: '休眠', heating: '加热中', preheating: '预热中',
   steamRinse:'蒸汽冲洗', airPurge:'空气排放', steam: '蒸汽', hotWater: '热水', flush: '冲洗', cleaning: '清洁', descaling: '除垢', needsWater: '请加水', error: '机器异常' }
-const reasons = { stoppingBackstop:'液重稳定等待结束', targetWeight: '达到目标液重', targetVolume: '达到目标水量', apiStop: '手动停止', appStop: 'App 停止',
-  machineEnded: '机器结束', noScale: '未连接秤', tareUnconfirmed: '秤未归零', disconnected: '设备断开', error: '机器报错' }
 const recorder = new Recorder()
 const emptySummary = summary([])
 const completion = new Completion()
@@ -463,17 +461,20 @@ function receive(kind, frame, localize) {
   } else if (kind === 'missingRecord') {
     workspace?.missingRecord(frame)
   } else if (kind === 'shot') {
+    if (sheet.open && (gateway.canStop || ['preheating','pouring'].includes(frame.state))) body.querySelector('.workspace')?.interrupt?.()
     recorder.shotEvent(frame)
     if (frame.shotId===recorder.shotId && ['abort','terminal'].includes(frame.decision?.kind)) workspace?.interruptStock()
   } else if (kind === 'shotGap') {
     workspace?.interruptStock()
   } else if (kind === 'gap') {
+    body.querySelector('.workspace')?.interrupt?.()
     if (!gateway.online || !resumeWake?.machine) cancelResumeWake()
     observedIdle = false
     workspace?.interruptStock(!gateway.online)
     if (recorder.active) recorder.gap = true
     if (['start','apply','control','special'].includes(sheet.dataset.type)) closeSheet()
   } else if (kind === 'machineChanged') {
+    body.querySelector('.workspace')?.interrupt?.()
     blurredMachine = null
     cancelResumeWake()
     observedIdle = false
@@ -1747,6 +1748,7 @@ function resume(event) {
   requestDraw()
 }
 function suspend(event) {
+  body.querySelector('.workspace')?.interrupt?.()
   if (gateway.online && mobileHost()) rememberMachine(event)
   blurredMachine = null
   completion.reset()
