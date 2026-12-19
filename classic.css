@@ -851,19 +851,19 @@ textarea.entry { min-height:78px; resize:vertical }
 .screen[data-layout=simple] :is(.nav-action,.round,.chip,#workbar button,#action,#tune) { border-radius:48px }
 .screen[data-layout=simple] #workbar :is(#beans,#shots):not(:hover) { background:transparent }
 .screen[data-layout=simple] #workbar #layout { color:var(--ink); box-shadow:inset 0 0 0 1px var(--line) }
-.screen[data-layout=simple][data-status=pour] #workbar :is(#beans,#shots):disabled { display:none }
+.screen[data-layout=simple].brewing .top :is(#home,#settings):disabled { display:none }
 .screen[data-layout=simple] #shortcuts { border-bottom:0 }
 .screen[data-layout=simple]:not(.next-draft) .foot .scale { display:none }
 .screen[data-layout=simple] .weight-hint { justify-content:start; gap:.85em; color:var(--soft) }
 .screen[data-layout=simple] #remaining { white-space:normal; text-wrap:balance; overflow-wrap:anywhere }
-.screen[data-layout=simple] #yield { flex:none }
+.screen[data-layout=simple] #yield { flex:none; font-weight:550; color:var(--soft) }
 .screen[data-layout=simple] #tune { background:transparent; box-shadow:inset 0 0 0 1px var(--line) }
 .screen[data-layout=simple] #action { text-align:center; padding-inline:7px }
 .screen[data-layout=simple] #action .square { flex:none }
 .screen[data-layout=simple] #tools button:not(:hover) { color:var(--muted) }
 .screen[data-layout=simple] #bigReadings { display:grid }
 #bigReadings {
-  position:absolute; inset:0; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:74% 26%;
+  position:absolute; inset:0; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:1fr max(82px,28%);
   align-items:center; justify-items:center; color:var(--muted); line-height:1.2;
 }
 #bigReadings [data-metric=time] { --tint:var(--accentBlue) }
@@ -871,10 +871,10 @@ textarea.entry { min-height:78px; resize:vertical }
 #bigReadings [data-metric=pressure] { --tint:var(--pressure) }
 #bigReadings [data-metric=outlet] { --tint:var(--outlet) }
 #bigReadings small { color:var(--soft); font-weight:500; letter-spacing:.025em }
-#bigReadings .digits { display:flex; align-items:baseline; gap:.09em; font-size:calc(var(--dial)*.252); color:var(--ink) }
-#bigReadings strong { letter-spacing:-.067em; line-height:1; font-weight:520; font-variant-numeric:tabular-nums }
-#bigReadings .unit { font-size:max(12px,.245em); font-weight:470; color:var(--muted) }
-#bigReadings .detail { font-weight:500; font-size:var(--caption) }
+#bigReadings .digits { display:flex; align-items:baseline; gap:.1em; font-size:calc(var(--dial)*.245); color:var(--ink) }
+#bigReadings strong { letter-spacing:-.05em; line-height:1; font-weight:590; font-variant-numeric:tabular-nums }
+#bigReadings .unit { font-size:max(12px,.215em); font-weight:500; color:var(--soft) }
+#bigReadings .detail { font-weight:520; font-size:var(--caption) }
 #bigReadings .trend,#bigReadings .detail:empty { display:none }
 #bigReadings.has-shot .signal .detail:empty { display:block; min-height:1.2em }
 #bigReadings.has-shot .trend { display:block }
@@ -885,11 +885,11 @@ textarea.entry { min-height:78px; resize:vertical }
 }
 #bigReadings .graduations { position:absolute; inset:0; width:100%; height:100% }
 #bigReadings .dial :is(small,.digits,.detail,.trend) { position:absolute; left:50%; transform:translate(-50%,-50%) }
-#bigReadings .dial small { top:29%; font-size:clamp(11px,calc(var(--dial)*.05),23px) }
+#bigReadings .dial small { top:28%; font-size:clamp(11px,calc(var(--dial)*.05),23px); font-weight:560 }
 #bigReadings.compact .dial small { letter-spacing:-.015em; font-weight:460 }
-#bigReadings .dial .digits { top:51%; justify-content:center; min-width:80% }
+#bigReadings .dial .digits { top:51%; justify-content:center; min-width:80%; padding-left:.15em }
 #bigReadings .dial .detail {
-  top:74%; font-size:clamp(11px,calc(var(--dial)*.047),22px); color:var(--tint);
+  top:74%; font-size:clamp(11px,calc(var(--dial)*.048),22px); color:var(--tint);
   width:max-content; max-width:66%; white-space:normal; text-wrap:balance;
 }
 #bigReadings .has-drop .detail { color:var(--outlet) }
@@ -903,40 +903,37 @@ textarea.entry { min-height:78px; resize:vertical }
 }
 #bigReadings .signal {
   position:relative; display:grid; align-content:center; justify-content:center; align-items:center;
-  width:100%; height:96%; max-height:190px; row-gap:clamp(3px,calc(.38 * var(--u)),7px);
-  border-top:1px solid var(--line); text-align:center;
+  width:calc(100% - calc(.65 * var(--u))); height:89%; max-height:190px; row-gap:clamp(3px,calc(.38 * var(--u)),7px);
+  border:1px solid var(--line); border-radius:var(--radius); background:var(--quiet); text-align:center;
 }
-#bigReadings.numbered .dial .digits { flex-direction:column; align-items:center; font-size:calc(var(--dial)*.196); top:53%; gap:.04em }
-#bigReadings.numbered .dial small { top:31%; font-size:clamp(14px,calc(var(--dial)*.041),21px) }
-#bigReadings.numbered .dial .unit { font-size:.22em }
-#bigReadings.numbered .dial .detail { font-size:clamp(13px,calc(var(--dial)*.04),20px); top:76%; max-width:59% }
+#bigReadings.numbered .dial .detail { max-width:58% }
 #bigReadings:not(.wide):not(.tall):before { content:''; position:absolute; left:50%; top:12%; height:46%; width:1px; background:var(--line) }
-#bigReadings .signal { border:1px solid var(--line); border-radius:var(--radius); background:var(--quiet); width:calc(100% - calc(.65 * var(--u))); height:91% }
 #bigReadings .signal[data-metric=pressure] { justify-self:start }
 #bigReadings .signal[data-metric=outlet] { justify-self:end }
-#bigReadings .signal small { font-size:var(--label) }
+#bigReadings .signal small { font-size:var(--label); font-weight:550 }
 #bigReadings .signal small:before { content:''; display:inline-block; width:.52em; height:.52em; border-radius:50%; background:var(--tint); margin-right:.48em; vertical-align:.12em }
 #bigReadings .signal .digits { font-size:clamp(23px,min(calc(3.65 * var(--u)),calc(var(--dial)*.126)),58px); justify-content:center; gap:.15em }
-#bigReadings .signal strong { letter-spacing:-.045em; font-weight:490 }
+#bigReadings .signal strong { letter-spacing:-.035em; font-weight:580 }
 #bigReadings .signal .unit { font-size:clamp(11px,.36em,18px) }
-#bigReadings.has-shot .signal { grid-template-columns:max-content minmax(0,1fr); grid-template-rows:auto auto auto; text-align:left; padding-inline:calc(2.4 * var(--u)); column-gap:calc(2.4 * var(--u)) }
+#bigReadings.has-shot .signal { grid-template-columns:max-content minmax(0,1fr); grid-template-rows:1fr auto 1fr; text-align:left; padding-inline:calc(2 * var(--u)); column-gap:calc(2 * var(--u)) }
+#bigReadings.has-shot:not(.stacked):not(.tall) .signal small { align-self:end }
+#bigReadings.has-shot:not(.stacked):not(.tall) .signal .detail { align-self:start }
 #bigReadings.has-shot .signal .digits { justify-content:start }
-#bigReadings .signal .trend { grid-area:1/2/4/3; width:100%; height:85%; max-height:86px }
+#bigReadings .signal .trend { grid-area:1/2/4/3; width:100%; height:82%; max-height:130px; align-self:center }
 #bigReadings.stacked { grid-template-rows:58% 42% }
 #bigReadings:is(.stacked,.tall) .signal { display:flex; flex-direction:column; justify-content:center; text-align:center; padding:0 calc(3 * var(--u)); gap:clamp(3px,calc(1 * var(--u)),8px); max-height:270px }
 #bigReadings:is(.stacked,.tall) .signal .digits { font-size:clamp(23px,min(calc(7.5 * var(--u)),calc(var(--dial)*.16)),60px) }
 #bigReadings.stacked .signal .trend { height:30%; max-height:95px; margin-top:3px }
 #bigReadings.tall { grid-template-columns:67% 33%; grid-template-rows:1fr 1fr }
 #bigReadings.tall .dial { grid-column:1 }
-#bigReadings.tall .signal { grid-column:2; border:0; padding-inline:calc(1 * var(--u)) 0; gap:calc(1.35 * var(--u)) }
+#bigReadings.tall .signal { grid-column:2; padding-inline:calc(1.2 * var(--u)); gap:calc(1.55 * var(--u)); height:86%; width:100% }
 #bigReadings.tall .signal .detail { white-space:normal; text-wrap:balance }
 #bigReadings.tall .signal[data-metric=pressure] { grid-row:1 }
-#bigReadings.tall .signal .trend { height:22%; max-height:72px }
+#bigReadings.tall .signal .trend { height:31%; max-height:94px }
 #bigReadings.tall:after { content:''; position:absolute; height:1px; inset-inline:0; top:50%; background:var(--line) }
 #bigReadings.wide { grid-template-columns:34% 34% 32%; grid-template-rows:1fr 1fr }
 #bigReadings.wide .dial { grid-row:1/3 }
-#bigReadings.wide .signal { grid-column:3; height:100%; padding-inline:calc(1.6 * var(--u)) calc(.5 * var(--u)); column-gap:calc(.6 * var(--u)); row-gap:2px; border:0; border-left:1px solid var(--line) }
-#bigReadings.wide .signal + .signal:before { left:7%; top:0; width:90%; height:1px }
+#bigReadings.wide .signal { grid-column:3; height:92%; padding-inline:calc(1.1 * var(--u)); column-gap:calc(1 * var(--u)); row-gap:2px }
 #bigReadings.wide .signal .digits { font-size:clamp(21px,calc(3.25 * var(--u)),42px) }
 #bigReadings.wide .signal .detail { font-size:clamp(11px,calc(1.1 * var(--u)),14px) }
 @media (prefers-reduced-motion:no-preference) {
@@ -948,11 +945,12 @@ textarea.entry { min-height:78px; resize:vertical }
 @media (max-height:550px) {
   .screen[data-layout=simple] #plot { min-height:152px }
   #bigReadings .signal { row-gap:2px }
+  #bigReadings.has-shot:not(.stacked):not(.tall):not(.wide) .signal .digits { font-size:clamp(22px,min(calc(3.5 * var(--u)),calc(var(--dial)*.12)),36px) }
   #bigReadings.stacked .signal { gap:2px }
-  #bigReadings.stacked .signal .trend { display:none }
 }
 @media (max-height:400px) and (orientation:landscape) {
   .screen[data-layout=simple] #plot { min-height:138px }
+  .screen[data-layout=simple].brewing .extraction > #milestones { order:3 }
   #bigReadings.wide .signal .digits { font-size:clamp(21px,calc(3.2 * var(--u)),26px) }
 }
 @media (max-height:550px) and (max-width:449px) {
@@ -963,8 +961,36 @@ textarea.entry { min-height:78px; resize:vertical }
 }
 
 :where([data-size~="min-600"]) .screen[data-layout=simple] #remaining:not(:empty):not([hidden]) + #yield{ padding-inline-start:.85em; border-inline-start:1px solid var(--line) }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .top{ min-height:var(--touch); height:clamp(46px,7vh,72px) }
+:where([data-size~="min-600"]) .screen[data-layout=simple] #shortcuts{ min-height:var(--touch) }
+:where([data-size~="min-600"]) .screen[data-layout=simple] #shortcuts :is(#slots,:where([data-size~="min-600"]) #workbar){ padding-block:1px }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .dock .foot{ min-height:clamp(54px,8.8vh,82px); height:auto; padding-block:5px; gap:calc(1.15 * var(--u)) }
+:where([data-size~="min-600"]) .screen[data-layout=simple]:not(.next-draft) .foot .summary{ flex:0 1 auto }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .foot #milestones{ flex:1 1 0; padding:0; text-align:center }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .foot #events button{ padding-inline:clamp(5px,calc(.8 * var(--u)),16px) }
+:where([data-size~="min-600"]) .screen[data-layout=simple] #events button{ text-align:center; outline-offset:-3px }
+:where([data-size~="min-600"]) .screen[data-layout=simple] #events b{ display:block; font-size:var(--label); margin:1px 0 0 }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .support #devices{ display:flex; align-items:center; gap:1em; font-size:inherit; padding:0 }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .support #waterLevel{ white-space:nowrap }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .support.warn{ flex-wrap:wrap; row-gap:2px }
+:where([data-size~="min-600"]) .screen[data-layout=simple] .support.warn #linkState{ display:none }
 
 
+:where([data-size~="min-600"][data-size~="max-1040"]) .screen[data-layout=simple] .foot #events button{ padding-inline:3px }
+:where([data-size~="min-600"][data-size~="max-1040"]) .screen[data-layout=simple] #milestones [data-compact]{ font-size:0 }
+:where([data-size~="min-600"][data-size~="max-1040"]) .screen[data-layout=simple] #milestones [data-compact]:before{ content:attr(data-compact); font-size:var(--caption) }
+:where([data-size~="min-600"][data-size~="max-1040"]) .screen[data-layout=simple] #durations:before{ display:inline-block; max-width:4em; white-space:normal }
+:where([data-size~="min-600"][data-size~="max-1040"]) .screen[data-layout=simple] #events + #durations{ padding-inline-start:6px; margin-inline-start:3px }
+
+
+:where([data-size~="min-600"][data-size~="max-759"]) .screen[data-layout=simple] .foot #tune{ width:var(--touch) }
+:where([data-size~="min-600"][data-size~="max-759"]) .screen[data-layout=simple] .foot #tune span{ display:none }
+:where([data-size~="min-600"][data-size~="max-759"]) .screen[data-layout=simple] .top .chip:not(.has-draft) #planLabel{ display:none }
+:where([data-size~="min-600"][data-size~="max-759"]) .screen[data-layout=simple] #remaining:not(:empty):not([hidden]) + #yield{ border:0; padding:0 }
+:where([data-size~="min-600"][data-size~="max-759"]) .screen[data-layout=simple] .foot .weight-hint{ flex-direction:column; align-items:start; gap:2px }
+
+
+:where([data-size~="max-599"]) .screen[data-layout=simple].brewing .top.embedded{ grid-template-columns:auto minmax(0,1fr) auto auto auto; column-gap:2px }
 :where([data-size~="max-599"]) .screen[data-layout=simple] .weight-hint{ gap:2px; font-size:clamp(11px,calc(3.2 * var(--u)),14px) }
 :where([data-size~="max-599"]) .screen[data-layout=simple] .weight-hint #yield{ white-space:normal; overflow-wrap:anywhere }
 :where([data-size~="max-599"]) .screen[data-layout=simple] .foot #action{ width:clamp(105px,calc(34 * var(--u)),176px) }
@@ -1109,12 +1135,13 @@ textarea.entry { min-height:78px; resize:vertical }
 :where([data-size~="max-599"]) .screen #milestones{ white-space:nowrap; overflow-x:auto; font-size:11px; line-height:1.4; padding:1px 0; word-break:keep-all }
 :where([data-size~="max-599"]) .screen #events button{ padding-inline:.36em }
 :where([data-size~="max-599"]) .screen[data-layout=simple] #milestones{ margin-inline:calc(-1.8 * var(--u)); letter-spacing:-.025em }
-:where([data-size~="max-599"]) .screen[data-layout=simple] #milestones #events{ gap:4px }
-:where([data-size~="max-599"]) .screen[data-layout=simple] #events button{ padding-inline:0 }
+:where([data-size~="max-599"]) .screen[data-layout=simple] #milestones #events{ gap:clamp(3px,calc(1.8 * var(--u)),9px) }
+:where([data-size~="max-599"]) .screen[data-layout=simple] #events button{ padding-inline:1px; text-align:center }
 :where([data-size~="max-599"]) .screen[data-layout=simple] #events button:before{ display:none }
 :where([data-size~="max-599"]) .screen[data-layout=simple] #events button small{ color:var(--dot); font-size:0 }
-:where([data-size~="max-599"]) .screen[data-layout=simple] #events button b{ margin-left:2px }
-:where([data-size~="max-599"]) .screen[data-layout=simple] #milestones #durations{ font-size:0; padding-inline-start:4px; margin-inline-start:0 }
+:where([data-size~="max-599"]) .screen[data-layout=simple] #events button b{ display:block; margin:2px 0 0; font-size:12px }
+:where([data-size~="max-599"]) .screen[data-layout=simple] #milestones #durations{ font-size:0; padding-inline-start:9px; margin-inline-start:6px }
+:where([data-size~="max-599"]) .screen[data-layout=simple] #durations:before{ display:inline-block; max-width:4em; white-space:normal }
 :where([data-size~="max-599"]) .screen[data-layout=simple] #milestones [data-compact]:before{ content:attr(data-compact); font-size:11px }
 :where([data-size~="max-599"]) #slots button{ height:var(--touch); padding-block:2px }
 :where([data-size~="max-599"]) #shortcuts #slots{ padding-top:0 }
