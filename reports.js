@@ -49,7 +49,7 @@ export function shotPreview(ui,row,shot,colors) {
   }
 }
 
-function graph(canvas, shots, channel, align, cursor) {
+function graph(canvas, shots, channel, offsets, cursor) {
   const width = canvas.width
   const height = canvas.height
   const pen = canvas.getContext('2d')
@@ -59,17 +59,21 @@ function graph(canvas, shots, channel, align, cursor) {
   const right = width-48
   const top = 38
   const bottom = height-62
-  const shift = shot=>align ? shot.stats.first : 0
-  const start = Math.min(...shots.map(shot=>-shift(shot)))
-  const end = Math.max(0,...shots.map(shot=>shot.stats.duration-shift(shot)))
+  const shift = index=>offsets?.[index] ?? 0
+  const start = Math.min(...shots.map((shot,i)=>-shift(i)))
+  const end = Math.max(0,...shots.map((shot,i)=>shot.stats.duration-shift(i)))
   if (!pen) return {start,end,left,right,width}
   const x = time=>end===start ? (left+right)/2 : left+(right-left)*(time-start)/(end-start)
   let min = channel === 'temperature' ? Infinity : 0
   let max = -Infinity
+  const combined = channel==='combined'
+  const curves = combined ? ['pressure','inlet','outlet'] : [channel]
   for (const shot of shots) for (const point of shot.points) {
-    if (!Number.isFinite(point[channel])) continue
-    min = Math.min(min,point[channel])
-    max = Math.max(max,point[channel])
+    for (const key of curves) {
+      if (!Number.isFinite(point[key])) continue
+      min = Math.min(min,point[key])
+      max = Math.max(max,point[key])
+    }
   }
   min = Number.isFinite(min) ? Math.floor(min) : 0
   max = Math.max(min+1,Math.ceil(max))
@@ -99,17 +103,17 @@ function graph(canvas, shots, channel, align, cursor) {
     pen.lineTo(x(cursor),bottom)
     pen.stroke()
   }
-  shots.forEach((shot,index)=>{
-    const tint = color(shots.length===1 ? channel : index ? 'inlet' : 'pressure')
+  function trace(shot,index,key) {
+    const tint = color(combined || shots.length===1 ? key : index ? 'inlet' : 'pressure')
     pen.strokeStyle = pen.fillStyle = tint
     pen.lineWidth = 5
     pen.setLineDash(index ? [13,9] : [])
     pen.beginPath()
     let connected = false
     for (const point of shot.points) {
-      const value = point[channel]
+      const value = point[key]
       if (!Number.isFinite(value)) { connected = false; continue }
-      const horizontal = x(point.time-shift(shot))
+      const horizontal = x(point.time-shift(index))
       if (connected && !point.gap) pen.lineTo(horizontal,y(value))
       else pen.moveTo(horizontal,y(value))
       connected = true
@@ -117,13 +121,14 @@ function graph(canvas, shots, channel, align, cursor) {
     pen.stroke()
     pen.setLineDash([])
     if (cursor == null) return
-    const value = seriesAt(shot,cursor,align)?.[channel]
+    const value = seriesAt(shot,cursor,shift(index))?.[key]
     if (Number.isFinite(value)) {
       pen.beginPath()
       pen.arc(x(cursor),y(value),9,0,Math.PI*2)
       pen.fill()
     }
-  })
+  }
+  for (const [index,shot] of shots.entries()) for (const key of curves) trace(shot,index,key)
   return {start,end,left,right,width}
 }
 
@@ -280,11 +285,11 @@ export function shotChart(ui,panel,shot) {
   }
 }
 
-export function compareShots(ui,a,b,comparison,back) {
+export function compareShots(ui,a,b,comparison,back,coach,backLabel=t('返回历史')) {
   const {append,button,sheet} = ui
   const panel = sheet('pair',t('两杯对比'))
   if (!panel) return
-  button(panel,t('返回历史'),back)
+  button(panel,backLabel,back)
   const shots = [a,b]
   for (const [i,shot] of shots.entries()) {
     const name = (i ? 'B · ' : 'A · ')+shortName(shot.title)+' · '+new Date(shot.record.timestamp).toLocaleString(dateLocale())
@@ -293,25 +298,32 @@ export function compareShots(ui,a,b,comparison,back) {
     button(line,t('设为参考'),()=>{ui.setGhost(shot);ui.close()}).disabled = !shot.points.length
   }
   const labels = channels()
+  const phases = coach?.phaseOffsets(shots)
   if (shots.every(shot=>shot.points.length)) {
     const controls = append('div','',panel,'filters')
     const field = append('select','',controls,'entry')
     for (const [key,name] of Object.entries(labels)) append('option',name,field).value = key
+    append('option',t('压力与两路流量'),field).value = 'combined'
     field.setAttribute('aria-label',t('对比曲线'))
-    let align = false
-    const byStart = button(controls,t('起点对齐'),()=>{align=false;show(0)})
-    const byDrop = button(controls,t('首滴对齐'),()=>{align=true;show(0)})
+    let offsets = null
+    const byStart = button(controls,t('起点对齐'),()=>{offsets=null;show(0)})
+    const byDrop = button(controls,t('首滴对齐'),()=>{offsets=shots.map(shot=>shot.stats.first);show(0)})
     byDrop.disabled = shots.some(shot=>shot.stats.first == null)
+    const byPhase = phases && button(controls,t('主段对齐'),()=>{offsets=phases;show(0)})
+    const combined = append('small',t('A 实线 · B 虚线'),panel,'pair-legend')
+    for (const key of ['pressure','inlet','outlet']) append('span',labels[key],combined).style.color='var(--'+key+')'
     const show = timeline(ui,panel,t('对比时刻'),(plot,time)=>{
-      ui.attribute(byStart,'aria-pressed',!align)
-      ui.attribute(byDrop,'aria-pressed',align)
+      ui.attribute(byStart,'aria-pressed',!offsets)
+      ui.attribute(byDrop,'aria-pressed',!!offsets && offsets!==phases)
+      if (byPhase) ui.attribute(byPhase,'aria-pressed',offsets===phases)
+      combined.hidden = field.value!=='combined'
       for (const [index,shot] of shots.entries()) {
-        const point = seriesAt(shot,time,align)
+        const point = seriesAt(shot,time,offsets?.[index] ?? 0)
         const {label,values} = cells[index]
         ui.put(label,(index ? 'B  ' : 'A  ')+one(point?.time)+' s')
         for (const [key,cell] of values) ui.put(cell,pretty(point?.[key]))
       }
-      return graph(plot,shots,field.value,align,time)
+      return graph(plot,shots,field.value,offsets,time)
     })
     const heading = append('div','',panel,'pair-head')
     for (const name of [t('时间 s'),...Object.values(labels)]) append('small',name,heading)
@@ -328,7 +340,15 @@ export function compareShots(ui,a,b,comparison,back) {
     })
     field.onchange = ()=>show()
     show(0)
+    panel.redraw=show
+    panel.inspectPhase = (index,time)=>{
+      field.value='combined'
+      offsets=phases
+      show(time-(offsets?.[index] ?? 0))
+      controls.scrollIntoView({block:'start'})
+    }
   } else append('p',t('缺少曲线采样。'),panel)
+  coach?.pair(panel,shots)
   comparison(panel,a.stats,b.stats,shots)
   exportActions(ui,panel,shots)
 }
@@ -351,7 +371,7 @@ function shareImage(ui,panel,shot) {
   plot.width = 1110
   plot.height = 460
   panel.append(plot)
-  graph(plot,[shot],'pressure',false,null)
+  graph(plot,[shot],'pressure',null,null)
   pen.drawImage(plot,45,280)
   plot.remove()
   pen.fillText(new Date(shot.record.timestamp).toLocaleString(dateLocale()),60,780)

@@ -63,6 +63,11 @@ export function studio(options) {
     panel.saved = draft=>{if (panel.draft()===draft) drafts.delete(key)}
     panel.lock = locked=>{for (const input of inputs) input[input.tagName==='SELECT' ? 'disabled' : 'readOnly'] = locked}
     panel.discard = ()=>{revision++;drafts.delete(key)}
+    panel.savedLocally = nextVersion=>{
+      version = nextVersion
+      for (const field of fields) field.initial=field.input.value
+      drafts.delete(key)
+    }
     panel.addEventListener('input',remember)
     panel.addEventListener('change',remember)
   }
@@ -125,7 +130,7 @@ export function studio(options) {
       if (key===reference && err.status===404) setGhost(null)
     } finally { if (loading?.key===key) loading = null }
   }
-  const editedShots = ()=>[...drafts.keys()].filter(key=>key.startsWith('shot:')).map(key=>key.slice(5))
+  const editedShots = ()=>[...drafts.keys()].filter(key=>/^(shot|observation):/.test(key)).map(key=>key.slice(key.indexOf(':')+1))
   const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,loadReference,reference:()=>reference,forgetShot,editedShots}
   const curves = library(ui)
   const book = journal(ui)
@@ -150,6 +155,7 @@ export function studio(options) {
   }
   function forgetShot(id) {
     drafts.delete('shot:'+id)
+    drafts.delete('observation:'+id)
     clearTimeout(pending.get(id)?.expiry)
     pending.delete(id)
     issues.delete(id)
@@ -164,6 +170,7 @@ export function studio(options) {
     else draw()
   }
   function resetShot(changedMachine=false) {
+    book.resetReview()
     if (changedMachine) {
       for (const shot of pending.values()) clearTimeout(shot.expiry)
       pending.clear()
@@ -209,6 +216,7 @@ export function studio(options) {
   }
   function completed() {
     finished = recorder.shotId
+    if (recapId()) book.autoReview()
   }
   async function saved(record) {
     const id = record?.id
@@ -222,6 +230,7 @@ export function studio(options) {
       savedId = id
       savedDose = shotDose(record)
       if (recapId() && !completeTrace(recorder)) finished = ''
+      book.savedRecord(record,!!recapId())
     }
     if (!shot.autoStock || !preferences.autoStock) return
     const workflow = record.workflow

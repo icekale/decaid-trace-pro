@@ -1359,7 +1359,7 @@ textarea.entry { min-height:78px; resize:vertical }
 .metric-order { display:flex; align-items:center; gap:10px }
 .metric-order + .metric-order { border-top:1px solid var(--line) }
 .metric-toggle { flex:none; color:var(--pressure); text-align:center; min-width:52px; min-height:44px }
-#sheet[data-type=pair],#sheet[data-type=trends] { width:min(760px,95vw) }
+#sheet[data-type=pair],#sheet[data-type=trends],#sheet[data-type=brewHistory] { width:min(760px,95vw) }
 #sheet .entry,#sheet .workspace button,#sheet .setting-row select { min-height:44px }
 #list .profile-more { flex:none; width:44px; text-align:center; font-size:19px; color:var(--soft) }
 .history-filters,.report-numbers { display:grid; gap:8px; grid-template-columns:repeat(3,minmax(0,1fr)); padding:6px 0 }
@@ -1370,6 +1370,41 @@ textarea.entry { min-height:78px; resize:vertical }
 .pair-key button { flex:none }
 .pair-key strong { font-weight:530; color:var(--pressure) }
 .pair-key + .pair-key strong { color:var(--inlet) }
+.pair-legend span { display:inline-block; margin-inline-start:12px }
+.brew-tools button:first-child,.brew-review > button { color:var(--pressure); background:var(--active) }
+.brew-review,.brew-service,.brew-editor { margin:10px 0; padding:14px; border:1px solid var(--line); border-radius:14px; line-height:1.55; overflow-wrap:anywhere }
+.brew-review > strong,.brew-editor > strong { font-weight:560; font-size:15px }
+.brew-review details { border-top:1px solid var(--line); margin-top:8px }
+.brew-review summary { cursor:pointer; min-height:44px; padding:10px 0; color:var(--soft) }
+.brew-review summary:focus-visible { outline:2px solid var(--accentBlue) }
+.brew-windows { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(226px,100%),1fr)); gap:8px }
+.brew-window { border-radius:12px; padding:4px 12px 12px; background:var(--quiet) }
+.workspace .brew-window button { padding:6px 0; background:transparent; color:var(--accentBlue); text-decoration:underline; text-underline-offset:3px }
+.brew-values { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:6px }
+.brew-values small { color:var(--soft) }
+.brew-values strong { font-size:19px; font-weight:560 }
+#sheetBody .brew-next { color:var(--ink); margin-block:12px }
+.brew-fields,.api-config { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(212px,100%),1fr)); gap:4px 12px; margin:5px 0 }
+.brew-fields .form-row,.api-config .form-row { grid-template-columns:1fr; align-content:end; gap:5px; padding:5px 0 }
+.brew-row { display:flex; gap:10px; align-items:center; border-top:1px solid var(--line); padding-block:5px }
+.workspace .brew-open { flex:1; min-width:0; background:transparent; text-align:start; padding-inline:4px }
+.brew-row button[aria-pressed] { min-width:64px; max-width:30% }
+.brew-row button[aria-pressed=true] { color:var(--contrast); background:var(--pressure) }
+.brew-bar,.brew-bar span { display:block; height:6px; background:var(--muted) }
+.brew-bar { margin-block:6px; border-radius:3px; overflow:hidden }
+.brew-bar.with-scale { background:var(--outlet) }
+.brew-bar span { background:var(--inlet) }
+.brew-service .pair-key { margin:0; flex-wrap:wrap }
+.brew-service .entry { min-width:0 }
+.api-preview { white-space:pre-wrap; background:var(--field); color:var(--soft); font-size:12px; padding:12px; max-height:220px; overflow:auto; border-radius:10px }
+.api-destination { overflow-wrap:anywhere }
+#sheetBody .api-reply:not(:empty) { padding:12px; border-radius:10px; background:var(--quiet); color:var(--ink); font-size:15px; white-space:pre-wrap }
+@media(max-width:540px) {
+  .brew-review,.brew-service,.brew-editor { padding:10px }
+  .brew-service .brew-service,.brew-editor .brew-service { padding:8px 0; border-inline:none }
+  .brew-row { gap:4px }
+  .brew-row button[aria-pressed] { padding-inline:6px }
+}
 .pair-chart,.share-card,.pair-range { width:100%; display:block }
 .pair-chart { touch-action:none; cursor:crosshair }
 .pair-range { accent-color:var(--pressure); margin:0; min-height:44px }
