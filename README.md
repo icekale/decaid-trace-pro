@@ -2,7 +2,7 @@
 
 We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.103.2 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.2/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.103.3 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.3/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
@@ -13,6 +13,8 @@ One ZIP includes all four layouts, light and dark themes, and **English, 简体�
 ## Minimal
 
 The orange dot on the timer marks the estimated first drop. The yield dial counts down the grams left and shows a check mark when the shot reaches its goal.
+
+On landscape tablets, tap a milestone in the bottom bar to review the shot at that point. If a stop alert appears, it takes priority in the bar. Tap **Back to live** during a shot to get back to the dials.
 
 <details>
 <summary>See the readings at 15.5 seconds</summary>
@@ -67,14 +69,20 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.103.3
+
+- **Minimal** makes both dials larger and the time and yield readings bolder. Large dials adapt the scale to the goal, marking a 40 g target in 10 g steps.
+- Taller pressure and cup flow charts use heavier lines. On small landscape tablets, the charts stay below the dials when the shot ends.
+- On landscape tablets, tap a milestone in the bottom bar to replay it. Milestones move to their own row when a stop alert or a draft for the next shot needs space.
+
+<details>
+<summary>Earlier releases · 0.103.2 to 0.7.1</summary>
+
 ## Changes in 0.103.2
 
 - **Pro** gives pressure and flow curves more space during extraction and replay. A heavier pressure trace stands out against a lighter grid.
 - Tap the expand icon in the header to focus on the chart without losing live weight, the target or **Stop**. Tap again or press Esc to return.
 - On landscape tablets, shot milestones share a row with other controls when space allows. Stage cards group each target with its duration and average deviation.
-
-<details>
-<summary>Earlier releases · 0.103.1 to 0.7.1</summary>
 
 ## Changes in 0.103.1
 
@@ -263,7 +271,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.2/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.3/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 

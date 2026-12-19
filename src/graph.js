@@ -12,6 +12,13 @@ export function canvasContext(canvas,width,height){
  return context
 }
 
+function dialIntervals(maximum) {
+  if (!Number.isInteger(maximum)) return 1
+  if (maximum < 120 && maximum%6 === 0) return 6
+  if (maximum%4 === 0) return 4
+  return maximum%5 === 0 ? 5 : 2
+}
+
 export function drawDial(canvas, view, key, amount = key === 'time' ? view.statsSummary.duration : view.netYield) {
   const {width,height} = canvas.getBoundingClientRect()
   if (!width || !height) return
@@ -23,10 +30,11 @@ export function drawDial(canvas, view, key, amount = key === 'time' ? view.stats
   const tint = color(timer ? 'accentBlue' : 'weight')
   const center = width/2
   const numbered = width >= 360 && maximum > 0
-  const radius = width*(numbered ? .371 : .438)
+  const intervals = numbered ? dialIntervals(maximum) : timer ? 6 : 5
+  const radius = width*(numbered ? .383 : .438)
   const angle = fraction => Math.PI*(.75+fraction*1.5)
   const position = (fraction,r) => [center+r*Math.cos(angle(fraction)),center+r*Math.sin(angle(fraction))]
-  const stroke = clamp(width*.021,3.5,11)
+  const stroke = clamp(width*.023,3.5,12)
   function arc(fraction,ink,thickness) {
     context.beginPath()
     context.arc(center,center,radius,angle(0),angle(fraction))
@@ -36,7 +44,7 @@ export function drawDial(canvas, view, key, amount = key === 'time' ? view.stats
   }
   arc(1,color('track') || color('line'),stroke*.72)
   const divisions = width >= 300 ? 5 : width >= 185 ? 2 : 1
-  const steps = (timer || numbered ? 12 : 10)*divisions
+  const steps = (intervals === 5 ? 10 : 12)*divisions
   const faint = color('faint')
   for (let i=0;i<=steps;i++) {
     const major = i%divisions === 0
@@ -49,9 +57,9 @@ export function drawDial(canvas, view, key, amount = key === 'time' ? view.stats
   }
   context.globalAlpha = 1
   if (numbered) {
-    for (let index=0;index<=6;index++) {
-      const value = pretty(Math.round(maximum*index/6*10)/10)
-      const [horizontal,vertical] = position(index/6,width*.464)
+    for (let index=0;index<=intervals;index++) {
+      const value = pretty(maximum*index/intervals)
+      const [horizontal,vertical] = position(index/intervals,width*.47)
       const size = Math.min(17,width*.036,width*.14/value.length)
       label(value,clamp(horizontal,size*value.length*.33,width-size*value.length*.33),vertical,color('muted'),'center',size)
     }
@@ -105,7 +113,7 @@ export function drawTrend(canvas, view, key) {
   shade.addColorStop(1,tint+'00')
   ctx.fillStyle = shade
   ctx.strokeStyle = tint
-  ctx.lineWidth = Math.min(2.1,1.36+width/530) * view.stroke
+  ctx.lineWidth = Math.min(2.6,1.65+width/460) * view.stroke
   let start = null
   let end = null
   let lastY = null

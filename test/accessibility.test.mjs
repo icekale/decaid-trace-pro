@@ -138,6 +138,11 @@ test('milestones and replay have separate 44px targets and a visible selection o
   assert.doesNotMatch(phone,/#durations:not\(:empty\)\s*\{[^}]*display:block/)
 })
 
+test('Minimal keeps the primary reading size and unit placement when dial numbers appear',()=>{
+  assert.match(css,/#bigReadings \.digits\s*\{[^}]*align-items:baseline[^}]*font-size:calc\(var\(--dial\)/)
+  assert.doesNotMatch(css,/#bigReadings\.numbered \.dial \.digits\s*\{[^}]*(?:font-size|flex-direction)/)
+})
+
 test('tool groups and layer buttons retain feedback and full-strength readings when toggled off',()=>{
   assert.match(css,/#tools button[^{}]*\{[^}]*border:1px solid/)
   assert.match(css,/#tools \[data-command=tare\][^{]*\{[^}]*margin-inline/)

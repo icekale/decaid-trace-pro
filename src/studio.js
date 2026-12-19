@@ -314,7 +314,8 @@ export function studio(options) {
   const landscape = matchMedia('(min-width: 600px) and (min-height: 456px) and (orientation: landscape)')
   const proHeader = matchMedia('(min-width: 760px) and (min-height: 456px)')
   const wideHeader = matchMedia('(min-width: 1100px)')
-  for (const query of [spacious,landscape,proHeader,wideHeader]) query.addEventListener('change',()=>draw())
+  const dialLandscape = matchMedia('(min-width: 600px) and (orientation: landscape)')
+  for (const query of [spacious,landscape,proHeader,wideHeader,dialLandscape]) query.addEventListener('change',()=>draw())
   const shortcuts = get('#shortcuts')
   const workbar = get('#workbar')
   const devices = get('#devices')
@@ -325,6 +326,8 @@ export function studio(options) {
   const stageHeader = get('.stage-times')
   const workflow = get('.workflow')
   const support = get('.support')
+  const tune = get('#tune')
+  const shotState = get('.shot-state')
   let chartOverride = null
   chartFocus.onclick = () => {
     chartOverride = chartFocus.getAttribute('aria-expanded') !== 'true'
@@ -348,7 +351,11 @@ export function studio(options) {
     const shareWorkbar = liveHeader && landscape.matches && view.layout === 'classic' && (Boolean(ghost) || gateway.demo)
     const telemetry = showClock || shareWorkbar
     const compactPro = professional && landscape.matches && !wideHeader.matches
-    const deviceRow = compactPro && (view.live || replay) ? support : spacious.matches && !compactPro ? top : workbar
+    const minimal = view.layout === 'simple'
+    const landscapeDials = minimal && dialLandscape.matches
+    const shareFooter = landscapeDials && view.points.length > 0 && !view.hasChanges && !view.hasConflict && shotState.hidden
+    const shareSupport = landscapeDials && !spacious.matches && view.live || compactPro && (view.live || replay)
+    const deviceRow = shareSupport ? support : spacious.matches && !compactPro ? top : workbar
     if (devices.parentNode !== deviceRow) {
       if (deviceRow === top) chartFocus.before(devices)
       else deviceRow.append(devices)
@@ -357,13 +364,15 @@ export function studio(options) {
     if (!showClock && shortcuts.parentNode === top) top.after(shortcuts)
     if (showClock && statusTime.parentNode !== shortcuts) shortcuts.prepend(statusTime)
     if (!showClock && statusTime.parentNode === shortcuts) get('#recipe').after(statusTime)
-    if (telemetry && milestonesRow.parentNode !== shortcuts) workbar.before(milestonesRow)
-    else if (replay && milestonesRow.parentNode !== stageHeader) get('#draftCount').before(milestonesRow)
-    else if (!telemetry && !replay && milestonesRow.parentNode !== workflow.parentNode) workflow.before(milestonesRow)
+    let eventAnchor = workflow
+    if (telemetry) eventAnchor = workbar
+    else if (replay) eventAnchor = get('#draftCount')
+    else if (shareFooter) eventAnchor = tune
+    if (milestonesRow.parentNode !== eventAnchor.parentNode) eventAnchor.before(milestonesRow)
     shortcuts.classList.toggle('telemetry',telemetry)
     const stageEditor = editing && view.selected >= 0
     const hideBusy = gateway.dispensing && !telemetry && (!gateway.demo || professional)
-    shortcuts.toggleAttribute('hidden',!ghost && (stageEditor || hideBusy))
+    shortcuts.toggleAttribute('hidden',minimal && view.live || !ghost && (stageEditor || hideBusy))
   }
   let expanded = false
   cup.onclick = () => {
@@ -427,10 +436,10 @@ export function studio(options) {
 
   function sizeMeters() {
     const {width,height} = big.getBoundingClientRect()
-    const wide = width >= 400 && (width > height*3.15 || height < 260)
+    const wide = width >= 400 && (height < 235 || window.innerHeight < 456 && width > height*2.35)
     const tall = width >= 320 && width < 560 && height >= width && window.innerHeight >= width*1.9
     const stacked = !wide && !tall && (width < 560 || height > width*.86)
-    let diameter = Math.min(width*.49,height*(stacked ? .61 : .78))
+    let diameter = Math.min(width*.49,stacked ? height*.61 : Math.min(height*.77,(height-82)*1.07))
     if (wide) diameter = Math.min(width*.335,height*1.05)
     if (tall) diameter = Math.min(width*.65,height*.49)
     big.classList.toggle('wide',wide)

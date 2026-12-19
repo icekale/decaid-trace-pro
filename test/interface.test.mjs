@@ -5357,6 +5357,47 @@ test('Minimal interpolates only continuous samples and cancels the pending frame
   assert.equal(frames.size,0)
 })
 
+test('Minimal shares the wide footer with replay events but yields to warnings and live replay',async t=>{
+  const ui=await page(t,{preferences:{layout:'simple'}})
+  const {get,emit,writes}=ui
+  await pourNearGoal(ui)
+  const first=get('.foot #events [data-event=first]')
+  assert.ok(first)
+  assert.ok(get('.foot #action.stop:enabled'))
+  assert.match(get('.foot #yield').textContent,/36 g/)
+  first.click()
+  assert.ok(get('.top #milestones'))
+  assert.equal(get('#returnLive').hidden,false)
+  get('#returnLive').click()
+  assert.equal(get('.foot #events [data-event=first]'),first)
+  emit('scale/snapshot',{status:'disconnected'})
+  await tick()
+  assert.ok(get('.extraction > #milestones'))
+  assert.match(get('.foot #stopStatus').textContent,/手动停止/)
+  assert.ok(get('.foot #action.stop:enabled'))
+  assert.deepEqual(writes,[])
+})
+
+test('Minimal keeps the device line but frees the disabled toolbar on short tablets',async t=>{
+  const {history}=sampleHistory()
+  const ui=await page(t,{history,preferences:{layout:'simple'},matches:query=>!query.includes('900px'),storage:{'trace-pro:reference':'previous'}})
+  const {get,advance,machine,emit}=ui
+  await advance()
+  const devices=get('#workbar #devices')
+  assert.ok(devices)
+  await pourNearGoal(ui)
+  assert.equal(get('#shortcuts').hidden,true)
+  assert.equal(get('.support #devices'),devices)
+  machine('idle',154.2)
+  emit('machine/shotState',{state:'finished',shotId:'live'})
+  await tick()
+  assert.equal(get('#shortcuts').hidden,false)
+  assert.equal(get('#workbar #devices'),devices)
+  assert.ok(get('.foot #milestones'))
+  chooseLayout(get,'classic')
+  assert.ok(get('.extraction > #milestones'))
+})
+
 test('Minimal pairs the two dials with their signals on a tall phone and adapts after rotation',async t=>{
   const {get}=await page(t)
   chooseLayout(get,'classic')
@@ -5374,6 +5415,19 @@ test('Minimal pairs the two dials with their signals on a tall phone and adapts 
   get('#mode').click()
   assert.ok(panel.classList.contains('wide'))
   assert.ok(parseFloat(panel.style.getPropertyValue('--dial'))>=135)
+})
+
+test('Minimal keeps the same dial and trend positions when an 800×480 shot ends',async t=>{
+  const {get}=await page(t,{preferences:{layout:'simple'}})
+  const panel=get('#bigReadings')
+  window.innerHeight=480
+  for (const height of [265,359,265]) {
+    panel.getBoundingClientRect=()=>({width:751,height})
+    get('#mode').click()
+    assert.equal(panel.classList.contains('wide'),false)
+    const diameter=parseFloat(panel.style.getPropertyValue('--dial'))
+    assert.ok(diameter>=190 && diameter*.88<=height-76)
+  }
 })
 
 test('Minimal reduces fine ticks on phones and marks the scale endpoints when there is room',async t=>{
@@ -5394,6 +5448,27 @@ test('Minimal reduces fine ticks on phones and marks the scale endpoints when th
   dial.getBoundingClientRect=()=>({width:420,height:372})
   get('#mode').click()
   assert.deepEqual(dial.labels,['0','10','20','30','40','50','60'])
+})
+
+test('Minimal uses readable yield intervals and preserves the exact goal on the dial',async t=>{
+  const {get,api,emit}=await page(t,{preferences:{layout:'simple'}})
+  const dial=get('[data-metric=weight] .graduations')
+  dial.getBoundingClientRect=()=>({width:390,height:343})
+  let revision=1
+  for (const [goal,labels] of [
+    [36,['0','6','12','18','24','30','36']],
+    [40,['0','10','20','30','40']],
+    [35,['0','7','14','21','28','35']],
+    [37,['0','18.5','37']],
+    [40.5,['0','40.5']],
+    [0,[]]
+  ]) {
+    const workflow=structuredClone(api.workflow)
+    workflow.context.targetYield=goal
+    emit('app/events',{event:'workflow.updated',data:{workflow,revision:revision++}})
+    await tick()
+    assert.deepEqual(dial.labels,labels)
+  }
 })
 
 test('Minimal uses net yield for progress and clears stale details for a new cup',async t=>{
