@@ -447,8 +447,8 @@ test('a later correction supersedes earlier readings even after an aside or sugg
     assert.equal(spokenFields(phrase).grind,undefined,phrase)
   }
   for (const suffix of ['感觉应该调细','觉得要调细一点','下次想试11','下一次刻度十一，转速九百','下周，转速九百转',
-    '昨天用了刻度十一，转速九百','下一杯用的是刻度十一','上一杯刻度十一，后来用了十，转速900','觉得可以稍微调细一点',
-    '等一下，转速900','稍后，刻度11，九百转','下一杯用刻度十一，后来又调到十，九百转']) {
+    '昨天用了刻度十一，转速九百','下一杯用的是刻度十一','上一杯刻度十一，转速900','觉得可以稍微调细一点',
+    '等一下再调','稍后，压力9','下一杯用刻度十一，后来又调到十，九百转']) {
     assert.deepEqual(spokenFields('这杯刻度12，八百转，'+suffix),{grind:'12',rpm:'800'},suffix)
   }
   for (const phrase of ['下周，转速九百转','等一下，转速九百转','稍后，刻度十一，八百转','晚點，刻度十一',
@@ -458,6 +458,115 @@ test('a later correction supersedes earlier readings even after an aside or sugg
     '等会儿，最后刻度四点二，转速九百']) {
     assert.deepEqual(spokenFields(phrase),{},phrase)
   }
+})
+
+test('a pause can signal a correction without supplying a new setting',()=>{
+  for (const phrase of ['刻度12，等一下，刻度11','刻度十二，等一下，是十一点五','刻度12，等一下是11',
+    '这杯刻度12，稍后，刻度11','刻度12，稍后刻度11','刻度12，先等一下是11','刻度12，等一下，11',
+    '刻度12，等一下，不是12是11','刻度12，等一下，好像是11',
+    '刻度12，等一下，应该是11','刻度12，等一下，我看看，是11','刻度12，等下是11','刻度十二，等一下，實際是十一']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+  for (const phrase of ['八百转，等一下，九百转','转速800，等一下，是900转','八百转，等一下，转速900']) {
+    assert.deepEqual(spokenFields('这杯刻度12，'+phrase),{grind:'12'},phrase)
+  }
+  assert.deepEqual(spokenFields('这杯刻度12，八百转，稍后，刻度11，九百转'),{})
+  assert.deepEqual(spokenFields('这杯刻度12，稍后刻度11，九百转'),{})
+  assert.deepEqual(spokenFields('刻度12，等一下，转速800，刻度11'),{})
+  assert.deepEqual(spokenFields('刻度12，等一下，刻度11，转速800，味道还行'),{rpm:'800',taste:'ok'})
+  assert.deepEqual(spokenFields('刻度12，等一下，11，转速800'),{rpm:'800'})
+  for (const phrase of ['等下，转速900','稍后，刻度11，转速800','等一下，九百转']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+})
+
+test('past comparisons cannot hide a later correction or supply values for the current cup',()=>{
+  for (const aside of ['之前流速太快','上一杯太快','跟昨天一样','和上次一样','昨天也是12','昨天的豆子','上次太快']) {
+    for (const change of ['后来调到11','后来用了11','后来调到了11','最后细了一格','不对是11','磨细了点','我改成了11']) {
+      assert.deepEqual(spokenFields('刻度12，'+aside+'，'+change),{},aside+' '+change)
+    }
+  }
+  assert.deepEqual(spokenFields('转速800，跟昨天一样，后来提高了'),{})
+  assert.equal(spokenFields('刻度12，之前太快，后来调到11转速800').grind,undefined)
+  assert.equal(spokenFields('刻度12，之前太快，调磨豆机的刻度为11').grind,undefined)
+  assert.equal(spokenFields('刻度12，之前太快，刻度是11').grind,undefined)
+  assert.equal(spokenFields('刻度12，上次太快，改到了11').grind,undefined)
+  assert.equal(spokenFields('转速800，上次流速快，转速提高了').rpm,undefined)
+  assert.deepEqual(spokenFields('这杯刻度12，转速800，之前太快，刻度是11'),{rpm:'800'})
+  assert.deepEqual(spokenFields('这杯转速800，刻度12，上次太慢，转速是900'),{grind:'12'})
+  assert.deepEqual(spokenFields('这杯刻度12，八百转，上一杯刻度十一，后来用了十，转速900'),{})
+  assert.deepEqual(spokenFields('这杯刻度12，昨天是11'),{grind:'12'})
+  assert.deepEqual(spokenFields('这杯刻度12，八百转，昨天转速九百，刻度11'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('刻度12，昨天太快，今天转速800'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('这杯刻度12，下一杯试11，最后调到10'),{grind:'12'})
+})
+
+test('a grinder adjustment remains relevant in the same breath as a measurement or bean',()=>{
+  for (const change of ['压力太低所以磨细了一点','流速太快后来调细了','进水太快后来往细调了一点','后来豆子磨细了',
+    '压力峰值8.6后来细了一点','杯流太快就磨细了','水温93后来调细了','流速太快就调细了一格','磨豆机调细了']) {
+    const {grind,rpm}=spokenFields('刻度12，八百转，'+change)
+    assert.deepEqual({grind,rpm},{grind:undefined,rpm:'800'},change)
+  }
+  for (const change of ['流速太慢后来提高了','杯流太快所以转速降低了','后来把磨豆机转速调低了',
+    '流速太快转速调低了','磨豆机转速后来改小了一点','压力太低转速又加快了']) {
+    const {grind,rpm}=spokenFields('刻度12，转速800，'+change)
+    assert.deepEqual({grind,rpm},{grind:'12',rpm:undefined},change)
+  }
+  for (const phrase of ['调高了水温','压力降低了一点','后来换了豆子','流速加快了','水温93，下一杯磨细一点',
+    '压力后来降低了一点','流速后来快了一点','压力后来到了9']) {
+    assert.deepEqual(spokenFields('刻度12，八百转，'+phrase),{grind:'12',rpm:'800'},phrase)
+  }
+  for (const phrase of ['压力不太确定','杯流记不清了','评分忘了','温度记错了','时间不对','水温后来调到93度']) {
+    assert.deepEqual(spokenFields('刻度12，八百转，'+phrase),{grind:'12',rpm:'800'},phrase)
+  }
+})
+
+test('uncertain memory and ambiguous changes clear affected readings regardless of punctuation',()=>{
+  for (const caveat of ['不太确定','不是很确定','想不起来了','记不太得了','忘了是不是12','可能记错了',
+    '没把握','存疑','不太記得','我不太確定','没记住','不清楚了']) {
+    assert.deepEqual(spokenFields('刻度12，'+caveat),{},caveat)
+    assert.deepEqual(spokenFields('刻度12，转速800，转速'+caveat),{grind:'12'},caveat)
+  }
+  for (const phrase of ['刻度12，转速800，后来调小了一点','刻度12，转速800，后来调大了一点','刻度12，八百转，后来往回调了一点',
+    '刻度12，转速800后来调到11','刻度12，转速800后来调到9','转速800，刻度12后来调到900','刻度12转速800然后调到11']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+  assert.deepEqual(spokenFields('刻度12，转速800，后来刻度调小了'),{rpm:'800'})
+  assert.deepEqual(spokenFields('刻度12，转速800，后来又紧了一点'),{rpm:'800'})
+  assert.deepEqual(spokenFields('转速800，刻度12，后来快了一点'),{grind:'12'})
+  assert.deepEqual(spokenFields('转速800，刻度12，后来转速调快了'),{grind:'12'})
+  assert.deepEqual(spokenFields('刻度12，转速800后来调高到900'),{grind:'12',rpm:'900'})
+  assert.deepEqual(spokenFields('刻度12，转速800后来调到150'),{})
+  assert.deepEqual(spokenFields('刻度12，转速800直接调到900转'),{grind:'12'})
+})
+
+test('future experiments and tentative settings cannot become the saved shot by word order',()=>{
+  for (const phrase of ['所以，刻度11，下次试试','刻度调到11，下次试试','刻度11，下次再试','晚上刻度调到11',
+    '下次准备调细，所以，刻度11','这杯原定刻度12','这杯本应刻度12','这杯理论上刻度12','那杯刻度12，这杯11']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+  assert.deepEqual(spokenFields('这杯刻度12，转速800，下次试试刻度11'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('这杯刻度12，转速800，下次试试'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('刻度12，流速太快，下次试试'),{grind:'12',speed:'fast'})
+  assert.deepEqual(spokenFields('刻度12，后来打算改11'),{grind:'12'})
+  assert.deepEqual(spokenFields('刻度12，后来想改成11'),{grind:'12'})
+})
+
+test('additional brew units and spoken motor shorthand stay separate from the raw dial',()=>{
+  for (const note of ['粉重18','出液量36','峰值8.6','萃取量36','出杯36','流速最快2.5','进18出36','总水量50']) {
+    assert.deepEqual(spokenFields('刻度12，转速800，'+note),{grind:'12',rpm:'800'},note)
+  }
+  for (const [spoken,rpm] of [['一千二','1200'],['八百五','850'],['两千一','2100'],['一千零二','1002'],['一千二百','1200']]) {
+    assert.deepEqual(spokenFields('刻度十一点五，转速'+spoken),{grind:'11.5',rpm},spoken)
+  }
+  assert.deepEqual(spokenFields('刻度一千二'),{})
+  assert.deepEqual(spokenFields('转速一千二调到900'),{rpm:'900'})
+  assert.deepEqual(spokenFields('转速八百五后来调到九百'),{rpm:'900'})
+  assert.deepEqual(spokenFields('原来是刻度十二，后来改成十一'),{grind:'11'})
+  assert.deepEqual(spokenFields('刻度原来是12，后来调到11'),{grind:'11'})
+  assert.deepEqual(spokenFields('刻度12，粉量18克，后来调到11克'),{grind:'12'})
+  assert.deepEqual(spokenFields('刻度12，粉量18克，后来调到11'),{})
+  assert.deepEqual(spokenFields('粉量18克，刻度12，后来调到11'),{grind:'11'})
 })
 
 test('negative corrections work across dictation punctuation and keep unrelated readings',()=>{
