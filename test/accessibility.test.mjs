@@ -65,6 +65,44 @@ test('Pro expansion overrides the regular plot minimum even when the editor need
   for (const height of [480,500,600,800]) assert.ok(enlarged(height)>regular(height))
 })
 
+test('Classic landscape gives the plot both the cup and reading rows, with stages below it',()=>{
+  const tablet=css.match(/@media \(min-width:800px\) and \(min-height:590px\) and \(orientation:landscape\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/)
+  assert.ok(tablet,'Classic tablet layout must cover both sides of the 640px height breakpoint')
+  const rule=selector=>tablet[1].split('.screen[data-layout=classic]:not(.cup-expanded) '+selector+' {')[1]?.split('}')[0]
+  const column=rule('.extraction').match(/grid-template-columns:clamp\((\d+)px,(\d+)%,(\d+)px\) minmax\(0,1fr\)/)
+  assert.ok(column && Number(column[1])<=300 && Number(column[2])<=30,'reserve most of the tablet width for the plot')
+  assert.match(rule('#cup'),/grid-area:1\/1;/)
+  assert.match(rule('.extraction .numbers'),/grid-area:2\/1;/)
+  assert.match(rule('#plot'),/grid-area:1\/2\/3\/3/)
+  assert.match(rule('.workflow'),/grid-area:4\/1\/5\/3/)
+})
+
+test('Classic switches the stage name between the top bar and cup at the same breakpoint',()=>{
+  const landscape=[...css.matchAll(/@media\s*([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
+    .filter(([,query])=>query.includes('orientation:landscape'))
+  const switchPoint=landscape.find(([,,body])=>body.includes('.cup-stage[data-status=pour] .top .status-time { display:none }'))
+  assert.ok(switchPoint,'hide the top status only when the cup can show the stage')
+  assert.match(switchPoint[1],/min-height:590px/)
+  assert.match(switchPoint[2],/\.cup-header\s*\{\s*display:flex/)
+})
+
+test('Classic short screens keep the graph readable and compact duration only with a value',()=>{
+  const events=css.split('.screen[data-layout=classic]:not(.cup-expanded) .extraction #events b {')[1]?.split('}')[0] || ''
+  assert.match(events,/display:block/,'stack times below event labels without shrinking their touch targets')
+  const narrow=css.split('@media (min-width:600px) and (max-width:899px) and (min-height:456px) and (orientation:landscape) {')[1]?.split('@media')[0]
+  assert.match(narrow,/#durations\[data-compact\]:not\(\[data-compact=""\]\):before\s*\{\s*content:attr\(data-compact\)/)
+  const short=css.split('@media (min-width:600px) and (min-height:456px) and (max-height:640px) and (orientation:landscape) {')[1]?.split('@media')[0] || ''
+  assert.match(short,/\.cup-expanded \.numbers \.control-mode\s*\{\s*display:none/)
+})
+
+test('Classic can wrap the draft comparison label without pushing shot history off the row',()=>{
+  const selector='.screen[data-layout=classic]:not(.cup-expanded) .stage-times.with-draft #compare'
+  const rule=css.split(selector+' {')[1]?.split('}')[0] || ''
+  assert.match(rule,/flex-shrink:\s*1/)
+  assert.match(rule,/white-space:\s*normal/)
+  assert.match(rule,/min-height:\s*var\(--touch\)/)
+})
+
 test('live replay provides a full-size return button and keeps the live summary in the editor', () => {
   const button = css.match(/#returnLive\s*\{([^}]+)\}/)[1]
   assert.match(button, /min-width:\s*var\(--touch\)/)
