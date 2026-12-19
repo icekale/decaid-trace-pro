@@ -1717,6 +1717,7 @@ action.onclick = async () => {
 window.addEventListener('keydown', event => {
   if (standby.open || sheet.open || event.defaultPrevented) return
   if (event.key === 'Escape' && screenPanel.classList.contains('cup-expanded')) get('#cup').click()
+  else if (event.key === 'Escape' && screenPanel.classList.contains('chart-focus')) get('#chartFocus').click()
   else if (event.key === 'Escape' && cursor != null) { cursor = null; draw() }
   else if (event.key === 'Escape' && editing) collapse()
   if (event.key === 'Enter' && event.target.matches('[data-field]') && validFields()) event.target.blur()
