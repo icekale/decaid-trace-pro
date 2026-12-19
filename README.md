@@ -2,7 +2,7 @@
 
 We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.103.1 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.103.2 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.2/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
@@ -29,6 +29,8 @@ After **15.5 s**, the shot is **17.0 g** short of its **36 g** goal. The traces 
 | --- | --- |
 | ![Classic in light mode. The glass is 71% of the way to the target, with a dashed line above the crema.](media/en-classic-light.png) | ![Pro in dark mode. The highlighted hold stage shows 9.05 bar against a 9 bar target, 12 seconds into a 15-second stage.](media/en-pro-live.png) |
 | Tap the glass to enlarge it. Scrub the chart after brewing to see the fill level at any point. | Compare the solid trace with the dashed target. Drag a handle up or down to adjust pressure or flow, and sideways to change the stage duration. |
+
+In **Pro**, tap the four corners in the header to hide the toolbar and stage cards and enlarge the chart. During a shot, live weight, the target, stop alerts and **Stop** stay visible. Tap again or press Esc to restore the layout.
 
 The animation and screenshots use the **Daybreak · Lever** profile in the v0.100.0 offline demo. To choose **Pro**, **Classic**, **Minimal** or **Daybreak**, tap the current layout name on the dashboard or open **Settings → Display → Home layout** and select a preview.
 
@@ -65,14 +67,20 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.103.2
+
+- **Pro** gives pressure and flow curves more space during extraction and replay. A heavier pressure trace stands out against a lighter grid.
+- Tap the expand icon in the header to focus on the chart without losing live weight, the target or **Stop**. Tap again or press Esc to return.
+- On landscape tablets, shot milestones share a row with other controls when space allows. Stage cards group each target with its duration and average deviation.
+
+<details>
+<summary>Earlier releases · 0.103.1 to 0.7.1</summary>
+
 ## Changes in 0.103.1
 
 - **Classic** moves the glass and readings to the left on landscape tablets, giving pressure, flow and temperature curves more room on the right. Tap the glass to enlarge it or scrub the chart to replay the shot.
 - Stage cards span the width below the chart. Swipe through longer profiles to check each stage’s target, duration and average deviation.
 - Short screens keep readings in one row during extraction and regroup them with the glass after the shot to leave more room for replay.
-
-<details>
-<summary>Earlier releases · 0.102.2 to 0.7.1</summary>
 
 ## Changes in 0.102.2
 
@@ -255,7 +263,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.2/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 

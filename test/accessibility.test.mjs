@@ -65,6 +65,21 @@ test('Pro expansion overrides the regular plot minimum even when the editor need
   for (const height of [480,500,600,800]) assert.ok(enlarged(height)>regular(height))
 })
 
+test('Pro chart focus reclaims space from secondary controls, not the primary shot controls',()=>{
+  const focus=css.split('.screen[data-layout=pro].chart-focus :is(')[1]?.split('}')[0] || ''
+  for (const selector of ['#shortcuts','#tools','#phases']) assert.ok(focus.includes(selector))
+  assert.match(focus,/display:none/)
+  assert.doesNotMatch(focus,/\.numbers|\.dock|\.foot|#action|#returnLive|#stopStatus|\.support/)
+  assert.match(css,/#chartFocus\s*\{[^}]*min-width:var\(--touch\)[^}]*min-height:var\(--touch\)/)
+})
+
+test('Pro only switches to five columns when the target and deviation share a column',()=>{
+  const container=css.split('@container (min-width:900px) {').find(block=>block.includes('.numbers.standard .pressure { grid-area:pressure }'))
+  const rule=container.split('.screen[data-layout=pro] .numbers.standard {')[1].split('}')[0]
+  assert.match(rule,/grid-template-columns:(?: *[\d.]+fr){5}/)
+  assert.match(rule,/pressure goal inlet outlet temperature.*pressure deviation inlet outlet temperature/)
+})
+
 test('Classic landscape gives the plot both the cup and reading rows, with stages below it',()=>{
   const tablet=css.match(/@media \(min-width:800px\) and \(min-height:590px\) and \(orientation:landscape\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/)
   assert.ok(tablet,'Classic tablet layout must cover both sides of the 640px height breakpoint')

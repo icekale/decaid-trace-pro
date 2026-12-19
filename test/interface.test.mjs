@@ -11,7 +11,7 @@ const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 async function page(t, {
   scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true,
   storage={}, session={}, endpoints={}, serialNumber='A', GHC=true, capabilities=[],
-  platform, initialState='idle', resumedView=false, reducedMotion=true, mockClock=false, preferences={}
+  platform, initialState='idle', resumedView=false, reducedMotion=true, mockClock=false, preferences={}, matches=()=>true
 }={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   if (platform) window.__DECENT_HOST__={platform}
@@ -22,7 +22,7 @@ async function page(t, {
   const {document} = window
   for (const key of ['window','document','localStorage','location','NodeFilter','getComputedStyle']) globalThis[key]=window[key]
   Object.assign(globalThis,{
-    CSS:{supports:()=>containerQueries},matchMedia:query=>({matches:query.includes('reduced-motion')?reducedMotion:true,addEventListener(){}}),ResizeObserver:class {observe(){}},
+    CSS:{supports:()=>containerQueries},matchMedia:query=>({matches:query.includes('reduced-motion')?reducedMotion:matches(query),addEventListener(){}}),ResizeObserver:class {observe(){}},
     requestAnimationFrame:fn=>setImmediate(()=>{if(window.document) fn()}),
     AudioContext:class {
       state='running'
@@ -4474,6 +4474,134 @@ test('stage chart expansion is reversible and preserves live stop and replay con
   assert.equal(get('#returnLive').hidden,false)
   assert.ok(get('#action.stop:enabled'))
   assert.deepEqual(writes,[])
+})
+
+test('Pro chart focus works from idle through a live replay and restores the shot controls',async t=>{
+  const ui=await page(t)
+  const {get,writes}=ui
+  const zoom=get('#chartFocus')
+  assert.equal(zoom.hidden,false)
+  assert.equal(zoom.getAttribute('aria-controls'),'plot')
+  const chart=get('#chart')
+  chart.getBoundingClientRect=()=>({left:0,width:960,height:360})
+  zoom.click()
+  assert.equal(zoom.getAttribute('aria-expanded'),'true')
+  assert.ok(get('.screen.chart-focus'))
+  await pourNearGoal(ui)
+  assert.ok(get('.screen.chart-focus.brewing'))
+  assert.ok(get('.top .status-time'))
+  assert.ok(get('#action.stop:enabled'))
+  chart.onpointerdown({button:0,pointerId:1,clientX:150})
+  chart.dispatchEvent(Object.assign(new window.Event('pointerup'),{pointerId:1}))
+  assert.equal(get('#returnLive').hidden,false)
+  get('#returnLive').click()
+  assert.ok(get('#action.stop:enabled'))
+  zoom.click()
+  assert.ok(get('.top .telemetry #milestones'))
+  assert.equal(zoom.getAttribute('aria-expanded'),'false')
+  ui.machine('idle',154.2)
+  ui.emit('machine/shotState',{state:'finished',shotId:'live'})
+  await tick()
+  const first=get('#shortcuts.unbound .stage-times #events [data-event=first]')
+  assert.ok(first)
+  first.click()
+  assert.ok(get('.screen.inspecting'))
+  zoom.click()
+  assert.equal(get('#history').hidden,false)
+  window.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}))
+  assert.equal(zoom.getAttribute('aria-expanded'),'false')
+  assert.equal(get('#events [data-event=first]'),first)
+  get('#history').click()
+  chooseLayout(get,'daybreak')
+  assert.equal(get('#dayShelf .stage-times'),null)
+  assert.equal(get('#dayShelf .replay-bar'),null)
+  chooseLayout(get,'classic')
+  assert.equal(zoom.hidden,true)
+  assert.ok(get('.extraction > #milestones'))
+  assert.deepEqual(writes,[])
+})
+
+test('compact Pro shares the replay toolbar without losing events or device readings',async t=>{
+  const ui=await page(t,{matches:query=>!query.includes('900px') && !query.includes('1100px')})
+  const {get}=ui
+  const devices=get('#workbar #devices')
+  assert.ok(devices)
+  await pourNearGoal(ui)
+  const first=get('.top #events [data-event=first]')
+  assert.ok(first)
+  assert.equal(get('.support #devices'),devices)
+  ui.machine('idle',154.2)
+  ui.emit('machine/shotState',{state:'finished',shotId:'live'})
+  await tick()
+  assert.equal(get('#shortcuts .stage-times #events [data-event=first]'),first)
+  assert.equal(get('.support #devices'),devices)
+  first.click()
+  assert.ok(get('.screen.inspecting'))
+  get('#chartFocus').click()
+  assert.equal(get('.workflow .stage-times #events [data-event=first]'),first)
+  assert.ok(get('.workflow #history:not([hidden])'))
+  get('#chartFocus').click()
+  get('#history').click()
+  get('#tune').click()
+  assert.ok(get('.workflow .stage-times #enlarge'))
+  assert.equal(get('#workbar #devices'),devices)
+  assert.ok(get('.extraction > #milestones'))
+  assert.deepEqual(ui.writes,[])
+})
+
+test('Pro keeps pinned slots usable and returns the replay header when switching layouts',async t=>{
+  const pins=[{id:'pinned',title:'House'},null,null,null,null]
+  const {get,brew,advance}=await page(t,{storage:{'trace-pro:library':JSON.stringify({pins})}})
+  brew('one')
+  await advance()
+  assert.ok(get('.workflow .stage-times #milestones'))
+  assert.ok(get('#shortcuts #slots [data-slot="0"]'))
+  assert.equal(get('#shortcuts.replay-bar'),null)
+  chooseLayout(get,'classic')
+  assert.ok(get('.extraction > #milestones'))
+  assert.ok(get('.workflow .stage-times #history'))
+})
+
+test('Pro releases the shared replay row when Daybreak takes over a finished shot',async t=>{
+  const {get,brew,advance}=await page(t)
+  brew('one')
+  await advance()
+  assert.ok(get('#shortcuts.replay-bar'))
+  chooseLayout(get,'daybreak')
+  assert.equal(get('#shortcuts .stage-times'),null)
+  assert.equal(get('#shortcuts.replay-bar'),null)
+  chooseLayout(get,'pro')
+  assert.ok(get('#shortcuts.replay-bar #history'))
+})
+
+test('Pro automatic focus can be relaxed for one shot without changing preferences',async t=>{
+  const ui=await page(t,{preferences:{focus:true}})
+  const {get,machine,emit}=ui
+  await pourNearGoal(ui)
+  const zoom=get('#chartFocus')
+  assert.equal(zoom.getAttribute('aria-expanded'),'true')
+  zoom.click()
+  assert.equal(get('.screen.focused'),null)
+  assert.ok(get('.top .telemetry #milestones'))
+  assert.ok(get('#action.stop:enabled'))
+  machine('idle',154.2)
+  emit('machine/shotState',{state:'finished',shotId:'live'})
+  await tick()
+  assert.equal(zoom.getAttribute('aria-expanded'),'false')
+  await pourNearGoal(ui)
+  assert.ok(get('.screen.focused'))
+  assert.equal(zoom.getAttribute('aria-expanded'),'true')
+})
+
+test('Pro chart focus yields to the independent stage editor zoom',async t=>{
+  const {get}=await page(t)
+  get('#chartFocus').click()
+  get('#tune').click()
+  assert.equal(get('#chartFocus').hidden,true)
+  assert.equal(get('.screen.chart-focus'),null)
+  assert.equal(get('#enlarge').hidden,false)
+  get('#cancel').click()
+  assert.equal(get('#chartFocus').getAttribute('aria-expanded'),'false')
 })
 
 test('wide live header keeps the same milestones through editing, replay and layout changes',async t=>{

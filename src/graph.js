@@ -239,7 +239,7 @@ export function scales(scene) {
 const backgrounds = new WeakMap()
 const chartSpacing = {
   classic: {stage:1.05,top:2.5,bottom:2.22,time:1.05},
-  professional: {stage:.78,top:2.18,bottom:1.9,time:.88},
+  professional: {stage:.94,top:2.18,bottom:1.9,time:1.03},
   roomy: {stage:1,top:2.65,bottom:2.35,time:.94},
   compact: {stage:.62,top:2.14,bottom:1.85,time:.52}
 }
@@ -309,7 +309,7 @@ export function drawGraph(canvas, scene) {
     if (pro) {
       for (let moment=0; moment<=extent; moment+=stepSize) {
         const x = timeAt(moment)
-        segment(x,top,x,bottom,grid+'a6',unit)
+        segment(x,top,x,bottom,grid+(professional ? '80' : 'a6'),unit)
         segment(x,bottom,x,bottom+4*unit,muted,unit)
       }
     }
@@ -568,7 +568,7 @@ export function drawGraph(canvas, scene) {
   trace('inlet', 'inlet', levelAt, 2.06)
   trace('outlet', 'outlet', levelAt, 2.18)
   context.globalAlpha = tuning ? .72 : 1
-  trace('pressure', 'pressure', levelAt, 3.18)
+  trace('pressure', 'pressure', levelAt, professional ? 3.55 : 3.18)
   trace('inlet', 'target', levelAt, 1.95, [4.6, 5.5], true)
   trace('target', 'target', levelAt, 1.95, [5.6, 4.5], false)
   if (!points.length || live) planned(timeline, false)

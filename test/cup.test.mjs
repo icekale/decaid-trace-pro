@@ -162,6 +162,19 @@ test('Pro keeps the pressure scale usable as the chart grows through the annotat
   assert.equal(normal.timeAt(15),short.timeAt(15))
 }))
 
+test('Pro leaves room for stage names and the cursor badge without taking height from short pressure plots',()=>withCanvasGlobals(()=>{
+  const steps=[{name:'保压',pump:'pressure',pressure:9,transition:'fast',seconds:35}]
+  for (const [width,height] of [[320,130],[760,160],[1200,200],[1200,400]]) {
+    const {canvas,log}=cup(width,height)
+    const bounds=drawGraph(canvas,{layout:'pro',points:[],plan:{profile:{steps}},layers:new Set(['temperature','weight']),ghost:[],inspector:true,cursorTime:17.1})
+    const marker=log.find(entry=>entry.name==='roundRect')
+    const title=log.find(entry=>entry.text==='保压')
+    assert.ok(title.top>=11 && title.top<bounds.top-10)
+    assert.ok(marker.top>bounds.bottom && marker.top+marker.height<=height-3)
+    assert.ok(bounds.bottom-bounds.top>=height-62)
+  }
+}))
+
 test('Classic keeps stage names, time labels and the replay marker inside short charts',()=>withCanvasGlobals(()=>{
   const steps=[2,6,3,32].map((seconds,index)=>({
     name:['提温','预浸','升压','升压保持'][index],pump:'pressure',pressure:9,transition:'fast',seconds

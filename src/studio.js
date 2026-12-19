@@ -312,32 +312,57 @@ export function studio(options) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const spacious = matchMedia('(min-width: 900px) and (min-height: 551px)')
   const landscape = matchMedia('(min-width: 600px) and (min-height: 456px) and (orientation: landscape)')
-  spacious.addEventListener('change',()=>draw())
-  landscape.addEventListener('change',()=>draw())
+  const proHeader = matchMedia('(min-width: 760px) and (min-height: 456px)')
+  const wideHeader = matchMedia('(min-width: 1100px)')
+  for (const query of [spacious,landscape,proHeader,wideHeader]) query.addEventListener('change',()=>draw())
   const shortcuts = get('#shortcuts')
   const workbar = get('#workbar')
   const devices = get('#devices')
   const statusTime = get('.status-time')
   const milestonesRow = get('#milestones')
+  const chartFocus = get('#chartFocus')
+  const top = get('.top')
+  const stageHeader = get('.stage-times')
+  const workflow = get('.workflow')
+  const support = get('.support')
+  let chartOverride = null
+  chartFocus.onclick = () => {
+    chartOverride = chartFocus.getAttribute('aria-expanded') !== 'true'
+    draw()
+  }
 
-  function arrangeHeader(view,editing) {
+  function arrangeHeader(view,editing,focused) {
+    const professional = view.layout === 'pro'
+    const replay = professional && !view.live && view.points.length > 0 && !editing && landscape.matches
+    const shareReplay = replay && !focused && (!spacious.matches || shortcuts.classList.contains('unbound'))
+    const headerRow = shareReplay ? shortcuts : workflow
+    if (stageHeader.parentNode !== headerRow) headerRow.prepend(stageHeader)
+    stageHeader.classList.toggle('replay',replay)
+    shortcuts.classList.toggle('replay-bar',shareReplay)
     if (view.page) {
       shortcuts.toggleAttribute('hidden',view.page!=='idle')
       return
     }
-    const liveHeader = view.live && !editing && !preferences.focus
-    const showClock = liveHeader && spacious.matches && view.layout === 'pro'
+    const liveHeader = view.live && !editing && !focused
+    const showClock = liveHeader && proHeader.matches && professional
     const shareWorkbar = liveHeader && landscape.matches && view.layout === 'classic' && (Boolean(ghost) || gateway.demo)
     const telemetry = showClock || shareWorkbar
-    if (spacious.matches && devices.parentNode === workbar) get('#mode').before(devices)
-    if (!spacious.matches && devices.parentNode !== workbar) workbar.append(devices)
+    const compactPro = professional && landscape.matches && !wideHeader.matches
+    const deviceRow = compactPro && (view.live || replay) ? support : spacious.matches && !compactPro ? top : workbar
+    if (devices.parentNode !== deviceRow) {
+      if (deviceRow === top) chartFocus.before(devices)
+      else deviceRow.append(devices)
+    }
+    if (showClock && shortcuts.parentNode !== top) (deviceRow === top ? devices : chartFocus).before(shortcuts)
+    if (!showClock && shortcuts.parentNode === top) top.after(shortcuts)
     if (showClock && statusTime.parentNode !== shortcuts) shortcuts.prepend(statusTime)
     if (!showClock && statusTime.parentNode === shortcuts) get('#recipe').after(statusTime)
     if (telemetry && milestonesRow.parentNode !== shortcuts) workbar.before(milestonesRow)
-    if (!telemetry && milestonesRow.parentNode === shortcuts) get('.workflow').before(milestonesRow)
+    else if (replay && milestonesRow.parentNode !== stageHeader) get('#draftCount').before(milestonesRow)
+    else if (!telemetry && !replay && milestonesRow.parentNode !== workflow.parentNode) workflow.before(milestonesRow)
     shortcuts.classList.toggle('telemetry',telemetry)
     const stageEditor = editing && view.selected >= 0
-    const hideBusy = gateway.dispensing && !telemetry && (!gateway.demo || view.layout === 'pro')
+    const hideBusy = gateway.dispensing && !telemetry && (!gateway.demo || professional)
     shortcuts.toggleAttribute('hidden',!ghost && (stageEditor || hideBusy))
   }
   let expanded = false
@@ -490,10 +515,20 @@ export function studio(options) {
     const aux = gateway.dispensing && !gateway.brewing
     const {layout} = view
     attribute(screen,'data-layout',layout)
+    chartFocus.toggleAttribute('hidden',layout !== 'pro' || editing || aux)
+    if (chartFocus.hidden || !view.live && chartOverride === false) chartOverride = null
+    const autoFocus = preferences.focus && view.live && !editing
+    const focused = chartOverride ?? autoFocus
+    const chartExpanded = layout === 'pro' && focused
+    screen.classList.toggle('chart-focus',chartExpanded)
+    attribute(chartFocus,'aria-expanded',chartExpanded)
+    const chartLabel = (chartExpanded ? t('缩小') : t('放大')) + ' · ' + t('图表曲线')
+    attribute(chartFocus,'aria-label',chartLabel)
+    attribute(chartFocus,'title',chartLabel)
     if (layout !== 'classic' || aux) expanded = false
     screen.classList.toggle('cup-expanded',expanded)
     attribute(cup,'aria-pressed',expanded)
-    screen.classList.toggle('focused',preferences.focus && view.live && !editing)
+    screen.classList.toggle('focused',autoFocus && focused)
     screen.classList.toggle('brewing',view.live)
     screen.classList.toggle('inspecting',view.inspector)
     const recap = get('#recap')
@@ -508,7 +543,7 @@ export function studio(options) {
     slots.toggleAttribute('hidden',editing || busy)
     get('.dock').classList.toggle('dispensing', gateway.canStop)
     get('#tools').toggleAttribute('hidden',editing || gateway.canStop)
-    arrangeHeader(view,editing)
+    arrangeHeader(view,editing,focused)
     shortcuts.classList.toggle('solo',slots.hidden)
     get('#demo').toggleAttribute('hidden',!gateway.demo && gateway.fresh)
     put(get('#demo'),gateway.demo ? t('演示 · 退出') : t('离线演示'))
