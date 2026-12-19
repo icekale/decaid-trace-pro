@@ -79,6 +79,7 @@ export default {
   "请填写 HTTPS 根地址，去掉凭据、参数和接口路径。": "Indica la URL base HTTPS sin credenciales, parámetros ni ruta del endpoint.",
   "请手动核对本杯读数。": "Revisa los valores manualmente.",
   "请核对临时令牌。": "Revisa el token temporal.",
+  "请核对临时令牌和服务的跨域权限。": "Revisa el token temporal y los permisos de acceso entre orígenes del servicio.",
   "请核对服务和协议。": "Revisa el servicio y el protocolo.",
   "请核对模型名称。": "Revisa el nombre del modelo.",
   "请求受限，请核对额度或稍后重试。": "Solicitud limitada. Revisa la cuota o inténtalo más tarde.",

@@ -539,6 +539,34 @@ test('local extraction keeps manually corrected fields on reparse and across int
   assert.deepEqual(writes,[])
 })
 
+test('dictation prefills only current readings and removes stale guesses when the note is reinterpreted',async t=>{
+  const {history}=sampleHistory()
+  const {get,advance,writes}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  sheetButton('语音记一笔').click()
+  const extract=phrase=>{
+    edit(get('.voice-note'),phrase)
+    sheetButton('提取信息').click()
+    return ['grind','rpm','roast'].map(key=>get('[data-observation='+key+']').value)
+  }
+  for (const phrase of ['建議刻度調到四點一','準備把刻度調到四點一','這杯刻度調到四點一會怎樣','这杯浅中烘焙']) {
+    assert.deepEqual(extract(phrase),['','',''],phrase)
+  }
+  assert.deepEqual(extract('这杯刻度12，然后调到11，转速900，深烘焙'),['11','900','dark'])
+  edit(get('[data-observation=rpm]'),'810')
+  assert.deepEqual(extract('这杯刻度一样，转速800，浅中烘焙'),['','810',''])
+  sheetButton('撤销提取').click()
+  assert.equal(get('[data-observation=grind]').value,'11')
+  assert.equal(get('[data-observation=rpm]').value,'810')
+  assert.deepEqual(extract('刻度四點三零'),['4.30','810',''])
+  sheetButton('保存本机补记').click()
+  assert.deepEqual(extract('建議刻度調到四點一'),['4.30','810',''])
+  assert.deepEqual(writes,[])
+})
+
 test('manual review, local questions and a separate audio service handle the Android file picker and delayed transcription',async t=>{
   const {get,brew,advance,visibility,writes}=await page(t,{platform:'android',preferences:{autoStock:false,autoReview:false}})
   brew('note')
@@ -655,6 +683,26 @@ for (const language of ['zh','en']) test('8.4 to 6 bar reviews keep the library 
     sheetButton(language==='en'?'Analysis center':'分析中心').click()
     await advance()
   }
+})
+
+test('profile filters disambiguate a translated library title from an identical custom title',async t=>{
+  const {history,host}=sampleHistory()
+  host.shots[0].workflow.profile.title='综合压力方案'
+  host.shots[1].workflow.profile.title='Best overall pressure profile'
+  const {get,advance}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  sheetButton('分析中心').click()
+  await advance()
+  const filter=get('.brew-fields select')
+  const labels=[...filter.options].map(option=>option.textContent)
+  assert.equal(new Set(labels).size,3)
+  assert.ok(labels.some(label=>label.includes('Best overall pressure profile')))
+  choose(filter,'综合压力方案')
+  assert.equal(document.querySelectorAll('.brew-row').length,1)
+  assert.match(get('.brew-row').textContent,/26 s/)
+  choose(filter,'Best overall pressure profile')
+  assert.match(get('.brew-row').textContent,/28 s/)
 })
 
 test('batch roast filters support five levels and custom labels stay local until a standard roast is confirmed',async t=>{

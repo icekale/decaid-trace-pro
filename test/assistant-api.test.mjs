@@ -82,6 +82,20 @@ test('send once without cookies, redirects, referrers or leaking provider error 
   assert.equal(send.mock.calls.length,1)
 })
 
+test('an access denial can be a provider browser restriction and never echoes the response body',async t=>{
+  for (const status of [401,403]) {
+    const send=t.mock.method(globalThis,'fetch',async()=>Response.json({message:'private-marker'},{status}))
+    await assert.rejects(sendRequest(messageRequest(claude,'question'),'temporary',new AbortController()),error=>{
+      assert.equal(error.status,status)
+      assert.match(error.message,/临时令牌/)
+      assert.match(error.message,/跨域权限/)
+      assert.doesNotMatch(error.message,/private-marker/)
+      return true
+    })
+    send.mock.restore()
+  }
+})
+
 test('oversized responses and late data after a timeout do not reach the view',async t=>{
   const request=messageRequest(openai,'question')
   const large=Response.json({output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'x'.repeat(600000)}]}]})

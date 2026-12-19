@@ -122,7 +122,7 @@ export async function sendRequest(request,token,controller) {
       mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'})
     if (!response.ok) {
       let message = t('请核对服务和协议。')
-      if ([401,403].includes(response.status)) message=t('请核对临时令牌。')
+      if ([401,403].includes(response.status)) message=t('请核对临时令牌和服务的跨域权限。')
       if (response.status===429) message=t('请求受限，请核对额度或稍后重试。')
       throw Object.assign(Error('HTTP '+response.status+' · '+message),{status:response.status})
     }

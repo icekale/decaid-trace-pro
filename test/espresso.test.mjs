@@ -299,6 +299,8 @@ test('spoken observations distinguish past, plans, uncertainty, roast names and 
   }
   assert.equal(spokenFields('中度烘焙 V3，满意想复现').roast,undefined)
   assert.equal(spokenFields('满意，想复现').taste,undefined)
+  assert.deepEqual(spokenFields('想复现，流速正好，入口醇厚'),{speed:'right'})
+  assert.deepEqual(spokenFields('今天刻度十一，流速比昨天快'),{grind:'11',speed:'fast'})
   assert.equal(spokenFields('感觉不快，转速没动').rpm,undefined)
 })
 
@@ -316,6 +318,75 @@ test('spoken readings keep traditional decimals and the final value of explicit 
     '轉速八百轉改成','轉速八百轉調高','转速900 rpm 改高一点','刻度12调到11？','刻度四點二改成四點一嗎']) {
     assert.deepEqual(spokenFields(phrase),{},phrase)
   }
+})
+
+test('dictation skips suggestions, negation and questions in both Chinese scripts',()=>{
+  for (const phrase of [
+    '建議刻度調到四點一','準備把刻度調到四點一','想讓刻度調到四點一','這杯刻度調到四點一會怎樣',
+    '這杯刻度調到四點一會怎麼樣','別用刻度四點三','並非刻度四點三','應該刻度四點一','考慮試刻度四點三',
+    '幾號刻度，是刻度四嗎','刻度12號','建议这杯刻度调到四点一','建議這杯刻度調到四點一',
+    '是否要把刻度調到四點一','如果這杯刻度是四點三','計畫把轉速調到一千轉','別用九百轉',
+    '建議用淺烘焙，刻度四點一','下一杯改成刻度十一，轉速八百轉','請把刻度調成四點三','下回用刻度四點三',
+    '請問用刻度十二可以嗎','推薦刻度四點二','如果調到刻度十二呢','建议把转速提到八百转',
+    '我想要刻度四点一','想提问，刻度四点二','要用刻度21','约刻度21','預計用刻度四點二','假設刻度四點三',
+    '以後用刻度四點三','我會選刻度四點三','建議，今天用刻度四點一','我想問問，刻度四點二','试一下刻度四点二',
+    '可以用刻度四点一','要把刻度調到四點一','提議先用刻度十二','應否用刻度十二','需要刻度四点一','这包豆昨天用刻度十二'
+  ]) assert.deepEqual(spokenFields(phrase),{},phrase)
+  assert.deepEqual(spokenFields('建議刻度四點三，實際用了刻度四點二，轉速九百轉'),{grind:'4.2',rpm:'900'})
+  assert.deepEqual(spokenFields('上次是刻度四點三，現在刻度四點二'),{grind:'4.2'})
+})
+
+test('linked corrections use the last explicit setting and discard unresolved changes',()=>{
+  for (const phrase of [
+    '这杯刻度12，然后调到11','这杯刻度12，接着调到11','刻度12，后来改成11','刻度12，改11','刻度12往细调到11',
+    '刻度12，然後往細調到11','刻度12後來又換成11','刻度12，之後改成十三，最後調回了十一','刻度12 调到 11',
+    '刻度12，但是后来调成11','刻度12，然後我把它改到11','刻度12，後來調回11了','刻度十二，调细到十一'
+  ]) assert.deepEqual(spokenFields(phrase),{grind:'11'},phrase)
+  assert.deepEqual(spokenFields('刻度七點五，然後調到七點四零，轉速八百轉，接著改成九百轉'),{grind:'7.40',rpm:'900'})
+  for (const phrase of ['刻度12，然后调到','刻度12，接着调细了一格','刻度12，後來改成多少忘了','刻度12，后来改成11还是10',
+    '刻度12，然后调到11吗','刻度12，之后又改了','刻度12往细调了一点','轉速八百轉，接著改高了一百轉',
+    '转速九百往细调到十一','刻度十二，调高到九百','刻度十二，往高调到九百转','刻度12，往细调1']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+  assert.deepEqual(spokenFields('刻度12，后来转速改成900转'),{grind:'12',rpm:'900'})
+  assert.deepEqual(spokenFields('刻度12，下一杯调到11'),{grind:'12'})
+  assert.deepEqual(spokenFields('刻度12，后来温度调到93度，转速800'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('转速九百，调细到十一'),{grind:'11'})
+  assert.deepEqual(spokenFields('转速从八百转调高到了九百转，刻度从十调细到九'),{grind:'9',rpm:'900'})
+  assert.deepEqual(spokenFields('转速九百，接着往低调到了八百转'),{rpm:'800'})
+  assert.deepEqual(spokenFields('这杯刻度十二，转速八百转，味道还想再调一下'),{grind:'12',rpm:'800',taste:'adjust'})
+  assert.deepEqual(spokenFields('昨天刻度十二，今天刻度十五，中途又調回十二，轉速八百'),{grind:'12',rpm:'800'})
+  for (const phrase of ['刻度12，流速快了，后来调到11','刻度12，调整一阵后换成11','刻度12，然后改成11，或者10',
+    '刻度12.3、12.5之间','刻度12，或者13','刻度12，后来又改过，记不清了','刻度12，疑似11',
+    '刻度12，还是用11','刻度12，后来是11','刻度12，最后11','刻度12，可能十一','刻度12，然后变成11',
+    '刻度12，中间磨细一格','刻度12，記不太清','刻度12，再往细磨一格','刻度12，后来磨细到11',
+    '原本刻度十二，萃取之前调回十一']) {
+    assert.equal(spokenFields(phrase).grind,undefined,phrase)
+  }
+})
+
+test('a digit at the start of a word is not a standalone grinder reading',()=>{
+  for (const phrase of ['这杯刻度一样','这杯刻度一直是12','这杯刻度一开始是12','这杯刻度两次都是12',
+    '這杯刻度一樣','刻度一模一样','刻度一共调了三次','刻度一会儿再记','刻度十几','刻度二十多','刻度12左右',
+    '转速一样','轉速一開始是800','刻度一点也没动','研磨细了两格','转速提高了一百转','刻度十几转速八九百左右']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+  assert.deepEqual(spokenFields('这杯刻度一样，转速800'),{rpm:'800'})
+  assert.deepEqual(spokenFields('刻度一，转速两千转'),{grind:'1',rpm:'2000'})
+  assert.deepEqual(spokenFields('今天刻度十二转速九百味道还行流速偏快'),{grind:'12',rpm:'900',taste:'ok',speed:'fast'})
+  assert.deepEqual(spokenFields('這杯刻度十三轉速八百中深烘焙流速偏慢'),{grind:'13',rpm:'800',roast:'medium-dark',speed:'slow'})
+  assert.deepEqual(spokenFields('這杯刻度十三轉速八百轉淺中烘焙'),{grind:'13',rpm:'800'})
+  assert.deepEqual(spokenFields('研磨刻度4.20，转速900，一直没调过'),{grind:'4.20',rpm:'900'})
+})
+
+test('custom roast names and ranges never match an isolated suffix of the label',()=>{
+  for (const name of ['浅中烘焙','淺中烘焙','深中烘焙','浅到中烘','淺至中度烘焙','中浅到中深烘焙','中偏深烘焙',
+    '極深烘焙','中度烘焙或者浅烘焙','超浅烘','浅烘到中烘','very dark roast']) {
+    assert.equal(roastLevel(name),'',name)
+    assert.equal(spokenFields('这杯'+name).roast,undefined,name)
+  }
+  assert.deepEqual(spokenFields('這杯淺中烘焙，刻度十二，八百轉'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('这包豆子是中浅烘焙，刻度十二'),{roast:'medium-light',grind:'12'})
 })
 
 test('five roast levels round-trip without leaking free text or treating profile names as roast observations',()=>{

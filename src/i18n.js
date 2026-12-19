@@ -84,6 +84,7 @@ const english = {
   "请填写 HTTPS 根地址，去掉凭据、参数和接口路径。": "Enter an HTTPS base URL without credentials, parameters or an endpoint suffix.",
   "请手动核对本杯读数。": "Check this shot’s readings manually.",
   "请核对临时令牌。": "Check the temporary token.",
+  "请核对临时令牌和服务的跨域权限。": "Check the temporary token and the service’s cross-origin permissions.",
   "请核对服务和协议。": "Check the service and protocol.",
   "请核对模型名称。": "Check the model name.",
   "请求受限，请核对额度或稍后重试。": "Request limited. Check your quota or try again later.",

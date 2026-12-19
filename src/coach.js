@@ -176,7 +176,10 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
   button(tools,t('提取信息'),()=>{
     if (!form.isConnected) return
     const values=spokenFields(text.value)
-    for (const key of manual) delete values[key]
+    for (const [key,input] of Object.entries(inputs)) {
+      if (manual.has(key)) delete values[key]
+      else if (input.value && key!=='text') values[key] ??= ''
+    }
     if (!Object.keys(values).length) {
       message.textContent=t('请手动核对本杯读数。')
       return
@@ -238,6 +241,11 @@ function chartRows(ui,panel,state,back,openShot,compare,summaryFor) {
     if (row.profile) profiles.set(row.profile,row.title)
     if (row.roast && !roasts.has(row.roast)) roasts.set(row.roast,row.roast)
     if (row.batch) batches.set(row.batch,row.name)
+  }
+  const counts=new Map()
+  for (const title of profiles.values()) counts.set(title,(counts.get(title) || 0)+1)
+  for (const [key,title] of profiles) {
+    if (counts.get(title)>1 && title!==key) profiles.set(key,title+' · '+key)
   }
   const profile=selectField(ui,filters,t('曲线名称'),Object.fromEntries(profiles))
   const roast=selectField(ui,filters,t('烘焙程度'),Object.fromEntries(roasts))
