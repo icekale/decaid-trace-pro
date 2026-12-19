@@ -555,6 +555,10 @@ test('dictation prefills only current readings and removes stale guesses when th
   for (const phrase of ['建議刻度調到四點一','準備把刻度調到四點一','這杯刻度調到四點一會怎樣','这杯浅中烘焙']) {
     assert.deepEqual(extract(phrase),['','',''],phrase)
   }
+  assert.deepEqual(extract('刻度12，转速800'),['12','800',''])
+  assert.deepEqual(extract('刻度12，转速800，然后900转'),['12','',''])
+  assert.deepEqual(extract('刻度12，最后用的是11，转速900'),['','900',''])
+  assert.deepEqual(extract('下一次刻度调到四点一，转速八百'),['','',''])
   assert.deepEqual(extract('这杯刻度12，然后调到11，转速900，深烘焙'),['11','900','dark'])
   edit(get('[data-observation=rpm]'),'810')
   assert.deepEqual(extract('这杯刻度一样，转速800，浅中烘焙'),['','810',''])
@@ -698,6 +702,8 @@ test('profile filters disambiguate a translated library title from an identical 
   const labels=[...filter.options].map(option=>option.textContent)
   assert.equal(new Set(labels).size,3)
   assert.ok(labels.some(label=>label.includes('Best overall pressure profile')))
+  const titles=[...document.querySelectorAll('.brew-open strong')].map(item=>item.textContent)
+  assert.equal(titles.filter(title=>title.includes('Best overall pressure profile')).length,1)
   choose(filter,'综合压力方案')
   assert.equal(document.querySelectorAll('.brew-row').length,1)
   assert.match(get('.brew-row').textContent,/26 s/)

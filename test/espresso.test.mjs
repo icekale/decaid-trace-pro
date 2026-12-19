@@ -365,6 +365,69 @@ test('linked corrections use the last explicit setting and discard unresolved ch
   }
 })
 
+test('only statements about the current shot can supply a dial or motor setting',()=>{
+  for (const phrase of ['下一次刻度调到四点一','下一次刻度調到四點一','下一次用刻度四点一','下一回刻度四点一',
+    '我会把刻度调到四点一','我會把刻度調到四點一','该把刻度调到四点一了','該把刻度調到四點一了',
+    '应当把刻度调到四点一','得把刻度调到四点一','等会儿把刻度调到四点一','待會刻度調到四點一',
+    '回头把刻度调到四点一','最好用刻度四点一','若刻度调到四点一','目标刻度四点一','明早刻度四点一',
+    '后天刻度四点一','下一回，轉速九百轉','回頭，刻度四點二，九百轉','目標轉速八百轉','下次再用刻度十一',
+    '酌情把刻度调到十二','能否用十，甚至刻度十一','例如转速九百转','某款磨豆机推荐的刻度十二',
+    '目标是刻度四点一，转速900','下一个杯子刻度四点一，转速900']) {
+    assert.deepEqual(spokenFields(phrase),{},phrase)
+  }
+  assert.deepEqual(spokenFields('今天刻度十二，八百转，下一次刻度十一，转速九百'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('上一次刻度十二，這杯刻度十三，轉速八百轉，流速有點兒快'),{grind:'13',rpm:'800',speed:'fast'})
+  assert.deepEqual(spokenFields('下一回转速八百，这杯用的是刻度四点二零，转速九百'),{grind:'4.20',rpm:'900'})
+  assert.deepEqual(spokenFields('我的研磨刻度是12，磨豆机转速900转'),{grind:'12',rpm:'900'})
+  assert.deepEqual(spokenFields('这杯刻度4.20，九百转每分钟，味道还行'),{grind:'4.20',rpm:'900',taste:'ok'})
+  assert.deepEqual(spokenFields('目标水温93，刻度十二，转速八百转'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('上一次刻度十二，剛才刻度十一，轉速八百'),{grind:'11',rpm:'800'})
+})
+
+test('a later unlabelled reading invalidates an earlier setting independently of the correction verb',()=>{
+  for (const suffix of ['后来用了11','後來用了11','最后用的是11','最后定在11','后来设成11','实际是11',
+    '更正为11','后面用11','接下来11','后来变到11','最终用了11','后来拧到11','实际上是十一点五',
+    '纠正一下，是十一','应该是十一才对','后来用了11流速偏慢','實際用了十一，轉速八百轉',
+    '其实到了11啊','后面用了十一磨的','后来重新设在11才是','不是这个数，是11呀']) {
+    assert.equal(spokenFields('刻度12，'+suffix).grind,undefined,suffix)
+  }
+  assert.deepEqual(spokenFields('刻度12，转速800，后来用了11'),{})
+  assert.deepEqual(spokenFields('刻度12，转速800，刻度后来设成11'),{rpm:'800'})
+  assert.deepEqual(spokenFields('刻度4.20，转速八百，后来调到4.10'),{})
+  assert.deepEqual(spokenFields('刻度12，转速800，后来调到11'),{})
+  assert.deepEqual(spokenFields('刻度12，转速800，后来调高到900'),{grind:'12',rpm:'900'})
+  assert.deepEqual(spokenFields('刻度12，转速800，后来调到900转'),{grind:'12',rpm:'900'})
+  assert.deepEqual(spokenFields('转速800，后来调到900'),{rpm:'900'})
+  assert.deepEqual(spokenFields('刻度12，后来温度93，压力8.4，18克粉，萃取28秒，液重34克，转速八百转'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('刻度12，转速800，水温调到93，进水是2.1，杯流1.6，时间28'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('这次刻度十二，九百转，压力从八点四降到六，粉量18g，34秒，36克，流速快了一点'),
+    {grind:'12',rpm:'900',speed:'fast'})
+  assert.deepEqual(spokenFields('刻度十二，转速八百，口感一般般'),{grind:'12',rpm:'800',taste:'ok'})
+  assert.equal(spokenFields('刻度十二，流速快了所以最后用了十一').grind,undefined)
+  assert.equal(spokenFields('刻度12，流速快了之后才改到11').grind,undefined)
+  assert.deepEqual(spokenFields('刻度12，转速800，流速快了就加了一百转'),{grind:'12',speed:'fast'})
+  assert.deepEqual(spokenFields('刻度12，转速800，研磨度调细了一格'),{rpm:'800'})
+  assert.deepEqual(spokenFields('刻度12，转速800，调整了压力到8.4bar'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('刻度12，转速800，中度烘焙V3，口感还行，再来一杯'),{grind:'12',rpm:'800',taste:'ok'})
+  assert.deepEqual(spokenFields('刻度12，后来调到了11，转速八百转'),{grind:'11',rpm:'800'})
+})
+
+test('a second RPM or a relative speed change invalidates only the previous RPM',()=>{
+  for (const phrase of ['转速800，然后900转','转速800，后来900转','转速八百，最后用了九百转','转速八百，提高了一百转',
+    '轉速八百，後來九百轉','转速800，后来用900转','八百转，后来九百转','转速800，后来是900转',
+    '转速800，最后900rpm','这杯八百转，最后用了九百转','转速800，900转','转速八百，提高了100 RPM',
+    '转速800，后来900转每分钟','转速八百，后来九百','转速八百，降了一百转，感觉流速稍快',
+    '转速800，转速提高了一百转','转速八百，转速最后定在九百','转速800，转速加了100rpm']) {
+    const result=spokenFields('刻度四点一零，'+phrase)
+    assert.equal(result.rpm,undefined,phrase)
+    if (phrase!=='转速八百，后来九百') assert.equal(result.grind,'4.10',phrase)
+  }
+  assert.deepEqual(spokenFields('转速800，刻度十二，最终用的900转'),{grind:'12'})
+  assert.deepEqual(spokenFields('转速800，刻度十二，明天用900转'),{grind:'12',rpm:'800'})
+  assert.deepEqual(spokenFields('刻度十二，转速八百转，后来改到九百转'),{grind:'12',rpm:'900'})
+  assert.deepEqual(spokenFields('今天刻度12，800转，昨天是900转，明早准备加100转'),{grind:'12',rpm:'800'})
+})
+
 test('a digit at the start of a word is not a standalone grinder reading',()=>{
   for (const phrase of ['这杯刻度一样','这杯刻度一直是12','这杯刻度一开始是12','这杯刻度两次都是12',
     '這杯刻度一樣','刻度一模一样','刻度一共调了三次','刻度一会儿再记','刻度十几','刻度二十多','刻度12左右',

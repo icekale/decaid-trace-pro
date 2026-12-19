@@ -321,7 +321,7 @@ function chartRows(ui,panel,state,back,openShot,compare,summaryFor) {
       const {id,facts,observation}=row
       const line=append('div','',chart,'brew-row')
       const view=button(line,'',()=>openShot(id,false,'',null,back),'brew-open')
-      append('strong',join([seconds(facts.duration),row.title,!row.included && t('已排除')]),view)
+      append('strong',join([seconds(facts.duration),profiles.get(row.profile) || row.title,!row.included && t('已排除')]),view)
       append('small',join([row.date,row.name,roasts.get(row.roast),row.setting,tasteLabels()[observation.taste],speedLabels()[observation.speed]]),view)
       if (row.included) {
         const bar=append('span','',view,'brew-bar')
