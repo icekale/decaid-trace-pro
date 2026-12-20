@@ -50,15 +50,17 @@ export function shotPreview(ui,row,shot,colors) {
   }
 }
 
-export function graph(canvas, shots, channel, offsets, cursor) {
+export function graph(canvas, shots, channel, offsets, cursor, {layers,window,phases=[]}={}) {
   const width = canvas.width
   const height = canvas.height
   const pen = canvas.getContext('2d')
   const styles = getComputedStyle(canvas)
   const color = name=>styles.getPropertyValue('--'+name).trim()
   const left = 88
-  const right = width-48
-  const top = 38
+  const flowUnits = [layers?.includes('inlet') && 'mL/s',layers?.includes('outlet') && 'g/s'].filter(Boolean).join(' · ')
+  const dual = !!flowUnits && layers.includes('pressure')
+  const right = width-(dual?88:48)
+  const top = layers ? 70 : 38
   const bottom = height-62
   const shift = index=>offsets?.[index] ?? 0
   const start = Math.min(...shots.map((shot,i)=>-shift(i)))
@@ -67,29 +69,67 @@ export function graph(canvas, shots, channel, offsets, cursor) {
   const x = time=>end===start ? (left+right)/2 : left+(right-left)*(time-start)/(end-start)
   let min = channel === 'temperature' ? Infinity : 0
   let max = -Infinity
+  let flowMax = 0
   const combined = channel==='combined'
-  const curves = combined ? ['pressure','inlet','outlet'] : [channel]
+  const curves = layers || (combined ? ['pressure','inlet','outlet'] : [channel])
   for (const shot of shots) for (const point of shot.points) {
     for (const key of curves) {
       if (!Number.isFinite(point[key])) continue
       min = Math.min(min,point[key])
-      max = Math.max(max,point[key])
+      if (dual && key!=='pressure') flowMax = Math.max(flowMax,point[key])
+      else max = Math.max(max,point[key])
     }
   }
   min = Number.isFinite(min) ? Math.floor(min) : 0
   max = Math.max(min+1,Math.ceil(max))
-  const y = value=>bottom-(bottom-top)*(value-min)/(max-min)
+  flowMax = Math.max(min+1,Math.ceil(flowMax))
+  const y = (value,key='pressure')=>bottom-(bottom-top)*(value-min)/((dual && key!=='pressure'?flowMax:max)-min)
   pen.fillStyle = color('paper')
   pen.fillRect(0,0,width,height)
+  if (window) {
+    pen.save()
+    pen.globalAlpha=.15
+    pen.fillStyle=color('outlet')
+    pen.fillRect(x(window.from),top,x(window.to)-x(window.from),bottom-top)
+    pen.restore()
+  }
+  if (layers) {
+    pen.font = '25px Inter, sans-serif'
+    pen.textAlign='left'
+    pen.fillStyle=color(layers.includes('pressure')?'pressure':'soft')
+    pen.fillText(layers.includes('pressure')?'bar':flowUnits,12,31,150)
+    if (dual) {
+      pen.textAlign='right'
+      pen.fillStyle=color('soft')
+      pen.fillText(flowUnits,width-12,31,150)
+    }
+    pen.textAlign='center'
+    for (const phase of phases) {
+      const from=x(phase.from),to=x(phase.to)
+      const selected=cursor>=phase.from && cursor<phase.to
+      pen.fillStyle=color(selected?'ink':'muted')
+      pen.fillRect(from+2,top-9,Math.max(0,to-from-4),selected?5:2)
+      const labelStart=Math.max(from,layers.includes('pressure')?left:168)
+      const labelEnd=Math.min(to,dual?width-168:right)
+      if (labelEnd-labelStart>78) pen.fillText(phase.name,(labelStart+labelEnd)/2,35,labelEnd-labelStart-8)
+    }
+  }
   pen.font = '27px Inter, sans-serif'
   pen.fillStyle = color('soft')
   pen.lineWidth = 2
   for (let i=0;i<=4;i++) {
     const value = min+(max-min)*i/4
     const time = start+(end-start)*i/4
+    if (dual) {
+      pen.textAlign = 'left'
+      pen.fillStyle = color('soft')
+      pen.fillText(one(min+(flowMax-min)*i/4),right+12,y(value)+9,width-right-17)
+    }
     pen.textAlign = 'right'
+    if (layers?.includes('pressure')) pen.fillStyle = color('pressure')
     pen.fillText(one(value),left-12,y(value)+9,left-17)
     pen.textAlign = 'center'
+    pen.fillStyle = color('soft')
     if (end!==start || i===0) pen.fillText(one(time)+'s',x(time),bottom+42,96)
     pen.strokeStyle = color('line')
     pen.beginPath()
@@ -115,8 +155,8 @@ export function graph(canvas, shots, channel, offsets, cursor) {
       const value = point[key]
       if (!Number.isFinite(value)) { connected = false; continue }
       const horizontal = x(point.time-shift(index))
-      if (connected && !point.gap) pen.lineTo(horizontal,y(value))
-      else pen.moveTo(horizontal,y(value))
+      if (connected && !point.gap) pen.lineTo(horizontal,y(value,key))
+      else pen.moveTo(horizontal,y(value,key))
       connected = true
     }
     pen.stroke()
@@ -125,7 +165,7 @@ export function graph(canvas, shots, channel, offsets, cursor) {
     const value = seriesAt(shot,cursor,shift(index))?.[key]
     if (Number.isFinite(value)) {
       pen.beginPath()
-      pen.arc(x(cursor),y(value),9,0,Math.PI*2)
+      pen.arc(x(cursor),y(value,key),9,0,Math.PI*2)
       pen.fill()
     }
   }
@@ -141,7 +181,7 @@ function measuredChannels(shot,labels) {
   return Object.keys(labels).filter(key=>shot.points.some(point=>Number.isFinite(point[key])))
 }
 
-function timeline(ui,panel,label,draw) {
+export function timeline(ui,panel,label,draw) {
   const plot = ui.append('canvas','',panel,'pair-chart')
   plot.width = 1040
   plot.height = 400
@@ -156,8 +196,9 @@ function timeline(ui,panel,label,draw) {
     position = clamp(time,bounds.start,bounds.end)
     ui.attribute(range,'min',bounds.start)
     ui.attribute(range,'max',bounds.end)
+    range.step=bounds.step || '.01'
     if (+range.value !== position) range.value = position
-    ui.attribute(range,'aria-valuetext',pretty(position)+' s')
+    ui.attribute(range,'aria-valuetext',bounds.label || pretty(position)+' s')
   }
   function seek(event) {
     const area = plot.getBoundingClientRect()
