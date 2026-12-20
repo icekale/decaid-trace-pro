@@ -26,7 +26,7 @@ export function layoutChoices(parent,{append,gateway,preferences,update},onSelec
   }
 }
 
-export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, bell }) {
+export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, dial, bell }) {
   const modes = { tracking: t('跟踪'), disabled: t('关闭'), full: t('完整') }
   const powerModes = { disabled: t('保持现状'), displayOff: t('关闭秤屏幕'), disconnect: t('断开电子秤') }
   const channels = { inlet: t('进水流量'), outlet: t('杯中流速'), temperature: t('水温'), weight: t('液重') }
@@ -35,7 +35,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
   menu.setAttribute('aria-label', t('设置分类'))
   const content = append('section', '', layout, 'settings-content')
   const pages = new Map([
-    [t('界面与读数'), appearance], [t('曲线显示'), chart], [t('萃取与秤'), extraction], [t('设备连接'), devices], [t('关于与帮助'), about]
+    [t('界面与读数'), appearance], [t('曲线显示'), chart], [t('萃取与秤'), extraction], [t('设备连接'), devices], [t('AI 调豆助手'), coaching], [t('关于与帮助'), about]
   ])
   let modified = false
   let saving = false
@@ -110,6 +110,30 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     storageWarning.hidden = true
   }
 
+  function coaching() {
+    localNotice()
+    const controls=group(t('AI 调豆助手'))
+    option(controls,'dialEnabled',t('启用调豆助手'),preferences.dialEnabled,null,(_,enabled)=>{
+      const saved=update({dialEnabled:enabled})
+      refresh()
+      storageWarning.hidden=saved
+    },t('本机分析曲线。在线问答需预览并确认发送。'))
+    const home=localOption(controls,'dialHome',t('在首页显示 AI 调豆'))
+    const review=localOption(controls,'autoReview',t('保存后自动复盘'))
+    const links=group(t('调豆准备'))
+    action(links,t('AI 调豆'),()=>dial.show())
+    action(links,t('个人记忆'),()=>dial.show('memory'),t('使用节奏'))
+    action(links,t('磨豆机'),()=>dial.show('grinders'))
+    action(links,t('在线服务设置'),()=>dial.show('service'))
+    if (!gateway.demo) action(group(t('调豆数据')),t('备份与导入'),()=>dial.show('transfer'))
+    function refresh() {
+      home.querySelector('input').disabled=review.querySelector('input').disabled=!preferences.dialEnabled
+      links.hidden=!preferences.dialEnabled
+      links.previousElementSibling.hidden=links.hidden
+    }
+    refresh()
+  }
+
   function appearance() {
     const display = group(t('显示偏好'))
     option(display, 'language', t('语言'), preferences.language, { auto: t('跟随系统'), ...languageNames }, (_, language) => {
@@ -124,7 +148,7 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     const readings = group(t('本杯读数'))
     localOption(readings, 'precision', t('压力与流量精度'), { 1: t('一位小数'), 2: t('两位小数') })
     localOption(readings, 'review', t('萃取后自动回看'), null, t('保留本杯曲线到下次萃取。关闭后可点「上杯曲线」回看。'))
-    localOption(readings, 'autoReview', t('保存后自动复盘'), null, t('在本机分析，在萃取总结中查看。'))
+    if (preferences.dialEnabled) localOption(readings, 'autoReview', t('保存后自动复盘'), null, t('在本机分析，在萃取总结中查看。'))
     localOption(readings,'focus',t('萃取时自动专注'),null,t('萃取时放大图表，保留停止和警示。'))
     const stock = group(t('豆子库存'))
     localOption(stock,'lowStock',t('低库存提醒'),Object.fromEntries([0,36,54,72,90,180].map(g=>[g,g ? g+' g' : t('关闭')])))

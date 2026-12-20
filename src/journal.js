@@ -38,8 +38,8 @@ export function journal(ui) {
   const bestKey = 'trace-pro:best'
   const best = new Map()
   const coach = shotCoach(ui,date,shot,compare)
-  function compare(a,b,back=list) {
-    compareShots(ui,a,b,comparison,back,coach,back===list?t('返回历史'):t('分析中心'))
+  function compare(a,b,back=list,backLabel) {
+    compareShots(ui,a,b,comparison,back,ui.preferences.dialEnabled?coach:null,backLabel || (back===list?t('返回历史'):t('分析中心')))
   }
   try {
     if (!gateway.demo) {
@@ -50,8 +50,10 @@ export function journal(ui) {
   function protectedShots() {
     const ids = new Set([...best.values(),ui.reference(),ui.recorder.shotId,...ui.editedShots()])
     if (!gateway.demo) {
-      ids.add(localStorage.getItem('trace-pro:reference'))
-      for (const [,shotId] of JSON.parse(localStorage.getItem(bestKey) || '[]')) ids.add(shotId)
+      for (const prefix of ['trace-pro','trace-pro-ai']) {
+        ids.add(localStorage.getItem(prefix+':reference'))
+        for (const [,shotId] of JSON.parse(localStorage.getItem(prefix+':best') || '[]')) ids.add(shotId)
+      }
     }
     return ids
   }
@@ -276,6 +278,7 @@ export function journal(ui) {
     })
     favorites.setAttribute('aria-pressed',!!filters.best)
     button(actions,t('萃取统计'),()=>trends(ui,list))
+    if (!pick && ui.preferences.dialEnabled) button(actions,t('AI 调豆'),()=>coach.dial.show('memory'))
     if (!pick) button(actions,t('自动清理'),()=>cleanup.setup(list))
     if (pick) button(actions,t('取消对比'),()=>{pick=null;list()})
     if (ui.reference?.() || ui.ghost()) button(actions,t('移除参考曲线'),()=>{setGhost(null);close()})
@@ -376,14 +379,15 @@ export function journal(ui) {
       refresh()
     })
     const download = button(bar,t('导出所选'),()=>exportSelected(selected))
-    const analyzeSelected = button(bar,t('分析所选'),()=>coach.dashboard([...selected.keys()],()=>showHistory(selected),true))
+    const analyzeSelected = ui.preferences.dialEnabled && button(bar,t('分析所选'),()=>coach.dashboard([...selected.keys()],()=>showHistory(selected),true))
     button(bar,t('取消'),list)
     const remove = button(bar,t('删除'),()=>confirmDelete(selected),'delete-shots')
     function refresh() {
       count.textContent = t('已选 {n} 杯',{n:selected.size})
       all.disabled = !rows.size
       all.textContent = rows.size && allSelected() ? t('取消全选本页') : t('全选本页')
-      analyzeSelected.disabled = download.disabled = remove.disabled = !selected.size
+      if (analyzeSelected) analyzeSelected.disabled = !selected.size
+      download.disabled = remove.disabled = !selected.size
       for (const [record,row] of rows) row.setAttribute('aria-pressed',selected.has(record.id))
     }
     refresh()
@@ -507,7 +511,7 @@ export function journal(ui) {
       }
       wait.textContent = page.items.length ? (offset+1)+'–'+(offset+page.items.length)+' / '+countLabel(page.total,'杯') : t('暂无记录。')
       if (!selection && !pick && page.items.length) {
-        button(panel.querySelector('.filters'),t('分析中心'),()=>coach.dashboard(page.items.map(row=>row.id),list))
+        if (ui.preferences.dialEnabled) button(panel.querySelector('.filters'),t('分析中心'),()=>coach.dashboard(page.items.map(row=>row.id),list))
       }
       const stats = []
       for (const record of page.items) {
@@ -578,7 +582,8 @@ export function journal(ui) {
     if (initial != null) group.children[initial].click()
   }
 
-  async function shot(shotId,recap=false,stockMessage='',initialFeedback=null,back=list) {
+  async function shot(shotId,recap=false,stockMessage='',initialFeedback=null,back=list,backLabel) {
+    if (back!==list) pick=null
     if (recap) { pick=null; filters={}; offset=0 }
     const panel = sheet('record',recap ? t('萃取总结') : t('萃取详情'))
     if (!panel) return
@@ -586,7 +591,7 @@ export function journal(ui) {
     const goBack = ()=>back(data,batch)
     if (stockMessage) append('p',stockMessage,panel)
     if (recap) button(panel,t('收起'),close)
-    else button(panel,back===list?t('返回历史'):t('分析中心'),goBack)
+    else button(panel,backLabel || (back===list?t('返回历史'):t('分析中心')),goBack)
     try {
       const path = 'shots/'+id(shotId)
       const record = await request(path)
@@ -727,6 +732,6 @@ export function journal(ui) {
     best.clear()
     for (const [bean,shot] of entries) best.set(bean,shot)
   }
-  return { beans, history, shot, comparison, snapshot:()=>[...best], restore, checkCleanup:cleanup.check,
+  return { dial:coach.dial, beans, history, shot, comparison, snapshot:()=>[...best], restore, checkCleanup:cleanup.check,
     resetReview:coach.resetReview, savedRecord:coach.savedRecord, autoReview:coach.autoReview }
 }

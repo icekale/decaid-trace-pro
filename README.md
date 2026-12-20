@@ -1,8 +1,22 @@
 # Trace Pro for Decaid
 
-We recommend **[installing via GitHub Release](#install-and-try-it)** so you can update Trace Pro directly in Decaid under **Skins → gear menu → Check for updates**.
+Use **GitHub Branch** with `preview` for the unified beta or **[GitHub Release](#install-and-try-it)** for stable builds. Both support **Skins → gear menu → Check for updates** in Decaid.
 
 [简体中文说明](README.zh-CN.md)　·　[Manual install (v0.103.3 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.3/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+
+## Try the unified v0.104.0-beta.1
+
+Open **Skins → gear → Install skin → GitHub Branch** in Decaid. Use `icekale/decaid-trace-pro` for Repository and `preview` for Branch. Use **Check for updates** for subsequent builds. GitHub Release and `main` track stable versions. [Prerelease notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.0-beta.1)
+
+- **Existing Trace Pro installations** use the same `trace-pro` ID. Back up favorites and bookmarks before switching sources. Enable the home button under **Settings → AI dial-in assistant**. Fresh installs show it by default.
+- **Standalone Trace Pro AI users** can keep both skins installed. Disable automatic cleanup in Trace Pro AI and save a JSON copy under **Settings → Display → Export dial-in data** in v0.1.0-alpha.2. In the unified skin open **Settings → AI dial-in assistant → Backup and import**. Choose **Read Trace Pro AI on this device** in the same browser, select a JSON file, or paste the backup and tap **Preview import**. Review the counts and conflicts, then select **Confirm import**. Keep the original installation and backup until you verify the results.
+- **Merge behavior** matches people and grinders by ID. Plans follow the recipe, grinder version and batch or bag. Notes use shot IDs and are read only for matching timestamps. Local values take priority. After an import writes data, review and re-enable automatic cleanup under History. Decaid supplies shot history, profiles and inventory. Use **Back up to Decaid** for display preferences, favorites and best-shot marks.
+
+All four layouts support **AI dial-in**. In **Personal log**, choose a drinker and cadence. One shot a day prioritizes a comparable favorite, while consecutive tests prioritize the previous comparable shot. Set up each grinder's burrs, calibration, finer direction, step and RPM, then confirm the actual setting during review. Curve analysis runs locally. Optional online questions support OpenAI, DeepSeek, Claude and custom relays. You can save the service URL, protocol and model. Tokens last for the current panel only.
+
+## Brewing layouts
+
+The animation and screenshots below show earlier releases. The unified version adds a dial-in switch in Settings.
 
 Trace Pro is an espresso skin for Decaid. Track time and yield on the twin dials in **Minimal** or watch the glass fill in **Classic**. In **Pro**, overlay a favorite shot and adjust the pressure and flow curves for your next one.
 
@@ -378,7 +392,7 @@ In this example, first drop arrived **0.8 s earlier** and peak pressure rose **2
 
 Tap the current layout name while idle to open the four previews. The check mark shows your selection. The picker closes when brewing starts. Trace Pro remembers your layout on this device independently of the light, dark or system theme. New installations and reset settings use **Pro**. Editing opens the full-width Pro chart. The sun or moon beside **Settings** changes the theme in one tap.
 
-- **Daybreak**. Check the current profile, dose, target yield, brew temperature and maximum time against the sunrise. Tap the numbers to edit the recipe. During a shot, follow the stages, chart, yield gauge and brew ratio. **Replay chart** keeps the live timer, yield and **Stop** available. **Edit next shot** opens a draft you can apply once the machine is idle. With automatic replay enabled, a completed shot shows a summary and **Brew again**. Taste feedback appears once the saved record matches this shot. Choose a response, review your notes and save them in the recap.
+- **Daybreak**. Check the current profile, dose, target yield, brew temperature and maximum time against the sunrise. Tap the numbers to edit the recipe. During a shot, follow the stages, chart, yield gauge and brew ratio. Tap **Replay chart** in the header or a milestone below the chart to review a moment. The timer and yield stay live, and **Stop** remains available. **Edit next shot** opens a draft you can apply once the machine is idle. With automatic replay enabled, a completed shot shows a summary and **Brew again**. Taste feedback appears once the saved record matches this shot. Choose a response, review your notes and save them in the recap.
 
 - **Pro**. On wide screens the default layout groups the active pressure or inlet flow reading with its target and deviation. Hiding or reordering readings takes precedence over this grouping. Tap a reading with an eye icon to toggle its trace without hiding the value. Before brewing, the chart labels pressure and inlet flow targets where space allows. During a shot, the strip above the chart and the stage card highlight the same stage. A reading of **4.9 / 5 s** means that 4.9 seconds separate the first and latest samples in a stage with a 5-second limit. In replay the stage times follow the cursor. The crosshair shows measured pressure or inlet flow for the selected sample. When the channel is hidden or the sample is missing, the cursor shows time alone.
 - **Classic**. Before brewing, check the recipe’s maximum time and target yield by the glass and the scale weight in the footer. During a shot, the large digits show elapsed time and net yield. Set a dose to see the brew ratio. The brass arc and percentage track progress toward the dashed line. A check appears at the goal. Turning off stop by weight hides the target markings. The stream and ripples in the crema follow cup flow and stay still with reduced motion enabled. Tap the glass to enlarge it and tap again to shrink it. Tablets keep the chart in view. On phones the glass fills the chart area. Custom colors in **Chart** take precedence over the Classic palette.

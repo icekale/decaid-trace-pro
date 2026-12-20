@@ -248,7 +248,6 @@ const backgrounds = new WeakMap()
 const chartSpacing = {
   classic: {stage:1.05,top:2.5,bottom:2.22,time:1.05},
   professional: {stage:.94,top:2.18,bottom:1.9,time:1.03},
-  roomy: {stage:1,top:2.65,bottom:2.35,time:.94},
   compact: {stage:.62,top:2.14,bottom:1.85,time:.52}
 }
 
@@ -260,8 +259,7 @@ export function drawGraph(canvas, scene) {
   const { extent, levelMax, tempLow, tempHigh, weightMax, timeline, markers, tick } = scales(scene)
   const daybreak = scene.layout === 'daybreak'
   const classic = scene.layout === 'classic'
-  const professional = scene.layout === 'pro'
-  const pro = professional || daybreak
+  const pro = scene.layout === 'pro' || daybreak
   const compact = width < 550
   const size = compact ? 12 : clamp(width / 76, 13.4, 15)
   const annotation = Math.max(11, size * .9)
@@ -271,8 +269,7 @@ export function drawGraph(canvas, scene) {
   const right = width - inset - size * (layers.has('weight') ? weightMax >= 100 ? 3.1 : 2.5 : 1.55)
   if (right <= left) return null
   const spacious = (pro || classic) && height >= 170
-  const spacing = classic ? chartSpacing.classic : professional ? chartSpacing.professional :
-    spacious ? chartSpacing.roomy : chartSpacing.compact
+  const spacing = classic ? chartSpacing.classic : pro ? chartSpacing.professional : chartSpacing.compact
   const top = size * spacing.top
   const bottom = Math.max(top + 30, height - size * spacing.bottom)
   const baseline = height - size * spacing.time
@@ -317,7 +314,7 @@ export function drawGraph(canvas, scene) {
     if (pro) {
       for (let moment=0; moment<=extent; moment+=stepSize) {
         const x = timeAt(moment)
-        segment(x,top,x,bottom,grid+(professional ? '80' : 'a6'),unit)
+        segment(x,top,x,bottom,grid+'80',unit)
         segment(x,bottom,x,bottom+4*unit,muted,unit)
       }
     }
@@ -428,7 +425,7 @@ export function drawGraph(canvas, scene) {
     let start = null
     const shade = key === 'pressure' ? context.createLinearGradient(0, top, 0, bottom) : null
     if (shade) {
-      shade.addColorStop(0, tint + (daybreak ? '8c' : axis ? '18' : '21'))
+      shade.addColorStop(0, tint + (daybreak ? '60' : axis ? '18' : '21'))
       shade.addColorStop(1, tint + '02')
     }
     function finish(last) {
@@ -576,7 +573,7 @@ export function drawGraph(canvas, scene) {
   trace('inlet', 'inlet', levelAt, 2.06)
   trace('outlet', 'outlet', levelAt, 2.18)
   context.globalAlpha = tuning ? .72 : 1
-  trace('pressure', 'pressure', levelAt, professional ? 3.55 : 3.18)
+  trace('pressure', 'pressure', levelAt, pro ? 3.55 : 3.18)
   trace('inlet', 'target', levelAt, 1.95, [4.6, 5.5], true)
   trace('target', 'target', levelAt, 1.95, [5.6, 4.5], false)
   if (!points.length || live) planned(timeline, false)

@@ -4,7 +4,7 @@
 #daybreak {
   --charcoal:#141716; --rice:#faf6eb; --coal:#151716; --warm:#efeada; --orange:#ff632c; --rule:#aaa99f;
   --gutter:clamp(16px,3.6vw,60px); --serif:Georgia,'Songti SC','Noto Serif CJK SC','SimSun','Yu Mincho','Batang',serif;
-  --type:clamp(15px,1.75vw,25px); --head:clamp(64px,11.5vh,110px);
+  --type:clamp(15px,1.65vw,25px); --head:clamp(56px,9.5vh,94px);
   display:grid; grid-template-columns:minmax(0,1fr); position:relative; color:var(--coal);
   min-height:calc(var(--visible) - env(safe-area-inset-top)); padding-bottom:env(safe-area-inset-bottom); font-size:var(--type);
 }
@@ -12,14 +12,14 @@
 #dayTools #tune span:first-of-type,#daybreak .foot #tune .day-only { display:inline }
 #daybreak .foot #tune span:first-of-type { display:none }
 #daybreak em { font-size:.43em; font-weight:480; font-style:normal; margin-left:.25em; letter-spacing:0 }
-#dayHead,#dayNav,.day-brand,#dayMachine,#dayHead #devices,#dayBeans,.day-byline,#dayShelf,#dayTools,#dayReview,.day-finished,
-#dayStageRow,#dayFeedback { display:flex; align-items:center }
+#dayHead,#dayNav,.day-brand,#dayHead #devices,#dayBeans,.day-byline,#dayShelf,#dayTools,#dayReview,.day-finished,
+#dayFeedback { display:flex; align-items:center }
 #dayHead { margin:0 var(--gutter); height:var(--head); border-bottom:1px solid var(--rule); gap:1.65vw; z-index:1 }
 .day-brand { font:400 clamp(20px,2.45vw,39px)/1 Inter,sans-serif; letter-spacing:-.05em; white-space:nowrap; flex:none }
 .day-brand strong { font-weight:825; margin-right:.23em }
 .day-brand svg { fill:var(--orange); width:1.35em; height:1.2em; margin-right:.4em }
-#dayMachine { font-size:.94em; gap:.65em; padding-left:1.6vw; border-left:1px solid var(--rule); font-weight:550; overflow:hidden; text-overflow:ellipsis }
-#dayMachine:before { content:''; display:block; width:.55em; height:.55em; flex:none; border-radius:100%; background:#357345 }
+#dayMachine { display:block; font-size:.94em; white-space:nowrap; padding-left:1.6vw; border-left:1px solid var(--rule); font-weight:550; overflow:hidden; text-overflow:ellipsis }
+#dayMachine:before { content:''; display:inline-block; width:.55em; height:.55em; margin-right:.65em; vertical-align:.1em; border-radius:100%; background:#357345 }
 [data-status=offline] #dayMachine:before,[data-status=sleeping] #dayMachine:before { background:#8c867e }
 #dayHead #demoBadge { order:1; color:inherit; background:none; border-color:currentColor; font-size:clamp(11px,1.05vw,14px) }
 #dayHead #devices { order:2; gap:2vw; font-size:.8em; font-weight:500; line-height:1.3; color:inherit; margin-left:auto; padding:0 }
@@ -49,12 +49,12 @@
 .day-scene:before {
   content:''; position:absolute; inset:0; z-index:-1; background:url('./dawn.webp') center bottom/100% 100% no-repeat;
 }
-.day-copy { width:53%; padding-top:clamp(12px,5.8vh,76px); flex:1; display:flex; flex-direction:column; align-items:start; gap:clamp(4px,1.6vh,20px) }
+.day-copy { width:53%; padding-top:clamp(12px,4vh,58px); flex:1; display:flex; flex-direction:column; align-items:start; gap:clamp(4px,1vh,15px) }
 .day-byline { font-size:clamp(12px,1.38vw,20px); line-height:1.4; font-weight:620; gap:1.4em; letter-spacing:.15em; text-transform:uppercase; max-width:100% }
 #dayState { display:flex; align-items:center; gap:1.35em; flex:none; color:#545750 }
 #dayState:after { content:''; background:currentColor; width:3.3em; height:1px }
 #dayOrigin,#dayName,#dayGrind,#dayBeans #beans,#dayDetails,#dayResultTitle,#dayLiveTitle,#dayStage { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#dayTitle { width:max-content; max-width:100%; font-size:clamp(28px,min(11.45vw,17vh,calc(37vw / var(--letters))),176px); font-family:var(--serif); font-weight:750; letter-spacing:-.055em; line-height:1.24 }
+#dayTitle { width:max-content; max-width:100%; font-size:clamp(28px,min(10.5vw,15vh,calc(37vw / var(--letters))),160px); font-family:var(--serif); font-weight:700; letter-spacing:-.035em; line-height:1.2 }
 #dayTitle #profiles { height:auto; border-radius:0; gap:1.35vw; font:inherit; color:inherit; padding:0; background:none }
 #dayName { white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2 }
 #dayTitle #profiles i { margin:0 0 0 1vw; color:inherit; width:1.76em; height:1.76em; border-radius:100%; border:1.5px solid currentColor; font-size:clamp(18px,2.4vw,38px) }
@@ -81,7 +81,8 @@
 #dayShelf #shortcuts #demo { max-width:12em }
 #daybreak #dayShelf #about { font-size:.85em; border:none; background:none; color:inherit }
 #dayBrew { display:grid; grid-template-columns:1fr 23%; align-items:center; margin-inline:var(--gutter); padding-block:clamp(12px,2.5vh,36px); border-bottom:1px solid #414640 }
-#dayRecipe { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; font-size:clamp(26px,5vw,80px); line-height:1.06; letter-spacing:-.055em }
+#dayRecipe { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; font-size:clamp(26px,4.7vw,76px); line-height:1.18; letter-spacing:-.035em }
+#dayRecipe b,.day-totals b { font-weight:580 }
 #dayRecipe span { margin-right:2.5vw; border-right:1px solid #414640 }
 #dayRecipe span:last-child { border:none }
 #dayRecipe small,#dayResult small { display:block; font-size:var(--type); letter-spacing:0; font-weight:500; margin-bottom:.55em; color:#c5c7bf; white-space:normal; overflow-wrap:anywhere; line-height:1.25 }
@@ -90,7 +91,7 @@
 #daybreak #action { min-width:0; width:100%; padding:6px 1vw; text-align:center; white-space:normal; font-weight:675; line-height:1.15; letter-spacing:0; gap:.48em; border-radius:100px; overflow-wrap:anywhere }
 #dayBrew #action { background:var(--orange); color:var(--coal); height:clamp(60px,14.4vh,140px); font-size:clamp(18px,2.42vw,37px) }
 #daybreak #action:not(.stop):disabled { opacity:1; font-size:clamp(14px,1.55vw,22px); background:#373b38; color:#e0dfd7 }
-#dayTools { padding:clamp(6px,3.6vh,44px) 0; margin-inline:var(--gutter); gap:2vw }
+#dayTools { padding:clamp(6px,2.3vh,32px) 0; margin-inline:var(--gutter); gap:2vw }
 #dayTools #tools { padding:0; flex:1; gap:.6vw }
 #dayTools #tools button,#dayTools #tune { border:0; border-radius:8px; color:var(--rice); background:none; box-shadow:none; padding:5px; margin:0; display:flex; align-items:center; justify-content:center; font-size:clamp(14px,1.8vw,28px); gap:.52em; font-weight:520; white-space:normal; line-height:1.15; text-align:center }
 #dayTools #tools button:before { width:1.35em; height:1.35em }
@@ -109,27 +110,29 @@
   --warningInk:#ffe2a6; --warningBg:#532808; --reference:#e0efff; --blueBg:#1c3a4d;
 }
 [data-daybreak=live] #daybreak {
-  --rule:#444842; --gutter:clamp(14px,3.4vw,52px); --head:clamp(52px,10.8vh,100px);
-  background:#111515; color:var(--rice); grid-template-columns:minmax(0,1fr) 28.5%; grid-template-rows:auto 1fr auto;
+  --rule:#444842; --gutter:clamp(14px,2.4vw,42px); --head:clamp(50px,8.4vh,78px);
+  background:#111515; color:var(--rice); grid-template-columns:minmax(0,1fr) 26%; grid-template-rows:auto 1fr auto;
 }
 [data-daybreak=live] #dayHead { grid-area:1/1 }
+[data-daybreak=live] .day-brand { font-size:clamp(17px,1.9vw,32px) }
+[data-daybreak=live] #dayMachine { font-size:clamp(12px,1.35vw,20px) }
 [data-daybreak=live] #dayMachine:before { background:#b9e876 }
 [data-daybreak=live][data-status=offline] #dayMachine:before { background:#ff805c }
 [data-daybreak=live] #dayNav,#dayClock .state,#dayStages .stage-times:not(.with-draft):not(.overflowing),
 #dayStages .stage-times h2,#dayStages #planTime,#dayStages #contextLine,#dayStages .stage-kind,#dayStages .phase-foot,
-#dayStages .phase-info .value,#dayStages .ordinal,#dayStages .phase:not(.current) .estimate { display:none }
-[data-daybreak=live] #dayLiveTitle { display:block; order:2; margin-left:auto; font-weight:560; max-width:45% }
+#dayStages .phase-info .value,#dayStages .ordinal,#dayStages .phase:not(.current) .phase-info { display:none }
+[data-daybreak=live] #dayLiveTitle { display:block; order:2; margin-left:auto; font-size:.92em; font-weight:560; max-width:40% }
 [data-daybreak=live] #dayNotice { grid-area:3/1; background:#181d1d }
 #dayLive { grid-area:2/1; display:flex; flex-direction:column; min-width:0 }
-.day-timing { display:grid; grid-template-columns:38% minmax(0,1fr); margin:clamp(9px,2.2vh,25px) var(--gutter) 0; align-items:center }
-#dayTimeLabel { display:block; color:var(--muted); font-weight:500 }
+.day-timing { display:grid; grid-template-columns:29% minmax(0,1fr); margin:clamp(7px,1.4vh,16px) var(--gutter) .5vh; align-items:center }
+#dayTimeLabel { display:block; color:var(--muted); font-size:clamp(13px,1.4vw,21px); font-weight:510 }
 #dayClock .status-time { display:block; margin:0 }
-#dayClock time { display:block; font-size:clamp(46px,min(8vw,12vh),130px); letter-spacing:-.065em; line-height:1.1; text-align:start; margin-left:-.04em }
-#dayClock.long time { font-size:clamp(36px,min(6vw,10vh),92px) }
+#dayClock time { display:block; font-size:clamp(42px,min(6.25vw,9.6vh),105px); letter-spacing:-.045em; line-height:1.16; text-align:start; margin-left:-.04em }
+#dayClock.long time { font-size:clamp(32px,min(5vw,8.5vh),90px) }
 #dayClock time small { font-size:.34em; letter-spacing:0; color:var(--soft) }
-#dayStageRow { justify-content:space-between; gap:5px; color:#ff8856; font-weight:590 }
+#dayStage { color:var(--tint); font-weight:600; line-height:1.35; margin-bottom:5px }
 #dayReplay { font-weight:560; padding:4px 1em; border-radius:32px; font-size:clamp(13px,1.5vw,23px); flex:none; min-width:44px }
-#dayStages #dayReplay { color:var(--rice); border:1px solid #616660; background:#212725 }
+#dayHead #dayReplay { order:3; color:var(--rice); font-size:clamp(12px,1.32vw,19px); padding:0 .75em; background:#212725; border:1px solid #555c57 }
 #dayStages .workflow { height:auto; padding:0; margin:0; gap:3px }
 #dayStages .stage-times { order:1; height:auto; gap:8px; min-height:0; overflow:auto; scrollbar-width:none }
 #dayStages #phases { display:flex; padding:0; margin:0; height:auto; min-height:0; gap:.6vw; flex-flow:row nowrap; border:0; overflow:auto; scrollbar-width:none }
@@ -141,21 +144,21 @@
   content:''; height:clamp(4px,.5vw,8px); position:absolute; top:0; left:0; border-radius:8px; background:#474a45; width:100%;
 }
 #dayStages .phase.completed:before { background:#c1bfb2 }
-#dayStages .phase.current:after { width:var(--progress); background:var(--orange) }
-#dayStages .phase-line { flex:1; width:auto; justify-content:start }
-#dayStages .phase-info { width:auto; flex:none }
-#dayStages .phase-line strong,#dayStages .phase-info .estimate { color:inherit; font-size:clamp(12px,1.48vw,23px); font-weight:520; min-width:0 }
-#dayStages .phase.current .phase-line strong { color:#ff8856 }
+#dayStages .phase.current:after { width:var(--progress); background:var(--step) }
+#dayStages .phase-line { flex:1; min-width:0; width:auto; justify-content:start }
+#dayStages .phase-info { width:auto; flex:none; padding-right:.45vw }
+#dayStages .phase-line strong,#dayStages .phase-info .estimate { color:inherit; font-size:clamp(12px,1.3vw,20px); font-weight:520; min-width:0 }
+#dayStages .phase.current .phase-line strong { color:var(--step) }
 #dayStages #phases .current { min-width:min(45%,16vw); color:var(--rice) }
 #dayStages #empty { font-size:var(--caption); white-space:normal; min-height:40px }
-#dayLive #plot { flex:1 0 auto; min-height:clamp(165px,24vh,330px); height:0; width:auto; margin:0 1.8vw }
+#dayLive #plot { flex:1 0 auto; min-height:clamp(165px,24vh,330px); max-height:none; height:0; width:auto; margin:0 1vw }
 #dayLive #milestones { min-height:44px; padding:0 var(--gutter); text-align:left; font-size:clamp(12px,1.18vw,18px); overflow-x:auto; white-space:nowrap }
-#dayLive #milestones button { font-size:inherit }
+#dayLive #milestones button { font-size:inherit; text-align:center }
 #dayLive .numbers {
-  display:grid; grid-template-columns:repeat(var(--metrics),minmax(0,1fr)); padding:2.2vh 1.4vw; gap:0; height:auto;
+  display:grid; grid-template-columns:repeat(var(--metrics),minmax(0,1fr)); padding:1.25vh 1vw; gap:0; height:auto;
   background:#181d1d; border-top:1px solid #383e3c; align-items:stretch; margin:0; border-radius:0;
 }
-#dayLive .numbers.standard { grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-areas:'pressure inlet outlet temperature' 'goal goal deviation deviation'; row-gap:1.5vh }
+#dayLive .numbers.standard { grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-areas:'pressure inlet outlet temperature' 'goal goal deviation deviation'; row-gap:.8vh }
 #dayLive .numbers.standard .pressure { grid-area:pressure }
 #dayLive .numbers.standard .goal { grid-area:goal }
 #dayLive .numbers.standard .deviation { grid-area:deviation }
@@ -163,9 +166,10 @@
 #dayLive .numbers.standard .outlet { grid-area:outlet }
 #dayLive .numbers.standard .temperature { grid-area:temperature }
 #dayLive .numbers .kpi {
-  padding:.45vw 1.4vw; margin:0; align-items:flex-start; text-align:left; gap:.6vw; justify-content:start;
+  padding:.22vw 1.15vw; margin:0; align-items:flex-start; text-align:left; gap:.32vw; justify-content:start;
   height:auto; border-radius:0; background:none; box-shadow:none; border-right:1px solid #414744;
 }
+#dayLive .numbers button.kpi { min-height:var(--touch) }
 #dayLive .numbers .kpi:last-child { border-right:none }
 #dayLive .numbers .label { font-size:clamp(12px,1.5vw,23px); font-weight:500; color:var(--muted); letter-spacing:0; line-height:1.2; white-space:normal; overflow-wrap:anywhere; gap:.5em; max-width:100% }
 #dayLive .numbers .label:before { width:.5em; height:.5em; border-radius:50%; flex:none }
@@ -173,10 +177,23 @@
 #dayLive .numbers .value { gap:.18em; line-height:1.12; font-size:clamp(16px,2.45vw,40px); letter-spacing:-.035em; flex-wrap:wrap; row-gap:0; justify-content:start }
 #dayLive .numbers.standard .value { font-size:clamp(21px,min(3.56vw,5.8vh),60px) }
 #dayLive .numbers .value small { font-size:clamp(11px,1.37vw,20px); color:var(--muted); letter-spacing:0 }
-#dayLive .numbers.standard .goal,#dayLive .numbers.standard .deviation { flex-direction:row; align-items:center; flex-wrap:wrap; border:none; padding-block:0; gap:.6em }
+#dayLive .numbers.standard .goal,#dayLive .numbers.standard .deviation { flex-direction:row; align-items:center; flex-wrap:wrap; border:none; padding-block:0; gap:.6em; min-height:0 }
 #dayLive .numbers.standard .goal .label,#dayLive .numbers.standard .deviation .label,#dayLive .numbers.standard .goal .value,#dayLive .numbers.standard .deviation .value { font-size:clamp(12px,1.32vw,20px) }
 #dayLive .numbers.standard .goal .label:before { display:none }
-#dayLive .numbers.standard .temp-details { white-space:normal; font-size:var(--caption) }
+#dayLive .numbers.standard .temp-details { white-space:normal; font-size:var(--caption); justify-content:start }
+#dayLive .numbers[data-control=pressure] .pressure .label,#dayLive .numbers[data-control=flow] .inlet .label { color:var(--control-color); font-weight:630 }
+#dayLive .numbers .value b { font-weight:590 }
+@media (min-width:900px) {
+  #dayLive .numbers.standard {
+    grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,2.45fr);
+    grid-template-areas:'pressure pressure inlet inlet outlet outlet temperature' 'goal goal goal deviation deviation deviation temperature';
+  }
+  #dayLive .numbers.standard .label { font-size:clamp(13px,1.35vw,21px) }
+  #dayLive .numbers.standard .value { font-size:clamp(23px,min(3.15vw,5.3vh),52px) }
+  #dayLive .numbers.standard .goal,#dayLive .numbers.standard .deviation { gap:.25em .5em; line-height:1.3 }
+  #dayLive .numbers.standard .temperature { border-left:1px solid #414744 }
+  #dayLive .numbers.standard .outlet { border-right:0 }
+}
 #dayLive .kpi[aria-pressed=false] { border:1px dashed var(--faint) }
 #dayLive .kpi[aria-pressed=false] .label:before { border:1px solid var(--channel); background:transparent }
 #daybreak .dock {
@@ -184,17 +201,17 @@
   border:none; position:sticky; top:0; bottom:0; max-height:calc(var(--visible) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 #daybreak .dock .foot { display:flex; width:100%; height:100%; flex:1 1 auto; flex-wrap:nowrap; flex-direction:column; gap:0; align-items:stretch; padding:0; border:none; justify-content:start }
-#daybreak .foot .weight,#daybreak .foot .summary,#daybreak .foot #tune,#daybreak .foot .shot-state { margin:0 3vw; max-width:none; width:auto; padding:0 }
+#daybreak .foot .weight,#daybreak .foot .summary,#daybreak .foot #tune,#daybreak .foot .shot-state { margin:0 2.35vw; max-width:none; width:auto; padding:0 }
 #daybreak .foot .weight { flex:none; justify-content:flex-start; gap:0; background:none; color:inherit; border-radius:0; border-width:0; border-bottom:1px solid #bbb8ac }
 #daybreak .foot .weight[aria-pressed=false] { outline:1px dashed currentColor }
 #daybreak .foot .weight .label { display:flex; width:100%; max-width:none; justify-content:start; height:var(--head); font-size:var(--type); font-weight:600; color:inherit; gap:.6em; border-bottom:1px solid #aaa99e; white-space:normal }
 #daybreak .weight .label:before { display:none }
 #daybreak .weight .label:after { display:block; color:inherit; width:1.15em; height:1.15em; margin-left:auto }
-#daybreak .foot .weight .value { font-size:clamp(44px,min(7.8vw,12.3vh),120px); color:inherit; letter-spacing:-.065em; gap:.12em; padding-block:clamp(8px,2.3vh,28px) }
+#daybreak .foot .weight .value { font-size:clamp(42px,min(7.25vw,11.8vh),117px); color:inherit; letter-spacing:-.045em; gap:.12em; padding-block:clamp(8px,2vh,24px) }
 #daybreak .foot .weight.long .value { font-size:clamp(30px,5.25vw,90px) }
 #daybreak .foot .weight b { font-weight:595 }
 #daybreak .foot .weight .value small { font-size:.34em; color:inherit }
-#daybreak .foot .summary { flex:1 1 auto; display:grid; min-height:0; grid-template-columns:32% minmax(0,1fr); grid-template-rows:auto 1fr 1fr; gap:1.2vh 2.65vw; padding:2.25vh 0; border-bottom:1px solid #bbb8ac }
+#daybreak .foot .summary { flex:1 1 auto; display:grid; min-height:0; grid-template-columns:27% minmax(0,1fr); grid-template-rows:auto 1fr 1fr; gap:1.2vh 2.1vw; padding:2.25vh 0; border-bottom:1px solid #bbb8ac }
 #daybreak .weight-hint { display:contents }
 #daybreak #yield { grid-area:1/1/2/3; font-size:var(--type); color:#585950; padding-right:4em; white-space:normal }
 #daybreak #dayPercent { grid-area:1/1/2/3; display:block; text-align:right; font-size:var(--type); color:var(--coal); font-weight:640 }
@@ -206,8 +223,8 @@
     repeating-linear-gradient(0deg,#332e2459 0 2px,transparent 2px 16.67%) left/45% 100% no-repeat,
     linear-gradient(to top,var(--orange) var(--yield),transparent var(--yield));
 }
-#daybreak .summary .scale:after { top:auto; bottom:var(--yield); left:-8%; width:130%; height:3px; border-radius:0; box-shadow:none; background:var(--coal); transform:translateY(50%) }
-#daybreak #remaining { grid-area:2/2; align-self:center; color:var(--coal); font-size:clamp(16px,2.42vw,38px); font-weight:560; line-height:1.35; text-wrap:balance }
+#daybreak .summary .scale:after { top:auto; bottom:var(--yield); left:-5px; width:calc(100% + 10px); height:3px; border-radius:0; box-shadow:none; background:var(--coal); transform:translateY(50%) }
+#daybreak #remaining { grid-area:2/2; align-self:center; color:var(--coal); font-size:clamp(16px,2.25vw,36px); font-weight:590; line-height:1.32; white-space:normal; text-wrap:balance; overflow-wrap:anywhere }
 #daybreak .day-ratio { grid-area:3/2; display:flex; flex-direction:column; justify-content:center; border-top:1px solid #bbb8ac; font-size:clamp(18px,2.45vw,38px) }
 #daybreak .day-ratio small { font-size:var(--type); color:#585950 }
 #daybreak.alert .summary #yield { padding-right:0 }
@@ -224,12 +241,14 @@
 
 [data-daybreak=done] #daybreak { grid-template-columns:51.5% minmax(0,1fr); grid-template-rows:auto 1fr auto; background:linear-gradient(135deg,#f4f2ea,#e9e4d5); padding:0 }
 [data-daybreak=done] #dayHead { grid-area:1/1; gap:1vw }
+[data-daybreak=done] .day-brand { font-size:clamp(16px,1.7vw,30px) }
+[data-daybreak=done] #dayNav #layout { font-size:clamp(13px,1.2vw,18px); padding-inline:.65em }
 [data-daybreak=done] #dayMachine { display:none }
 [data-daybreak=done] #dayNav { margin-left:auto }
 [data-daybreak=done] #daybreak #dayNotice { grid-area:3/1; background:none; color:inherit; padding-bottom:env(safe-area-inset-bottom) }
 [data-daybreak=done] #dayNotice .warn #hint { color:#9b2c1d }
 [data-daybreak=done] #dayNotice #verify { color:#184970 }
-#dayResult { grid-area:2/1; display:flex; flex-direction:column; justify-content:space-evenly; gap:1.4vh; margin:0 var(--gutter); padding:1.6vh 0 }
+#dayResult { grid-area:2/1; display:flex; flex-direction:column; justify-content:space-evenly; gap:1vh; margin:0 var(--gutter); padding:1.25vh 0 }
 .day-finished { justify-content:space-between; white-space:normal; gap:6px; font-size:1.05em }
 .day-finished strong { color:#356548; display:flex; align-items:center; gap:.75em; font-weight:620 }
 .day-finished strong:before { content:''; width:.42em; height:.88em; transform:translate(.18em,-.12em) rotate(45deg); border:solid currentColor; border-width:0 2.5px 2.5px 0; margin-right:.18em }
@@ -237,16 +256,16 @@
 #dayResultTitle { font-family:var(--serif); font-size:clamp(27px,min(5vw,calc(41vw / var(--letters))),84px); font-weight:700; letter-spacing:-.035em }
 #dayDetails { margin-top:1.5vh }
 .day-output,.day-totals { display:flex; justify-content:space-between; gap:8px; align-items:baseline }
-.day-output { border-block:1px solid #bdb8a9; border-top-style:dashed; padding:clamp(8px,3vh,40px) 0; font-size:clamp(40px,8.1vw,122px); letter-spacing:-.055em; line-height:1.1 }
+.day-output { border-block:1px solid #bdb8a9; border-top-style:dashed; padding:clamp(8px,2.2vh,35px) 0; font-size:clamp(40px,7.8vw,120px); letter-spacing:-.04em; line-height:1.2 }
 #dayResult small { color:#585950 }
 #dayMass { font-weight:580; margin-left:-.045em }
-.day-output > div+div { color:#356548; font-size:.48em }
+.day-output > div+div { color:#356548; font-size:.48em; text-align:end; letter-spacing:-.025em }
 .day-output > div+div small { margin-bottom:.94em }
 .day-totals { font-size:clamp(20px,3vw,46px); letter-spacing:-.035em }
 .day-totals em { font-size:.55em }
 #dayReview { gap:.4em; flex-wrap:wrap; justify-content:space-between }
-#dayReview button { font-size:clamp(13px,1.35vw,22px); font-weight:550; padding:3px .6em; text-align:center; color:inherit }
-#dayReview #dayReplay { border:1px solid currentColor }
+#dayReview button { font-size:clamp(13px,1.35vw,22px); font-weight:550; padding:3px .6em; text-align:center; color:inherit; border:1px solid var(--rule); border-radius:32px; min-width:44px; white-space:normal; overflow-wrap:anywhere }
+#dayReview #recap { flex:auto }
 #dayResult #action { background:var(--coal); color:var(--rice); height:clamp(52px,10vh,108px); font-size:clamp(19px,2.2vw,35px) }
 #dayCoffee {
   grid-area:1/2/-1/3; display:flex; align-items:end; background:#fa591f; position:relative; isolation:isolate;
@@ -289,7 +308,7 @@
   #dayHead #devices > span:before { width:16px; height:16px }
   #dayHead #devices strong { font-size:1.04em }
   #dayHead #waterHeight,#dayHead #scaleName { font-size:11px }
-  #dayMachine { white-space:nowrap; font-size:13px }
+  #dayMachine { font-size:13px }
   #dayTools #tools button { font-size:clamp(12px,1.9vw,17px); gap:.35em }
   #dayShelf #shortcuts #slots { min-width:max(45vw,320px) }
   #dayShelf #shortcuts button { max-width:25vw }
@@ -305,7 +324,6 @@
   #dayLive .numbers.standard .value { font-size:clamp(18px,3.2vw,28px) }
   #dayLive .numbers.standard .goal,#dayLive .numbers.standard .deviation { gap:.3em }
   #dayLive .numbers .temp-details { display:none }
-  #dayLive .numbers .kpi { min-height:0 }
   #daybreak .foot .weight,#daybreak .foot .summary,#daybreak .foot #tune,#daybreak .foot .shot-state { margin-inline:2vw }
   #daybreak .foot .weight .label { font-size:15px; line-height:1.1 }
   #daybreak .foot .weight .value { font-size:7.75vw }
@@ -313,8 +331,8 @@
   #daybreak .day-ratio { font-size:2.55vw }
   #daybreak .foot #action.stop { font-size:clamp(16px,2.4vw,22px); gap:6px }
   #dayReview { gap:3px }
-  #dayReview button { padding-inline:5px; font-size:12px; white-space:normal; flex:1 }
-  #dayReview #dayReplay { flex:1 }
+  #dayReview button { padding-inline:5px; font-size:12px; flex:1 1 auto }
+  #dayReview #recap { flex:1.5 1 32% }
   #dayFeedback button { font-size:13px; flex:1; padding-inline:.35em }
   #dayFeedback button:first-of-type { flex:1.4 }
   [data-daybreak=done] #dayHead { flex-wrap:wrap; height:auto; min-height:62px; padding:5px 0 }
@@ -330,7 +348,7 @@
   #dayHead { --head:9vh }
   [data-daybreak=done] #daybreak { grid-template-columns:1fr; grid-template-rows:auto auto auto auto }
   #dayResult { grid-area:2/1; margin:0 5vw; gap:1.7vh; padding:2vh 0 }
-  #dayCoffee { grid-area:4/1; min-height:39vh; justify-content:end; align-items:center; padding:1.8vh 5vw }
+  #dayCoffee { grid-area:4/1; min-height:36vh; justify-content:end; align-items:center; padding:1.8vh 5vw }
   #dayCoffee:before { width:58%; background-position:left 46%; background-size:100% auto; -webkit-mask-image:linear-gradient(to right,black 90%,transparent); mask-image:linear-gradient(to right,black 90%,transparent) }
   #dayFeedback { max-width:44%; flex-direction:column; align-items:stretch; text-align:center }
   #dayFeedback strong,#dayFeedback button { flex:auto; font-size:clamp(14px,2.25vw,20px); padding:10px }
@@ -346,8 +364,8 @@
   #daybreak { --head:98px; --gutter:4vw; --type:clamp(12px,3.65vw,16px) }
   #dayHead { flex-wrap:wrap; gap:0; align-content:center; justify-content:space-between; --head:98px }
   .day-brand { font-size:clamp(15px,4.35vw,23px) }
-  #dayMachine { order:4; width:30%; font-size:11px; border:none; padding:0; display:block; text-overflow:ellipsis }
-  #dayMachine:before { display:inline-block; margin-right:4px; vertical-align:.12em }
+  #dayMachine { order:4; width:30%; font-size:11px; border:none; padding:0 }
+  #dayMachine:before { margin-right:4px }
   #dayHead #demoBadge { order:5; font-size:10px; padding:2px; border-radius:4px }
   #dayHead #devices { order:6; gap:2.5vw; flex:none; padding:0; margin-left:auto; font-size:12px }
   #dayHead #devices > span { max-width:31vw; gap:0 .32em }
@@ -382,18 +400,18 @@
   #dayTools #tools { gap:0 }
   #dayTools #tools button,#dayTools #tune { font-size:clamp(11px,3vw,16px); padding-inline:1px; flex-direction:column; gap:6px; justify-content:start; overflow-wrap:anywhere; align-self:stretch }
   #dayTools #tools button:before,#dayTools #tune i { display:block; width:1.5em; height:1.5em }
-  #dayTools #tune { width:15.5% }
+  #dayTools #tune { width:15.5%; min-width:var(--touch) }
   #dayTools #tune i { font-size:1.5em; width:1em; height:1em }
   #dayTools #tools [data-command=tare] { border:0; flex:1.25 }
   [data-daybreak=done] #dayHead { min-height:54px; flex-wrap:nowrap; gap:3px }
   [data-daybreak=done] #dayHead .day-brand { font-size:clamp(13px,3.9vw,21px) }
+  [data-daybreak=done] #dayNav #layout { font-size:12px; padding-inline:6px }
   #dayResult { margin-inline:var(--gutter); padding:1.3vh 0; gap:1.55vh }
   #dayResultTitle { font-size:clamp(21px,min(8.8vw,calc(90vw / var(--letters))),42px) }
   .day-output { font-size:14.8vw }
   .day-totals { font-size:6.25vw }
   #dayResult #action { min-height:50px; width:100% }
   #dayReview button { font-size:12px; padding-inline:1px }
-  #dayReview #recap { flex:1.55 }
   #dayCoffee { min-height:31vh; padding:1.55vh 4vw }
   #dayFeedback { gap:1vh; max-width:42% }
   #dayFeedback button { padding:5px; min-height:44px; font-size:13px }
@@ -411,8 +429,8 @@
   #dayClock time { font-size:clamp(37px,11vw,75px); line-height:1.22 }
   #dayClock.long time { font-size:8vw }
   #dayTimeLabel { font-size:clamp(12px,3.3vw,17px) }
-  #dayStageRow { font-size:clamp(12px,3.35vw,17px); min-height:44px }
-  #dayStages #dayReplay { font-size:12px; padding:3px .7em; white-space:normal; max-width:42%; line-height:1.1; text-align:center }
+  #dayStage { font-size:clamp(12px,3.35vw,17px) }
+  #dayHead #dayReplay { font-size:12px; padding-inline:7px }
   #dayStages .phase-line strong { font-size:12px }
   #dayStages .phase-info { display:none }
   #dayStages #phases .phase,#dayStages #phases .current { min-width:44px; padding:7px 0 0 }
@@ -447,7 +465,7 @@
   #daybreak .foot #action.stop { grid-area:3/2; height:clamp(54px,8.5vh,92px); width:100%; font-size:clamp(18px,5.2vw,32px) }
 }
 @media (max-height:550px) and (min-width:500px) and (orientation:landscape) {
-  [data-daybreak=live] #daybreak { --gutter:2.1vw; --head:44px; grid-template-columns:minmax(0,1fr) 31% }
+  [data-daybreak=live] #daybreak { --gutter:2.1vw; --head:46px; grid-template-columns:minmax(0,1fr) 28% }
   #dayHead .day-brand { font-size:18px }
   #dayHead #dayMachine { font-size:12px }
   #daybreak .foot .summary { padding:1.2vh 0; gap:1vh 1.8vw; grid-template-rows:auto 1fr auto }
@@ -463,11 +481,10 @@
   #dayClock time { font-size:5.9vw }
   #dayStages .phase-info { display:none }
   #dayStages #phases .phase,#dayStages #phases .current { min-width:52px; padding:6px 0 0 }
-  #dayStageRow { height:44px; font-size:13px }
-  #dayStages #dayReplay { font-size:12px; padding:2px 10px; border:0; background:none }
+  #dayStage { font-size:13px }
   #dayLive #plot { min-height:115px }
   #dayLive .numbers.standard { padding-block:3px; row-gap:4px }
-  #dayLive .numbers.standard .kpi { min-height:0; gap:2px; padding-block:0 }
+  #dayLive .numbers.standard .kpi { gap:2px; padding-block:0 }
   #dayLive .numbers.standard .value { font-size:clamp(17px,2.6vw,25px) }
   #dayLive .numbers.standard .label,#dayLive .numbers.standard .value small { font-size:11px }
   #dayLive .numbers.standard .goal .value,#dayLive .numbers.standard .deviation .value { font-size:12px }
@@ -497,6 +514,17 @@
   #dayFeedback button { padding:4px; font-size:12px }
 }
 @media (max-height:420px) and (min-width:500px) and (orientation:landscape) {
+  [data-daybreak=live] #dayHead { height:44px }
+  [data-daybreak=live] #dayMachine { display:none }
+  [data-daybreak=done] #dayHead { gap:4px }
+  [data-daybreak=done] #dayNav #layout { font-size:12px; padding-inline:4px; border:0 }
+  [data-daybreak=done] #dayHead #demoBadge { font-size:10px; padding:2px }
+  .day-timing { margin-block:2px 0 }
+  #dayStage { font-size:12px; margin-bottom:2px }
+  #dayClock time { font-size:clamp(30px,5.5vw,38px) }
+  #dayTimeLabel { font-size:12px }
+  #dayLive .numbers.standard { padding-block:1px; row-gap:2px }
+  #dayLive #milestones { order:1 }
   #daybreak .foot .weight .label { font-size:12px; height:22px }
   #daybreak .foot .weight .value { font-size:clamp(25px,8vh,34px) }
   #daybreak #remaining { font-size:14px }
@@ -517,7 +545,26 @@
   [data-daybreak=live] #dayHead { height:44px }
   #dayLive .numbers.standard { padding-block:3px; row-gap:4px }
 }
-@media (max-width:899px) and (orientation:landscape), (max-width:370px) {
+@media (max-height:550px), (max-height:640px) and (max-width:599px) {
+  #dayHead #dayReplay { border:0; background:none; padding-inline:3px; color:#ff976c }
+}
+@media (max-width:990px), (max-height:550px) and (orientation:landscape) {
+  #dayLive #milestones { text-align:center; padding-inline:1vw }
+  #dayLive #events button { padding-inline:clamp(2px,1.1vw,9px) }
+  #dayLive #events b { display:block; margin:2px 0 0; font-size:12px }
+  #dayLive #milestones [data-compact] { font-size:0 }
+  #dayLive #milestones [data-compact]:before { content:attr(data-compact); font-size:12px }
+  #dayLive #milestones #durations { margin-inline-start:6px; padding-inline-start:9px }
+  #dayLive #durations:before { display:inline-block; max-width:4em; white-space:normal }
+}
+@media (max-width:499px) {
+  [data-daybreak=live] #dayHead .day-brand { font-size:0 }
+  [data-daybreak=live] #dayHead .day-brand svg { width:28px; height:26px }
+  #dayLive #events button:before { display:none }
+  #dayLive #events button small { color:var(--dot) }
+  #dayLive #events button { padding-inline:1px }
+}
+@media (max-width:960px) and (orientation:landscape), (max-width:440px), (max-height:510px) and (orientation:landscape) {
   [data-daybreak=done] #dayHead .day-brand { font-size:0 }
   [data-daybreak=done] #dayHead .day-brand svg { width:28px; height:26px }
 }
@@ -530,9 +577,7 @@
   [data-daybreak=idle] #dayHead #dayNav { flex-basis:calc(100% - 29px) }
 }
 @media (min-width:900px) and (max-width:1100px) and (orientation:landscape) {
-  [data-daybreak=done] #dayHead .day-brand { font-size:17px }
   [data-daybreak=done] #dayHead { gap:.4vw }
-  [data-daybreak=done] #dayNav #layout { font-size:13px }
 }
 @media (min-width:500px) and (max-width:699px) and (orientation:landscape) {
   #dayHead .day-brand { font-size:0 }
@@ -542,11 +587,14 @@
   #dayNav #layout { padding-inline:4px; font-size:12px; border:0 }
   #dayHead #devices > span { max-width:19vw }
   [data-daybreak=done] #dayHead { grid-column:1/-1; border:none; height:46px; min-height:46px }
-  [data-daybreak=done] #dayHead .day-brand { font-size:16px }
+  [data-daybreak=done] #dayHead .day-brand { font-size:15px }
+  [data-daybreak=done] #dayHead .day-brand svg { width:1.35em; height:1.2em }
   [data-daybreak=done] #dayHead #demoBadge { order:1 }
   #dayCoffee { grid-row:2/-1 }
   #dayResult { border-top:1px solid var(--rule) }
   #dayResult .day-totals { font-size:16px }
+  #dayReview button { padding-inline:2px }
+  #dayReview #recap { flex:1.5 1 28% }
   #dayTools #tools button,#dayTools #tune { font-size:12px; padding-inline:2px }
   .day-copy { width:57% }
   #dayStages #phases .phase,#dayStages #phases .current { min-width:44px }

@@ -152,16 +152,22 @@ function windowFacts(points,run,step,from,to,scaleIssue) {
 
 const failedStops = ['error','disconnected','tareUnconfirmed','noScale']
 const stops = ['targetWeight','targetVolume','apiStop','appStop','machineEnded','stoppingBackstop',...failedStops]
+export function espressoProfile(profile) {
+  return !profile?.beverage_type || profile.beverage_type==='espresso'
+}
+
 export function brewFacts(shot) {
   const {record,stats,points,plan,alignment} = shot
   const stop = stops.includes(record.stopReason) ? record.stopReason : null
-  const espresso = !plan.profile.beverage_type || plan.profile.beverage_type==='espresso'
+  const espresso = espressoProfile(plan.profile)
   const family = espresso ? alignment?.family ?? null : null
   const incomplete = !!shot.partial || points.some(p=>p.gap)
-  const scaleIssue = !!shot.scaleIssue
+  const lastNet = stats.net?.[stats.net.length-1]
+  const yieldMismatch = lastNet!=null && stats.netWeight>0 && Math.abs(stats.netWeight-lastNet)>Math.max(5,stats.netWeight*.2)
+  const scaleIssue = !!shot.scaleIssue || yieldMismatch
   const first = !incomplete && !scaleIssue ? stats.first : null
   const facts = {
-    family,stop,inferred:!!alignment?.inferred,conflict:!!alignment?.conflict,incomplete,
+    family,stop,scaleIssue:!!scaleIssue,inferred:!!alignment?.inferred,conflict:!!alignment?.conflict,incomplete,
     usable:espresso && !incomplete && !failedStops.includes(stop) && points.some(p=>p.pouring) && stats.duration>0,
     duration:stats.duration,first,output:first!=null ? stats.output : null,
     dose:shot.dose,measuredDose:record.annotations?.actualDoseWeight>0,weight:stats.netWeight,
@@ -238,14 +244,18 @@ export function compareContext(a,b,left={},right={}) {
   const sameBatch = first.beanBatchId || second.beanBatchId ? !!first.beanBatchId && first.beanBatchId===second.beanBatchId : !!left.bag && left.bag===right.bag
   const recipe=recipeKey(a)
   const sameRecipe = !!recipe && recipe===recipeKey(b)
-  const sameMill = left.mill || right.mill ? !!left.mill && left.mill===right.mill :
+  const sameMill = left.millKey || right.millKey ? !!left.millKey && left.millKey===right.millKey :
+    left.mill || right.mill ? !!left.mill && left.mill===right.mill :
     !!first.grinderId && first.grinderId===second.grinderId && !!first.grinderBurrs && first.grinderBurrs===second.grinderBurrs
   return {sameBatch,sameRecipe,sameMill}
 }
 
 export function grindChange(a,b,left,right) {
   const match = compareContext(a,b,left,right)
-  if (!match.sameBatch || !match.sameRecipe || !match.sameMill || !left.rpm || left.rpm!==right.rpm || left.direction!==right.direction) return null
+  if ((left.drinker || 'self')!==(right.drinker || 'self')) return null
+  if (!match.sameBatch || !match.sameRecipe || !match.sameMill || left.direction!==right.direction) return null
+  const hand=left.millKind==='hand' && right.millKind==='hand'
+  if (!hand && (!left.rpm || left.rpm!==right.rpm)) return null
   if (!['smaller','larger'].includes(left.direction) || ![left.grind,right.grind].every(value=>/^\d+(?:[.,]\d+)?$/.test(value))) return null
   const delta = Number(right.grind.replace(',','.'))-Number(left.grind.replace(',','.'))
   if (!Number.isFinite(delta) || !delta) return null
@@ -264,8 +274,8 @@ export function confirmedFeedback(observation) {
   return result
 }
 
-const fields = ['grind','rpm','bag','mill','direction','roast','speed','taste','excluded','text']
-function observation(data) {
+const fields = ['grind','rpm','bag','mill','direction','roast','speed','taste','excluded','text','drinker','millKey','millKind','plannedGrind','plannedRpm','next','result']
+export function observation(data) {
   const result = {}
   for (const key of fields) {
     const value = data?.[key]

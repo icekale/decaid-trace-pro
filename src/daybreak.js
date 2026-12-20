@@ -32,6 +32,7 @@ export function daybreak(get,put,attribute) {
     root.hidden = !page
     get('#dayIdle').hidden = page!=='idle'
     get('#dayLive').hidden = page!=='live'
+    get('#dayReplay').hidden = page!=='live' && page!=='done'
     get('#dayResult').hidden = get('#dayCoffee').hidden = page!=='done'
     get('#dayFeedback').hidden = get('#daySaved').hidden = true
     get('#dayName').hidden = get('#daySeal').hidden = true

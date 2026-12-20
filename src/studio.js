@@ -6,6 +6,7 @@ import { library } from './library.js'
 import { journal } from './journal.js'
 import { machinePanel, renderMachine } from './machine.js'
 import { analyze } from './analysis.js'
+import { brewFacts } from './espresso.js'
 import { deduct, shotDose, stockSkipReason } from './inventory.js'
 import { clamp, one, reachedGoal, shortName, stageName } from './recipe.js'
 import { renderCup } from './cup.js'
@@ -130,7 +131,7 @@ export function studio(options) {
       if (key===reference && err.status===404) setGhost(null)
     } finally { if (loading?.key===key) loading = null }
   }
-  const editedShots = ()=>[...drafts.keys()].filter(key=>/^(shot|observation):/.test(key)).map(key=>key.slice(key.indexOf(':')+1))
+  const editedShots = ()=>[...drafts.keys()].filter(key=>/^(shot|observation|dial):/.test(key)).map(key=>key.slice(key.indexOf(':')+1))
   const ui = {...options,slots,button,sheet,field,protectForm,error,submit,current,ghost:()=>ghost,setGhost,loadReference,reference:()=>reference,forgetShot,editedShots}
   const curves = library(ui)
   const book = journal(ui)
@@ -144,18 +145,21 @@ export function studio(options) {
   let serviceCycle = false
   let earlyRecord = null
   let stockMessage = null
+  let preparation = null
   const recapId = ()=>finished && finished===savedId ? finished : ''
   function result() {
     if (!recorder.shotId || (finished || restoredId)!==recorder.shotId) return null
     return {id:recapId() || restoredId,dose:savedDose}
   }
   function restored(record) {
+    if (preferences.dialEnabled && preferences.autoReview) book.dial.latest(record,brewFacts(analyze(record,recorder)))
     restoredId = record.id
     savedDose = shotDose(record)
   }
   function forgetShot(id) {
     drafts.delete('shot:'+id)
     drafts.delete('observation:'+id)
+    drafts.delete('dial:'+id)
     clearTimeout(pending.get(id)?.expiry)
     pending.delete(id)
     issues.delete(id)
@@ -171,6 +175,7 @@ export function studio(options) {
   }
   function resetShot(changedMachine=false) {
     book.resetReview()
+    preparation = changedMachine ? null : book.dial.capture()
     if (changedMachine) {
       for (const shot of pending.values()) clearTimeout(shot.expiry)
       pending.clear()
@@ -207,7 +212,7 @@ export function studio(options) {
     const partial = recorder.partial || recorder.points.some(point=>point.gap)
     const pouring = recorder.points.some(point=>point.pouring)
     const expiry = setTimeout(()=>{missingRecord(id);draw()},45000)
-    pending.set(id,{autoStock,partial,points:[{pouring}],interrupted,expiry})
+    pending.set(id,{autoStock,preparation,partial,points:[{pouring}],interrupted,expiry})
     if (earlyRecord) {
       recorder.saved(earlyRecord)
       void saved(earlyRecord)
@@ -226,6 +231,7 @@ export function studio(options) {
     if (!shot) return
     clearTimeout(shot.expiry)
     pending.delete(id)
+    book.dial.bind(record,shot.preparation)
     if (id===recorder.shotId) {
       savedId = id
       savedDose = shotDose(record)
@@ -557,6 +563,8 @@ export function studio(options) {
     get('#demo').toggleAttribute('hidden',!gateway.demo && gateway.fresh)
     put(get('#demo'),gateway.demo ? t('演示 · 退出') : t('离线演示'))
     get('#demo').toggleAttribute('disabled',busy)
+    get('#dialIn').toggleAttribute('hidden',!preferences.dialEnabled || !preferences.dialHome || gateway.canStop || gateway.dispensing || editing)
+    get('#dialIn').toggleAttribute('disabled',busy)
     get('#layout').toggleAttribute('hidden',gateway.canStop || gateway.dispensing)
     get('#layout').toggleAttribute('disabled',editing || busy || gateway.canStop)
     get('#ghost').toggleAttribute('hidden',!ghost)
@@ -595,6 +603,7 @@ export function studio(options) {
   }
   function translate() {
     curves.renderSlots()
+    book.dial.status()
   }
   function bookmarks(restore) {
     const title = restore ? t('从 Decaid 恢复') : t('备份到 Decaid')
@@ -632,5 +641,5 @@ export function studio(options) {
       }
     })
   }
-  return {curves,render,showLargeReadings,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,restored,result,saved,ghost:()=>ghost,checkCleanup:book.checkCleanup}
+  return {dial:book.dial,curves,render,showLargeReadings,translate,bookmarks,loadReference,resetShot,interruptStock,missingRecord,ended,completed,restored,result,saved,ghost:()=>ghost,checkCleanup:book.checkCleanup}
 }

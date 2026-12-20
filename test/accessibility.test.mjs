@@ -40,6 +40,16 @@ test('Daybreak keeps white Stop text readable at rest, on hover and when pressed
   }
 })
 
+test('Daybreak preserves layer touch targets on compact screens and keeps the gauge pointer out of the label', async () => {
+  const daybreak = await readFile(new URL('../src/daybreak.css', import.meta.url), 'utf8')
+  assert.match(daybreak,/#dayLive \.numbers button\.kpi\s*\{[^}]*min-height:var\(--touch\)/)
+  assert.doesNotMatch(daybreak,/#dayLive \.numbers(?:\.standard)? \.kpi\s*\{[^}]*min-height:0/)
+  const pointer = daybreak.match(/#daybreak \.summary \.scale:after\s*\{([^}]+)/)[1]
+  const offset = Number(pointer.match(/left:-(\d+)px/)[1])
+  assert.ok(offset > 0 && offset < 8)
+  assert.ok(pointer.includes('width:calc(100% + '+(offset*2)+'px)'))
+})
+
 test('enabled Stop buttons remain opaque while pressed in every layout', () => {
   assert.ok(/\.primary\.stop:enabled:active\s*\{[^}]*opacity:\s*1(?:[;}])/.test(css), 'Stop needs an opaque enabled pressed state')
 })

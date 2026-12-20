@@ -483,6 +483,8 @@ function receive(kind, frame, localize) {
     workspace?.resetShot(true)
     if (working) notice(() => t('设备已变更，请核对配方后再应用'), true)
   } else if (kind === 'workflow') {
+    workspace?.dial.status()
+    if (sheet.dataset.type==='dial') body.querySelector('.workspace')?.interrupt?.()
     if (recorder.active && !recorder.plan) recorder.plan = usable(gateway.plan) ? copy(gateway.plan) : null
     if (working && conflict() && gateway.operation !== 'apply') {
       if (['apply','reset'].includes(sheet.dataset.type)) closeSheet()
@@ -1286,7 +1288,7 @@ function showHelp(view) {
 
 function draw() {
   if (standby.open) return
-  if (gateway.canStop && sheet.open && ['layouts','settings'].includes(sheet.dataset.type)) closeSheet()
+  if (gateway.canStop && sheet.open && ['layouts','settings','dial'].includes(sheet.dataset.type)) closeSheet()
   const view = scene()
   sunrise.arrange(view.page)
   if (screenPanel.classList.contains('editing') !== editing) {
@@ -1627,6 +1629,7 @@ get('#reconnect').onclick = reconnect
 function updatePreferences(patch) {
   if ('layout' in patch && (gateway.canStop || gateway.dispensing)) return false
   Object.assign(preferences, patch)
+  if ('dialEnabled' in patch || 'dialHome' in patch) workspace?.dial.status()
   if ('review' in patch && !recorder.active) {
     cursor = null
     review = preferences.review && recorder.points.length > 0
@@ -1648,7 +1651,7 @@ function openSettings() {
   showSettings({
     body, append, gateway, edition, preferences, update: updatePreferences, reconnect, bell,
     exit: isEmbedded() ? get('#home').onclick : null, info: openInfo, library: openProfiles,
-    demo: toggleDemo, bookmarks: workspace.bookmarks, manage: workspace.curves.manage, canEdit: !get('#recipe').disabled,
+    demo: toggleDemo, bookmarks: workspace.bookmarks, dial: workspace.dial, manage: workspace.curves.manage, canEdit: !get('#recipe').disabled,
     edit: target => {
       closeSheet()
       openEditor(selected, target)
