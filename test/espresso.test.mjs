@@ -4,6 +4,7 @@ import { analyze } from '../src/analysis.js'
 import { brewFacts, grindChange, compareContext, roastLevel, tastingLog, confirmedFeedback } from '../src/espresso.js'
 import { spokenFields } from '../src/dictation.js'
 import { Demo } from '../src/demo.js'
+import { phaseReading } from '../src/dial-insights.js'
 
 const step = (pump,goal,seconds,limit=0,transition='fast')=>({
   name:'',pump,[pump]:String(goal),seconds,limiter:{value:limit},temperature:90,sensor:'coffee',transition
@@ -88,10 +89,28 @@ test('gentle and best overall use the observed decline, not a transient dip or n
   assert.equal(facts.decline.seconds,5.75)
   assert.equal(facts.decline.target,8)
   assert.equal(facts.decline.pressure,7.9)
+  assert.equal(facts.decline.weight,12)
   assert.equal(facts.windows.at(-1).from,15)
   overall.workflow.profile.title='Best overall pressure profile'
   overall.workflow.profile.steps[4].pressure=7
   assert.equal(brewFacts(analyze(overall)).family,null)
+})
+
+test('short E61 holds use one measured window and never compare against the decline',()=>{
+  const record=sample(decline(8.4,6,3.5),[[0,2,8],[1,2,8],[2,3,8.4],[3,7,8.4],[4,6,8]])
+  const facts=brewFacts(analyze(record))
+  const [hold,drop]=facts.windows
+  assert.notEqual(hold.phase,drop.phase)
+  const read=patch=>phaseReading({...facts,windows:[{...hold,...patch},drop]})
+  assert.match(read({}),/8[.]4 bar.*2 mL\/s.*1[.]2 g\/s/)
+  assert.doesNotMatch(read({}),/→/)
+  assert.equal(read({}),phaseReading({...facts,windows:[hold]}))
+  assert.equal(read({nearLimit:true}),'接近上限')
+  assert.match(read({pressure:7.1}),/偏离/)
+  for (const key of ['inlet','pressure','outlet']) assert.equal(read({[key]:null}),'')
+  assert.equal(phaseReading({...facts,windows:[drop]}),'')
+  assert.equal(phaseReading({...facts,scaleIssue:true}),'')
+  assert.match(phaseReading(brewFacts(analyze(classic()))),/保压段杯流.*→/)
 })
 
 test('adaptive v3 aligns the post-pressurization inlet target, including collapsed legacy frames',()=>{

@@ -4,7 +4,7 @@ import { pretty, shortName } from './recipe.js'
 import { reasons } from './session.js'
 import { brewFacts, compareContext, confirmedFeedback, espressoProfile, grindChange, recipeKey, roastLevel, tastingLog } from './espresso.js'
 import { dialWorkspace } from './dial-launcher.js'
-import { alignedWindows, eligible, personOf, recommendation } from './memory.js'
+import { activeGoal, alignedWindows, eligible, personOf, recommendation } from './memory.js'
 import { spokenFields } from './dictation.js'
 
 const join = parts=>parts.filter(Boolean).join(' · ')
@@ -234,7 +234,12 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
       return
     }
     try {
-      const persisted=log.save(record,{...previous,...capture()},previous)
+      const values={...previous,...capture()}
+      if (values.taste!==(previous.taste || '')) delete values.rating
+      if (values.excluded || ['bag','mill','direction'].some(key=>values[key].trim()!==(previous[key] || ''))) {
+        values.result=values.comparedTo=values.planFrom=''
+      }
+      const persisted=log.save(record,values,previous)
       previous=log.read(record)
       extractedText=priorExtraction=null
       for (const key of Object.keys(previous)) manual.add(key)
@@ -425,13 +430,22 @@ export function shotCoach(ui,date,openShot,compare) {
   const {append,button,gateway,recorder,preferences}=ui
   const log=tastingLog(gateway)
   const dial=dialWorkspace(ui,log,date,openShot,compare,{guide,traceDelta,roastLabels,dashboard,dialChat})
-  function dialChat(panel,container,{current,reference}) {
+  function dialChat(panel,container,history,summary,drinker) {
     const assistant=panelAssistant(ui,panel)
-    const rows=reference ? [reference,current] : [current]
     return ()=>{
+      const {current,reference}=history
+      const rows=reference ? [reference,current] : [current]
       const notes=rows.map(row=>log.read(row.record))
+      if (rows.some((row,i)=>JSON.stringify(notes[i])!==JSON.stringify(row.note))) return ui.error(panel,Error(t('记录已更新，请重新打开。')))
       const match=reference && compareContext(reference.shot,current.shot,...notes)
-      assistant.chat(container,chatContext(rows.map(row=>row.facts),notes,match))
+      const context=chatContext(rows.map(row=>row.facts),notes,match)
+      context.goal=activeGoal(drinker)
+      const recent=history.series.slice(0,12)
+      if (context.shots.length && recent.every(row=>JSON.stringify(log.read(row.record))===JSON.stringify(row.note))) {
+        context.group=summary(recent)
+        context.dates=recent.reverse().map(row=>date(row.record.timestamp))
+      }
+      assistant.chat(container,context)
     }
   }
   const cache=new WeakMap()

@@ -1,8 +1,7 @@
 import { t } from './i18n.js'
-import { observation } from './espresso.js'
-import { validRpm } from './memory.js'
+import { migrateComparison, noteRow, noteValues } from './espresso.js'
+import { checkMemory, detailsKey, hasInlineDetails, memoryChanges, memoryKey, restoreMemory, splitMemory, storedMemory, unique, writeDialChanges } from './dial-storage.js'
 
-const memoryKey='trace-pro:dial:v1'
 const cleanupKey='trace-pro:history-cleanup'
 const maxBytes=16*1024*1024
 const invalid=()=>Error(t('调豆备份格式无效。'))
@@ -12,77 +11,47 @@ const present=value=>string(value) && value.trim().length>0
 function check(condition) {
   if (!condition) throw invalid()
 }
-function unique(list,key) {
-  check(Array.isArray(list))
-  const ids=new Set(list.map(item=>item?.[key]))
-  check(ids.size===list.length && [...ids].every(present))
-  return ids
-}
-function checkFields(item,keys) {
-  check(item && typeof item==='object' && !Array.isArray(item))
-  check(Object.keys(item).every(key=>keys.includes(key) && string(item[key])))
-}
-function checkMemory(data) {
-  if (data===null) return
-  const people=unique(data?.people,'id')
-  const mills=unique(data.mills,'id')
-  unique(data.mills,'key')
-  check(Object.keys(data).every(key=>['people','mills','selected'].includes(key)))
-  check(people.has('self') && people.has('guest') && people.has(data.selected))
-  for (const mill of data.mills) {
-    checkFields(mill,['id','key','name','burr','zero','step','setting','rpm','direction','kind'])
-    check(present(mill.name) && ['hand','fixed','variable'].includes(mill.kind))
-    check(['smaller','larger',''].includes(mill.direction) && (!mill.rpm || validRpm(mill.rpm)))
-    check(!mill.step || /^\d{1,6}([.,]\d{1,4})?$/.test(mill.step) && Number(mill.step.replace(',','.'))>0)
-  }
-  for (const {plans=[],...person} of data.people) {
-    checkFields(person,['id','name','bag','goal','cadence','millId'])
-    check(!person.millId || mills.has(person.millId))
-    check(!person.cadence || ['daily','testing'].includes(person.cadence))
-    unique(plans,'key')
-    check(plans.length<=60)
-    for (const plan of plans) {
-      checkFields(plan,['key','setting','rpm'])
-      check(string(plan.setting) && string(plan.rpm) && (!plan.rpm || validRpm(plan.rpm)))
-      const parts=JSON.parse(plan.key)
-      check(Array.isArray(parts) && parts.length===4 && present(parts[0]) && present(parts[1]) && string(parts[3]))
-    }
-  }
-}
 
-function localMemory(raw,source='trace-pro') {
-  try {
-    const data=raw===null ? null : JSON.parse(raw)
-    checkMemory(data)
-    return data
-  } catch {
-    if (source==='trace-pro-ai') throw Error(t('独立 AI 版调豆数据无法读取，请从独立版导出备份。'))
-    throw Object.assign(Error(t('本机调豆数据无法读取。请先复制原始数据，再选择备份恢复。')),{damaged:raw})
-  }
-}
-
-function normalizedNote({timestamp,values}) {
+function normalizedNote(row) {
+  const {timestamp,values,feedback}=row
   check(string(timestamp) && Number.isFinite(Date.parse(timestamp)))
   check(values && typeof values==='object' && !Array.isArray(values))
-  return observation(values)
+  const note=noteValues(row)
+  if (feedback!==undefined) {
+    check(feedback && typeof feedback==='object' && !Array.isArray(feedback))
+    const expected=noteRow(timestamp,note).feedback
+    check(expected && Object.keys(feedback).every(key=>values[key]===undefined && expected[key]===feedback[key]))
+  }
+  return note
 }
 
 function checkNote(row) {
   const note=normalizedNote(row)
   check(Object.keys(row.values).every(key=>note[key]===row.values[key]))
+  return note
 }
 
 function backupData(store,source,temporary={}) {
   if (temporary.memory) checkMemory(temporary.memory)
-  const memory=temporary.memory || localMemory(store.getItem(source+':dial:v1'),source)
+  const raw=store.getItem(source+':dial:v1') ?? null
+  const extra=source==='trace-pro' ? store.getItem(detailsKey) ?? null : null
+  let memory=temporary.memory
+  if (!memory) {
+    try { memory=storedMemory(raw,extra) }
+    catch (error) {
+      if (source==='trace-pro-ai') throw Error(t('独立 AI 版调豆数据无法读取，请从独立版导出备份。'))
+      throw error
+    }
+  }
   const prefix=source+':shot-note:'
   const notes=[]
   let skipped=0,filtered=0
   function append(id,row) {
     check(present(id))
     const values=normalizedNote(row)
-    if (Object.keys(row.values).length!==Object.keys(values).length) filtered++
-    notes.push({id,timestamp:row.timestamp,values})
+    if (Object.keys(row.values).length+Object.keys(row.feedback || {}).length!==Object.keys(values).length) filtered++
+    notes.push({id,...noteRow(row.timestamp,values)})
+    return values
   }
   for (let i=0;i<store.length;i++) {
     const key=store.key(i)
@@ -90,14 +59,22 @@ function backupData(store,source,temporary={}) {
     const id=key.slice(prefix.length)
     if (temporary.notes?.has(id)) continue
     const raw=store.getItem(key)
-    try { append(id,JSON.parse(raw)) } catch { skipped++ }
+    try {
+      const row=JSON.parse(raw)
+      const values=append(id,row)
+      if (source==='trace-pro') migrateComparison(store,key,raw,row,values)
+    } catch { skipped++ }
   }
   for (const [id,row] of temporary.notes || []) {
-    if (Object.keys(row.values).length) append(id,row)
+    if (row.feedback || Object.keys(row.values).length) append(id,row)
   }
-  const text=JSON.stringify({format:'trace-pro-dial',version:1,source,memory,notes})
+  const text=JSON.stringify({format:'trace-pro-dial',version:1,source,...splitMemory(memory),notes})
   check(new Blob([text]).size<=maxBytes)
   const notices=[]
+  if (source==='trace-pro' && !temporary.memory && memory && hasInlineDetails(memory)) {
+    const previous=new Map([[memoryKey,raw],[detailsKey,extra]])
+    if (!writeDialChanges(store,previous,memoryChanges(memory,previous))) notices.push(t('仅本次打开有效。'))
+  }
   if (skipped) notices.push(t('已跳过 {n} 条损坏的补记。',{n:skipped}))
   if (filtered) notices.push(t('已从 {n} 条补记中移除无法识别的字段。',{n:filtered}))
   return {text,notice:notices.join(' ')}
@@ -112,9 +89,9 @@ function decode(text) {
     check(string(text) && text.length<=maxBytes)
     const data=JSON.parse(text)
     check(data?.format==='trace-pro-dial' && data.version===1 && ['trace-pro','trace-pro-ai'].includes(data.source))
-    checkMemory(data.memory)
+    restoreMemory(data.memory,data.details,true)
     unique(data.notes,'id')
-    for (const row of data.notes) checkNote(row)
+    data.notes=data.notes.map(row=>({id:row.id,timestamp:row.timestamp,values:checkNote(row)}))
     return data
   } catch { throw invalid() }
 }
@@ -132,8 +109,11 @@ function mergeMemory(local,incoming,preview) {
       local.people.push(person)
       continue
     }
+    const hasGoal=existing.goal!==undefined || existing.goalMode!==undefined
+    if (!hasGoal && person.goalMode) existing.goalMode=person.goalMode
+    else if (hasGoal && existing.goal===person.goal && existing.goalMode!==person.goalMode) preview.conflicts++
     for (const [key,value] of Object.entries(person)) {
-      if (key==='plans') continue
+      if (key==='plans' || key==='goalMode') continue
       if (existing[key]===undefined) existing[key]=value
       else if (existing[key]!==value) preview.conflicts++
     }
@@ -142,7 +122,7 @@ function mergeMemory(local,incoming,preview) {
       const match=plans.find(item=>item.key===plan.key)
       if (!match && plans.length<60) plans.push(plan)
       else if (!match) preview.skippedPlans++
-      else if (plan.setting!==match.setting || plan.rpm!==match.rpm) preview.conflicts++
+      else if (plan.setting!==match.setting || plan.rpm!==match.rpm || plan.from!==match.from) preview.conflicts++
     }
   }
   checkMemory(local)
@@ -152,40 +132,41 @@ function mergeMemory(local,incoming,preview) {
 export function previewDial(store,text,{replaceDamaged=false}={}) {
   const {memory,notes}=decode(text)
   const preview={mills:memory?.mills.length || 0,people:memory?.people.length || 0,notes:notes.length,conflicts:0,skippedPlans:0}
-  const changes=new Map()
   const previous=new Map()
   function read(key) {
-    const value=store.getItem(key)
+    const value=store.getItem(key) ?? null
     previous.set(key,value)
     return value
   }
   const raw=read(memoryKey)
+  const extra=read(detailsKey)
   let local=null
-  try { local=localMemory(raw) }
+  try { local=storedMemory(raw,extra) }
   catch (error) {
     if (!replaceDamaged || !memory) {
       error.canReplace=!!memory
       throw error
     }
     preview.replacing=true
+    local=error.readable || null
   }
   const merged=mergeMemory(local,memory,preview)
-  if (merged && JSON.stringify(merged)!==raw) changes.set(memoryKey,JSON.stringify(merged))
+  const changes=memoryChanges(merged,previous)
   for (const {id,timestamp,values} of notes) {
     const key='trace-pro:shot-note:'+id
     const current=read(key)
-    const row=JSON.stringify({timestamp,values})
+    const row=JSON.stringify(noteRow(timestamp,values))
     if (current===null) changes.set(key,row)
     else if (current!==row) {
       try {
         const saved=JSON.parse(current)
-        checkNote(saved)
+        const localNote=checkNote(saved)
         const entries=Object.entries(values)
         const conflict=saved.timestamp!==timestamp || entries.some(([key,value])=>
-          saved.values[key]!==undefined && saved.values[key]!==value)
+          localNote[key]!==undefined && localNote[key]!==value)
         if (conflict) preview.conflicts++
-        else if (entries.some(([key])=>saved.values[key]===undefined)) {
-          changes.set(key,JSON.stringify({...saved,values:{...saved.values,...values}}))
+        else if (entries.some(([key])=>localNote[key]===undefined)) {
+          changes.set(key,JSON.stringify(noteRow(timestamp,{...localNote,...values})))
         }
       } catch { preview.conflicts++ }
     }
@@ -193,22 +174,7 @@ export function previewDial(store,text,{replaceDamaged=false}={}) {
   preview.changes=changes.size
   if (changes.size && read(cleanupKey)!==null) changes.set(cleanupKey,null)
   preview.apply=()=>{
-    for (const [key,before] of previous) {
-      if (store.getItem(key)!==before) throw Error(t('记录已更新，请重新打开。'))
-    }
-    const written=[]
-    try {
-      for (const [key,value] of changes) {
-        if (value===null) store.removeItem(key)
-        else store.setItem(key,value)
-        written.push(key)
-      }
-    } catch {
-      for (const key of written.reverse()) {
-        const before=previous.get(key)
-        if (before===null) store.removeItem(key)
-        else store.setItem(key,before)
-      }
+    if (!writeDialChanges(store,previous,changes)) {
       throw Error(t('本机存储空间不足，恢复失败。'))
     }
   }
@@ -269,7 +235,11 @@ export function transferPanel(ui,panel,reload,temporary={}) {
     const expected=damaged
     reset()
     try {
-      if (replaceDamaged && localStorage.getItem(memoryKey)!==expected) throw Error(t('记录已更新，请重新打开。'))
+      if (replaceDamaged) {
+        const memory=localStorage.getItem(memoryKey),details=localStorage.getItem(detailsKey)
+        const current=details===null ? memory : JSON.stringify({memory,details})
+        if (current!==expected) throw Error(t('记录已更新，请重新打开。'))
+      }
       if (temporary.memory || temporary.notes?.size) throw Error(t('有本次打开期间的临时更改。请先导出备份，重新打开皮肤后再导入。'))
       pending=previewDial(localStorage,area.value,{replaceDamaged})
       status.textContent=t('磨豆机 {mills} · 饮用者 {people} · 补记 {notes} · 冲突 {conflicts} · 待写入 {changes}',pending)
