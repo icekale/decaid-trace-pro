@@ -327,26 +327,47 @@ export function assistant(ui) {
     const question=field(panel,t('用输入法麦克风听写或打字'),'','textarea')
     question.classList.add('chat-question')
     question.maxLength=2000
+    if (context.goal) {
+      const goal=t('口味目标')+' · '+context.goal
+      const include=button(panel,t('把口味目标加入问题'),()=>{
+        if (question.value.includes(goal)) return
+        const next=[question.value,goal].filter(Boolean).join('\n')
+        if (next.length<=question.maxLength) {
+          question.value=next
+          question.dispatchEvent(new window.Event('input',{bubbles:true}))
+        }
+        question.focus()
+      })
+      include.dataset.chat='goal'
+    }
     button(panel,t('转写录音'),()=>audio(clip,question))
     const clip=append('div','',panel)
     const scopeRow=append('label','',panel,'form-row')
     append('span',t('发送范围'),scopeRow)
     const scope=append('select','',scopeRow,'entry')
     scope.dataset.chat='scope'
+    const dates=append('small','',panel)
     const service=serviceForm(ui,panel,'chat')
     function refresh(next) {
       service.invalidate()
       context=next
       local.textContent=next.answer
       scope.replaceChildren()
+      dates.textContent=''
       append('option',t('只发问题'),scope).value='question'
       if (next.shots.length===2) append('option',t('两杯摘要'),scope).value='pair'
       if (next.shots.length===1) append('option',t('本杯摘要'),scope).value='single'
+      if (next.group?.length>1) append('option',t('同组最近 {n} 杯摘要',{n:next.group.length}),scope).value='group'
     }
     refresh(context)
-    question.oninput=scope.onchange=service.invalidate
+    question.oninput=service.invalidate
+    scope.onchange=()=>{
+      service.invalidate()
+      dates.textContent=scope.value==='group' ? context.dates.map((date,i)=>'#'+(i+1)+' '+date).join(' · ') : ''
+    }
     button(service.actions,t('预览请求'),()=>service.prepare(route=>{
       if (!question.value.trim()) throw Error(t('请先输入问题。'))
+      if (scope.value==='group') return messageRequest(route,question.value.trim(),context.group,false,true)
       return messageRequest(route,question.value.trim(),scope.value==='question'?[]:context.shots)
     }),'emphasis')
     talk={target:question,refresh,interrupt:service.close,close:()=>{

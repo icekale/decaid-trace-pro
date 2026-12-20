@@ -1,53 +1,57 @@
 import { analyze } from './analysis.js'
-import { brewFacts, espressoProfile, grindChange, recipeKey } from './espresso.js'
+import { brewFacts, espressoProfile, grindChange, recipeKey, validRpm } from './espresso.js'
 import { planOf } from './recipe.js'
 import { t } from './i18n.js'
+import { detailsKey, hasInlineDetails, linkedShot, memoryChanges, memoryKey, readSetting, storedMemory, writeDialChanges } from './dial-storage.js'
 
-const storageKey='trace-pro:dial:v1'
+export { linkedShot, readSetting, validRpm }
 const identifier=()=>globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random().toString(36).slice(2)
-const validNumber=value=>/^[0-9]{1,6}(?:[.,][0-9]{1,4})?$/.test(value)
-const numeric=value=>Number(String(value).replace(',','.'))
 const mismatch=()=>Error(t('记录已更新，请重新打开。'))
 const empty=()=>({selected:'self',people:[{id:'self'},{id:'guest'}],mills:[]})
 
 export function nextSetting(mill,move) {
   const {direction,step,setting}=mill
-  if (!['smaller','larger'].includes(direction) || !validNumber(step) || !validNumber(setting) || !numeric(step)) return null
+  if (!['smaller','larger'].includes(direction) || !readSetting(step) || readSetting(setting)==null) return null
   const precision=Math.max(...[setting,step].map(value=>String(value).split(/[.,]/)[1]?.length || 0))
   const sign=(move==='finer')===(direction==='smaller')?-1:1
-  const value=(numeric(setting)+sign*numeric(step)).toFixed(precision)
-  if (!validNumber(value)) return null
+  const value=(readSetting(setting)+sign*readSetting(step)).toFixed(precision)
+  if (readSetting(value)==null) return null
   return String(setting).includes(',') ? value.replace('.',',') : value
 }
 
 export function dialMemory(host,storage) {
-  const disk=()=>storage || window.localStorage
   let local=!!host.demo
   let dirty=false
-  let raw=null
   let data=empty()
-  try {
-    if (!local) raw=disk().getItem(storageKey) ?? null
-    if (raw) {
-      const saved=JSON.parse(raw)
-      if (!Array.isArray(saved?.mills) || !saved.people?.some(person=>person.id===saved.selected) ||
-          !saved.people.some(person=>person.id==='self') || saved.mills.some(mill=>!mill?.key || !mill.name)) throw mismatch()
-      data=saved
+  let store
+  const previous=new Map()
+  function persist(draft) {
+    const changes=memoryChanges(draft,previous)
+    if (!writeDialChanges(store,previous,changes)) {
+      local=true
+      return
     }
-  } catch { local=true }
+    for (const [key,value] of changes) previous.set(key,value)
+  }
+  try {
+    if (!local) {
+      store=storage || window.localStorage
+      const raw=store.getItem(memoryKey) ?? null
+      const extra=store.getItem(detailsKey) ?? null
+      previous.set(memoryKey,raw)
+      previous.set(detailsKey,extra)
+      data=storedMemory(raw,extra) || empty()
+      if ((extra!==null || hasInlineDetails(data)) && !host.canStop && !host.dispensing) persist(data)
+    }
+  } catch (error) {
+    if (error.readable) data=error.readable
+    local=true
+  }
   function change(update) {
     const draft=JSON.parse(JSON.stringify(data))
     const person=draft.people.find(item=>item.id===draft.selected)
     const result=update(draft,person)
-    if (!local) {
-      const encoded=JSON.stringify(draft)
-      let other
-      try { other=disk().getItem(storageKey) ?? null } catch { local=true }
-      if (!local && other!==raw) throw mismatch()
-      if (!local) {
-        try { disk().setItem(storageKey,encoded); raw=encoded } catch { local=true }
-      }
-    }
+    if (!local) persist(draft)
     dirty=local && !host.demo
     data=draft
     return result
@@ -85,7 +89,7 @@ export function dialMemory(host,storage) {
     if (mill.kind==='hand') mill.rpm=''
     if (!mill.name) throw Error(t('请填写磨豆机型号。'))
     if (!['hand','fixed','variable'].includes(mill.kind) || !['smaller','larger',''].includes(mill.direction) ||
-        mill.step && (!validNumber(mill.step) || numeric(mill.step)<=0) || mill.rpm && !validRpm(mill.rpm)) {
+        mill.step && !readSetting(mill.step) || mill.rpm && !validRpm(mill.rpm)) {
       throw Error(t('请手动核对本杯读数。'))
     }
     return change((draft,person)=>{
@@ -100,27 +104,51 @@ export function dialMemory(host,storage) {
       return mill
     })
   }
-  function plan(workflow,setting,rpm) {
+  function plan(workflow,setting,rpm,source) {
     return change((draft,person)=>{
       const mill=draft.mills.find(item=>item.id===person.millId)
       if (!mill) throw mismatch()
       const key=planKey(workflow,person,mill)
       if (!key || rpm && !validRpm(rpm)) throw Error(t('请手动核对本杯读数。'))
       const next={key,setting:setting.trim(),rpm:mill.kind==='hand'?'':rpm.trim()}
+      if (source?.id && Number.isFinite(Date.parse(source.timestamp)) && person.id!=='guest' &&
+          key===planKey(source.workflow,person,mill)) next.from=shotKey(source)
       person.plans=[next,...(person.plans || []).filter(entry=>entry.key!==key)].slice(0,60)
     })
   }
-  function preferences({bag,goal,cadence}) {
-    change((draft,person)=>Object.assign(person,{bag:bag.trim(),goal:goal.trim(),cadence}))
+  function cancelPlan(workflow) {
+    change((draft,person)=>{
+      const mill=draft.mills.find(item=>item.id===person.millId)
+      if (!mill) throw mismatch()
+      const key=planKey(workflow,person,mill)
+      person.plans=(person.plans || []).filter(entry=>entry.key!==key)
+    })
+  }
+  function preferences({bag,goal,cadence,goalMode}) {
+    change((draft,person)=>{
+      Object.assign(person,{bag:bag.trim(),goal:goal.trim(),cadence})
+      if (goalMode==='paused') person.goalMode='paused'
+      else delete person.goalMode
+    })
+  }
+  function consume(plan) {
+    if (!plan.planFrom) return
+    change(draft=>{
+      const person=draft.people.find(item=>item.id===plan.drinker)
+      const entry=person?.plans?.find(item=>item.key===plan.planKey)
+      if (entry?.from===plan.planFrom && entry.setting===plan.plannedGrind &&
+          (plan.millKind!=='variable' || entry.rpm===plan.plannedRpm)) delete entry.from
+    })
   }
   function temporaryData() {
     if (dirty) return data
   }
-  return {current,selectMill,saveMill,addPerson,selectPerson,preferences,plan,temporaryData}
+  return {current,selectMill,saveMill,addPerson,selectPerson,preferences,plan,cancelPlan,consume,temporaryData}
 }
 
-export const validRpm=value=>/^\d{1,5}$/.test(value) && +value>0
 export const personOf=note=>note.drinker || 'self'
+export const activeGoal=person=>person?.goalMode!=='paused' && person?.goal
+export const shotKey=record=>JSON.stringify([record.id,record.timestamp])
 export const millLabel=mill=>[mill.name,mill.burr,mill.zero && t('校零')+' '+mill.zero].filter(Boolean).join(' · ')
 
 export function planKey(workflow,person,mill) {
@@ -134,7 +162,7 @@ export function plannedMill(workflow,{person,mill}) {
   if (!mill || !person.plans?.length) return mill
   const key=planKey(workflow,person,mill)
   const plan=person.plans.find(item=>item.key===key)
-  return plan ? {...mill,setting:plan.setting,rpm:mill.kind==='variable'?plan.rpm:mill.rpm} : mill
+  return plan ? {...mill,setting:plan.setting,rpm:mill.kind==='variable'?plan.rpm:mill.rpm,planFrom:plan.from} : mill
 }
 
 export function millIdentity(mill) {
@@ -144,6 +172,7 @@ export function millIdentity(mill) {
 export function snapshot({person,mill}) {
   const base={drinker:person.id,bag:person.bag || ''}
   if (!mill) return base
+  if (mill.planFrom) base.planFrom=mill.planFrom
   return {...base,...millIdentity(mill),plannedGrind:mill.setting,plannedRpm:mill.rpm}
 }
 
@@ -179,6 +208,7 @@ export function recommendation(current,reference) {
   if (!eligible(facts,note)) return {action:'check'}
   if (personOf(note)==='guest') return {action:'guest'}
   if (note.taste==='repeat') return {action:'repeat'}
+  if (note.comparedTo && ['better','same'].includes(note.result)) return {action:'observe'}
   if (!reference || current.record.id===reference.record.id || !(Date.parse(reference.record.timestamp)<Date.parse(current.record.timestamp)) ||
       !sameSetup(current.record,note,reference.record,reference.note)) return {action:'observe'}
   const prior=reference.facts, target=reference.note
@@ -189,7 +219,7 @@ export function recommendation(current,reference) {
   const [a,b]=[prior.windows[0],facts.windows[0]]
   if ([a,b].some(w=>w.pump!=='pressure' || w.nearLimit || w.inlet==null || w.outlet==null || w.target==null ||
       w.pressure==null || Math.abs(w.pressure-w.target)>.35) || a.target!==b.target ||
-      a.temperature!=null && b.temperature!=null && Math.abs(a.temperature-b.temperature)>1) return {action:'observe'}
+      a.sensor!==b.sensor || a.temperature!=null && b.temperature!=null && Math.abs(a.temperature-b.temperature)>1) return {action:'observe'}
   const fast=grind==='coarser' && note.speed==='fast' && facts.duration<prior.duration && b.inlet>a.inlet && b.outlet>a.outlet
   const slow=grind==='finer' && note.speed==='slow' && facts.duration>prior.duration && b.inlet<a.inlet && b.outlet<a.outlet
   if (!fast && !slow) return {action:'observe'}
@@ -209,21 +239,24 @@ export function matchesWorkflow(record,note,workflow,state) {
   return !!recipe && recipe===recipeKey({record,plan:planOf(record.workflow)})
 }
 
-export async function dialHistory(host,log,state,{workflow,id,signal,limit=100,latest=false,listOnly=false,recorder}) {
+export async function dialHistory(host,log,state,{workflow,id,signal,limit=100,latest=false,listOnly=false,recorder,group=false}) {
   const active=()=>!signal.aborted
   if (!active()) return null
   const rows=[]
   const seen=new Set()
   const shots=new Map()
+  let budget=12
   let current=null,reference=null,previous=null,total=0,offset=0,error=null
   function item(record) {
     return {record,note:log.read(record),time:Date.parse(record.timestamp)}
   }
   async function load(row) {
     if (shots.has(row.record.id)) return shots.get(row.record.id)
+    if (!active() || budget<=0) return null
+    budget--
     const record=await host.request('shots/'+encodeURIComponent(row.record.id),'GET',undefined,8000,signal)
     if (!active()) return null
-    if (!record || record.id!==row.record.id || row.record.timestamp && row.record.timestamp!==record.timestamp) throw mismatch()
+    if (!record || record.id!==row.record.id || !Number.isFinite(Date.parse(record.timestamp)) || row.record.timestamp && row.record.timestamp!==record.timestamp) throw mismatch()
     if (!espressoProfile(record.workflow?.profile)) throw Error(t('仅支持意式萃取配方'))
     const live=recorder?.shotId===record.id && recorder.points.length && !record.measurements?.length
     const shot=analyze(record,live ? recorder : null)
@@ -260,15 +293,20 @@ export async function dialHistory(host,log,state,{workflow,id,signal,limit=100,l
     if (!page.items.length) break
   } while (offset<total && offset<limit)
   rows.sort((a,b)=>b.time-a.time)
-  if (listOnly) return {rows,more:offset<total,checked:offset}
+  if (listOnly && !group) return {rows,more:offset<total,checked:offset}
   async function pick(candidates,accept) {
+    if (error) return null
     for (const row of candidates) {
-      if (!active() || shots.size>=12 && !shots.has(row.record.id)) break
-      if (row.note.excluded) continue
+      if (!active() || budget<=0 && !shots.has(row.record.id)) break
+      if (row.note.excluded || row.unavailable) continue
       try {
         const loaded=await load(row)
         if (loaded && eligible(loaded.facts,loaded.note) && accept(loaded)) return loaded
       } catch (cause) {
+        if (cause.status===404) {
+          row.unavailable=true
+          continue
+        }
         error=cause
         break
       }
@@ -285,21 +323,75 @@ export async function dialHistory(host,log,state,{workflow,id,signal,limit=100,l
       if (personOf(current.note)!==person || !machine(current)) throw mismatch()
     } else if (!latest) current=await pick(rows.filter(matches),matches)
   }
+  let candidates=[], matches, baseline=null, favorite=null
   if (current && eligible(current.facts,current.note)) {
     const key=matchKey(current.record,current.note)
     if (key) {
-      const matches=row=>row.time<current.time && row.record.id!==current.record.id && matchKey(row.record,row.note)===key
-      const candidates=rows.filter(matches)
+      matches=row=>row.time<current.time && row.record.id!==current.record.id && matchKey(row.record,row.note)===key
+      candidates=rows.filter(matches)
+      const anchor=current.note.comparedTo || current.note.planFrom
+      if (anchor) {
+        const linked=row=>matches(row) && shotKey(row.record)===anchor
+        const record=linkedShot(anchor)
+        const offPage=record && !seen.has(record.id) && offset<total && Date.parse(record.timestamp)<current.time
+        const sources=offPage ? [item(record)].filter(row=>personOf(row.note)===person) : candidates.filter(linked)
+        baseline=await pick(sources,linked)
+      }
       previous=await pick(candidates,matches)
-      const favorite=row=>matches(row) && row.note.taste==='repeat'
+      const liked=row=>matches(row) && row.note.taste==='repeat'
       const testing=state.people.find(item=>item.id===person)?.cadence==='testing'
-      reference=testing ? previous : await pick(candidates.filter(favorite),favorite) || previous
+      favorite=await pick(candidates.filter(liked),liked)
+      reference=baseline || (testing ? previous : favorite || previous)
     }
   }
   if (!active()) return null
+  const history={current,reference,previous,baseline,favorite,rows,more:offset<total,checked:offset,error,series:[],moreSeries:null}
+  const eligibleRow=row=>row && eligible(row.facts,row.note)
+  const summarize=({record:{measurements,...record},note,time,facts})=>({record,note,time,facts})
+  let index=0
+  async function extend(count) {
+    let added=0
+    while (active() && index<candidates.length && added<count) {
+      const row=candidates[index]
+      if (budget<=0 && !shots.has(row.record.id)) break
+      index++
+      if (row.note.excluded || row.unavailable) continue
+      try {
+        const entry=await load(row)
+        if (!active()) return
+        row.excluded=!eligibleRow(entry)
+        if (!row.excluded && matches(entry)) {
+          history.series.push(summarize(entry))
+          added++
+        }
+        shots.delete(row.record.id)
+      } catch (cause) {
+        if (cause.status===404) {
+          row.unavailable=true
+          continue
+        }
+        history.error=cause
+        index--
+        break
+      }
+    }
+  }
+  if (eligibleRow(current) && matches) {
+    history.series.push(summarize(current))
+    async function moreSeries(){
+      if (!history.moreSeries || !active()) return
+      history.moreSeries=null
+      budget=12
+      history.error=null
+      await extend(12)
+      if (index<candidates.length && active()) history.moreSeries=moreSeries
+    }
+    if (!error) await extend(group ? 11 : 2)
+    if (index<candidates.length) history.moreSeries=moreSeries
+  }
   for (const row of rows) {
     const loaded=shots.get(row.record.id)
-    if (loaded) row.excluded=!eligible(loaded.facts,loaded.note)
+    if (loaded) row.excluded=!eligibleRow(loaded)
   }
-  return {current,reference,previous,rows,more:offset<total,checked:offset,error}
+  return active()?history:null
 }

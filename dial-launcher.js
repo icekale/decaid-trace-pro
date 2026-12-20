@@ -1,7 +1,7 @@
 import { t } from './i18n.js'
 import { pretty, tenth } from './recipe.js'
 import { espressoProfile } from './espresso.js'
-import { dialMemory, eligible, matchesWorkflow, millLabel, plannedMill, snapshot } from './memory.js'
+import { dialMemory, eligible, matchesWorkflow, millLabel, planKey, plannedMill, snapshot } from './memory.js'
 
 const join=parts=>parts.filter(Boolean).join(' · ')
 const seconds=value=>value==null?'—':pretty(tenth(value))+' s'
@@ -41,15 +41,27 @@ export function dialWorkspace(ui,log,date,openShot,compare,tools) {
   function capture() {
     if (!preferences.dialEnabled) return null
     const state=memory(true).current()
-    return snapshot({...state,mill:plannedMill(gateway.workflow,state)})
+    const values=snapshot({...state,mill:plannedMill(gateway.workflow,state)})
+    if (state.mill && state.person.plans?.length) values.planKey=planKey(gateway.workflow,state.person,state.mill)
+    if (values.planFrom) values.machine=gateway.machineSerial
+    return values
   }
-  function bind(record,plan) {
+  function bind(record,plan,complete) {
     if (!preferences.dialEnabled || !plan || !espressoProfile(record.workflow?.profile) || Object.keys(log.read(record)).length) return
     if (plan.drinker==='self' && !plan.millKey && !plan.bag) return
-    const values={...plan}
+    const {planKey:key,machine,...values}=plan
+    const serial=record.workflow?.machine?.serialNumber
+    const wrongPlan=key && key!==planKey(record.workflow,values,{key:values.millKey})
+    if (wrongPlan || machine && serial && serial!==machine) {
+      delete values.planFrom
+      delete values.plannedGrind
+      delete values.plannedRpm
+    }
+    if (!complete || record.stopReason && !['targetWeight','targetVolume','machineEnded'].includes(record.stopReason)) delete values.planFrom
     if (record.workflow?.context?.beanBatchId) delete values.bag
     try {
       if (!log.save(record,values,{}) && !gateway.demo) ui.notice(t('仅本次打开有效。'),true)
+      if (values.planFrom) memory(true).consume(plan)
     } catch (error) { ui.notice(error.message,true) }
   }
   function available() {

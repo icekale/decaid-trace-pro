@@ -143,7 +143,7 @@ function windowFacts(points,run,step,from,to,scaleIssue) {
     phase:run.phase,from:first.time,to:last.time,count:rows.length,pressure,inlet,
     outlet:validScale ? mean(scale,'outlet') : null,scaleCount:validScale?scale.length:0,
     pump:step.pump==='flow'?'flow':'pressure',target:mean(rows,'target'),limit,
-    nearLimit:limit>0 && capped!=null && Math.abs(capped-limit)<=.2,
+    nearLimit:limit>0 && capped!=null && capped>=limit-.2,
     sensor,setting:numeric(step.temperature),
     temperature:sensor && mean(rows,sensor==='coffee'?'groupTemperature':'temperature',1),
     targetTemp:sensor && mean(rows,sensor==='coffee'?'targetGroupTemperature':'targetTemp',1)
@@ -210,7 +210,8 @@ export function brewFacts(shot) {
     const drop = declining && runs.find(row=>row.phase===index+1)
     if (drop && confirmed(drop,'pressure') && !points[drop.start].gap) {
       const entry = points[drop.start], last = points[drop.end]
-      facts.decline = {start:entry.time,seconds:rounded(last.time-entry.time),pressure:last.pressure,target:last.target}
+      facts.decline = {start:entry.time,seconds:rounded(last.time-entry.time),pressure:last.pressure,target:last.target,
+        weight:!scaleIssue && entry.weight!=null ? rounded(entry.weight) : null}
       add(drop,entry.time+1,entry.time+4)
     }
   }
@@ -250,31 +251,53 @@ export function compareContext(a,b,left={},right={}) {
   return {sameBatch,sameRecipe,sameMill}
 }
 
+export const validRpm=value=>/^\d{1,5}$/.test(value) && +value>0
+
+export function comparableSpeed(left,right) {
+  if (left.millKind!==right.millKind) return false
+  if (left.millKind==='hand') return true
+  if (left.millKind==='fixed' && (!left.rpm || !right.rpm)) {
+    const known=left.rpm || right.rpm
+    return !known || validRpm(known)
+  }
+  return validRpm(left.rpm) && validRpm(right.rpm) && +left.rpm===+right.rpm
+}
+
 export function grindChange(a,b,left,right) {
   const match = compareContext(a,b,left,right)
   if ((left.drinker || 'self')!==(right.drinker || 'self')) return null
   if (!match.sameBatch || !match.sameRecipe || !match.sameMill || left.direction!==right.direction) return null
-  const hand=left.millKind==='hand' && right.millKind==='hand'
-  if (!hand && (!left.rpm || left.rpm!==right.rpm)) return null
+  if (!comparableSpeed(left,right)) return null
   if (!['smaller','larger'].includes(left.direction) || ![left.grind,right.grind].every(value=>/^\d+(?:[.,]\d+)?$/.test(value))) return null
   const delta = Number(right.grind.replace(',','.'))-Number(left.grind.replace(',','.'))
   if (!Number.isFinite(delta) || !delta) return null
   return (delta<0)===(left.direction==='smaller') ? 'finer' : 'coarser'
 }
 
+export const flavorGroups=[['sweet','flat'],['bright','mellow','sour'],['bitter','burnt'],['rich','thin'],['smooth','dry'],['clean'],['long']]
+const flavors=flavorGroups.flat()
+export function flavorKeys(note) {
+  const keys=typeof note.flavors==='string' ? note.flavors.split(' ') : []
+  return flavors.filter(key=>keys.includes(key))
+}
+
 export function confirmedFeedback(observation) {
   const {grind,rpm,taste,speed,roast,direction}=observation
   const result={}
   if (typeof grind==='string' && /^\d{1,6}([.,]\d{1,4})?$/.test(grind)) result.grind=grind
-  if (/^\d{1,5}$/.test(rpm) && +rpm>0) result.rpm=+rpm
+  if (validRpm(rpm)) result.rpm=+rpm
   if (['ok','adjust','repeat'].includes(taste)) result.taste=taste
   if (['fast','slow','right'].includes(speed)) result.speed=speed
   if (['light','medium-light','medium','medium-dark','dark'].includes(roast)) result.roast=roast
   if (['smaller','larger'].includes(direction)) result.finerDirection=direction
+  const tags=flavorKeys(observation)
+  if (tags.length) result.flavors=tags
+  if (['1','2','3','4'].includes(observation.rating)) result.rating=Number(observation.rating)
   return result
 }
 
-const fields = ['grind','rpm','bag','mill','direction','roast','speed','taste','excluded','text','drinker','millKey','millKind','plannedGrind','plannedRpm','next','result']
+const feedbackFields=['rating','flavors','comparedTo','planFrom']
+const fields = ['grind','rpm','bag','mill','direction','roast','speed','taste','excluded','text','drinker','millKey','millKind','plannedGrind','plannedRpm','next','result',...feedbackFields]
 export function observation(data) {
   const result = {}
   for (const key of fields) {
@@ -284,24 +307,65 @@ export function observation(data) {
   return result
 }
 
+export function noteRow(timestamp,note) {
+  const values=observation(note)
+  const feedback={}
+  for (const key of feedbackFields) {
+    if (!values[key]) continue
+    feedback[key]=values[key]
+    delete values[key]
+  }
+  if (feedback.comparedTo && values.result) {
+    feedback.result=values.result
+    delete values.result
+  }
+  return Object.keys(feedback).length ? {timestamp,values,feedback} : {timestamp,values}
+}
+
+export function noteValues(row) {
+  const {values,feedback}=row
+  if (!feedback) return observation(values)
+  const combined={...values}
+  for (const key of feedbackFields) {
+    if (feedback[key]) combined[key]=feedback[key]
+  }
+  if (feedback.comparedTo && feedback.result) combined.result=feedback.result
+  return observation(combined)
+}
+
+export function migrateComparison(store,id,raw,row,note) {
+  if (row.feedback || !note.comparedTo || !note.result) return
+  if (!Object.entries(row.values).every(([key,value])=>note[key]===value)) return
+  const migrated={...row,...noteRow(row.timestamp,note)}
+  try { if (store.getItem(id)===raw) store.setItem(id,JSON.stringify(migrated)) } catch {}
+}
+
 export function tastingLog(host,storage) {
   const memory = new Map()
   const key = id=>'trace-pro:shot-note:'+id
   const disk = ()=>storage || window.localStorage
   function read(record) {
     const cached = memory.get(record.id)
-    let row = cached
-    if (!host.demo && !cached) {
-      try { row = JSON.parse(disk().getItem(key(record.id)) || 'null') } catch {}
-    }
-    return row?.timestamp===record.timestamp ? observation(row?.values) : {}
+    if (cached) return cached.timestamp===record.timestamp ? noteValues(cached) : {}
+    if (host.demo) return {}
+    const id=key(record.id)
+    let store,raw,row
+    try {
+      store=disk()
+      raw=store.getItem(id)
+      row=JSON.parse(raw || 'null')
+    } catch { return {} }
+    if (!row || row.timestamp!==record.timestamp) return {}
+    const note=noteValues(row)
+    if (!host.canStop && !host.dispensing) migrateComparison(store,id,raw,row,note)
+    return note
   }
   function save(record,values,previous) {
     if (JSON.stringify(read(record))!==JSON.stringify(observation(previous))) throw Error(t('记录已更新，请重新打开。'))
-    const row = {timestamp:record.timestamp,values:observation(values)}
+    const row=noteRow(record.timestamp,values)
     if (!host.demo) {
       try {
-        if (Object.keys(row.values).length) disk().setItem(key(record.id),JSON.stringify(row))
+        if (row.feedback || Object.keys(row.values).length) disk().setItem(key(record.id),JSON.stringify(row))
         else disk().removeItem(key(record.id))
         memory.delete(record.id)
         return true
