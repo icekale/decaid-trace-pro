@@ -4,6 +4,7 @@ import { shortName } from './recipe.js'
 
 const key = 'trace-pro:history-cleanup'
 const day = 86400000
+const reviewCount = 20
 const periods = [7,30,90,180,365]
 
 export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
@@ -45,7 +46,7 @@ export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
   }
 
   async function candidates(policy,active) {
-    const now = Date.now()
+    const now = Math.min(Date.now(),gateway.machineStamp ?? Infinity)
     const cutoff = now-policy.days*day
     const keep = protectedShots()
     const preview = policy.preview && new Map(policy.preview)
@@ -69,7 +70,9 @@ export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
       }
     }
     if (active() && seen.size!==total) throw Error(t('记录已更新，请重新打开。'))
-    return expired.filter(row=>row.time<latest)
+    const rows = expired.filter(row=>row.time<latest)
+    const needsReview = !preview && rows.length>0 && (latest<cutoff || rows.length>=reviewCount)
+    return {rows,needsReview}
   }
 
   function warning() {
@@ -114,7 +117,8 @@ export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
     button(panel,t('返回历史'),back)
     const feedback = append('div','',panel)
     if (saved) {
-      append('h3',t('自动清理已开启 · 保留 {days} 天 · 机器 {serial}',saved),panel)
+      if (saved.paused) append('h3',t('自动清理已暂停。请核对日期和杯数，重新预览清理范围。'),panel,'warning')
+      else append('h3',t('自动清理已开启 · 保留 {days} 天 · 机器 {serial}',saved),panel)
       if (saved.checked) {
         const last = new Date(saved.checked).toLocaleString(dateLocale(),{hour12:false})
         const result = [t('上次检查 {time}',{time:last}),t('已删除 {n} 杯',{n:saved.deleted ?? 0})]
@@ -158,7 +162,7 @@ export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
       status.setAttribute('role','status')
       const current = ()=>status.isConnected && sameMachine()
       try {
-        const rows = await candidates(policy,current)
+        const {rows} = await candidates(policy,current)
         if (!status.isConnected) return
         if (!sameMachine()) return stale(preview,refresh)
         status.textContent = t('超过 {days} 天，预计清理 {n} 杯。',{days,n:rows.length})
@@ -173,7 +177,7 @@ export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
           if (!sameMachine()) return stale(preview,refresh)
           requestConsent({...policy,preview:rows.map(row=>[row.id,row.time])},sameMachine,refresh)
         },'emphasis')
-        confirm.disabled = saved?.days===days && saved.serial===machine
+        confirm.disabled = !saved?.paused && saved?.days===days && saved.serial===machine
       } catch (err) {
         if (!status.isConnected) return
         if (!sameMachine()) return stale(preview,refresh)
@@ -192,7 +196,14 @@ export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
     const active = ()=>idle() && !ui.get('#sheet').open && generation===gateway.generation &&
       gateway.machineSerial===policy.serial && storedRule()===policy.raw
     if (!active()) return
-    const rows = await candidates(policy,active)
+    const {rows,needsReview} = await candidates(policy,active)
+    if (!active()) return
+    if (needsReview) {
+      const {serial,days,checked,deleted,failed} = policy
+      save({serial,days,checked,deleted,failed,paused:true})
+      notice(t('自动清理已暂停。请核对日期和杯数，重新预览清理范围。'),true)
+      return
+    }
     let deleted = 0
     let failed = 0
     for (const row of rows) {
@@ -214,7 +225,7 @@ export function historyCleanup(ui,protectedShots,deleteShot,markedForRepeat) {
     if (!machine) return
     const policy = rule()
     nextCheck = now+60000
-    if (policy?.serial!==machine) return
+    if (policy?.serial!==machine || policy.paused) return
     nextCheck = Math.min(nextCheck,policy.checked+day)
     if (now<nextCheck) return
     void run(policy)

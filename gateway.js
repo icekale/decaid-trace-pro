@@ -20,7 +20,7 @@ const brightnessKey = 'trace-pro:pre-sleep-brightness'
 const standbyBrightness = 10
 const startMessages = {
   offline: '等候连接', busy: notIdle, tracking: '请开启跟踪', head: '请同步机头',
-  manual: '请按机头键', profile: '检查配方', scale: '等待电子秤', upload: '配方未同步'
+  verify: '请先核对', manual: '请按机头键', profile: '检查配方', scale: '等待电子秤', upload: '配方未同步'
 }
 
 function savedBrightness() {
@@ -91,6 +91,7 @@ export class Gateway {
     this.generation = 0
     this.settingsRevision = 0
     this.workflowSerial = 0
+    this.workflowUnconfirmed = false
     this.workflowReady = false
     this.operation = ''
     this.pending = ''
@@ -204,7 +205,7 @@ export class Gateway {
   }
 
   get canWrite() {
-    return this.idle && this.workflowReady && this.info && this.settings?.gatewayMode === 'tracking'
+    return !this.workflowUnconfirmed && this.idle && this.workflowReady && this.info && this.settings?.gatewayMode === 'tracking'
   }
 
   get startIssue() {
@@ -214,6 +215,7 @@ export class Gateway {
   get startBlock() {
     if (!this.fresh || !this.info || !this.workflowReady || !this.settings) return 'offline'
     if (!this.idle) return 'busy'
+    if (this.workflowUnconfirmed) return 'verify'
     if (this.profileUnsynced) return 'upload'
     if (this.settings.gatewayMode !== 'tracking') return 'tracking'
     if (this.info.GHC == null) return 'head'
@@ -270,14 +272,17 @@ export class Gateway {
       if (this.scaleTime != null && !this.latestScale()) this.clearScale()
       if (this.pending && performance.now() > this.deadline) {
         const was = this.pending
-        if (was === 'stop') this.stopUnconfirmed = this.dispensing
+        if (was === 'stop') this.stopUnconfirmed = this.dispensing || Boolean(this.dispatch?.stopRequested)
+        if (this.dispatch?.answered && !this.dispatch.stopRequested) this.dispatch = null
         if (!this.fresh && this.canStop) this.unconfirmedStart = true
         this.pending = ''
         const message = timeouts[was] || '启动状态未确认，请检查机器，勿重复启动'
         this.notify('warning', t(message), () => t(message))
       }
-      if (this.dispatch?.lost != null && this.fresh && !this.dispensing && performance.now() - Math.max(this.since, this.dispatch.lost) > settleTime) {
+      const settling = this.dispatch?.settling
+      if (settling != null && this.idle && performance.now() - Math.max(this.since, settling) > settleTime) {
         this.dispatch = null
+        this.stopUnconfirmed = false
         this.notify('status')
       }
     }, 350)
@@ -314,6 +319,11 @@ export class Gateway {
     this.machineStamp = null
     this.water = null
     this.generation++
+    if (this.dispatch) {
+      this.pending = ''
+      if (this.dispatch.answered) this.dispatch.settling = performance.now()
+      if (this.dispatch.stopRequested) this.stopUnconfirmed = true
+    }
     this.info = null
     this.hasIntegratedScale = false
     this.settings = null
@@ -441,6 +451,7 @@ export class Gateway {
         this.machineDisconnected = false
         if (this.machineId && next !== this.machineId) {
           this.forgetMachine()
+          this.dispatch = null
           this.lastSerial = null
           this.state = ''
           this.pending = ''
@@ -457,6 +468,7 @@ export class Gateway {
         if (this.machineDisconnected) return
         const at = hostTime(frame.timestamp)
         if (!frame.state?.state || !advances(item, at, message.data, true)) return
+        if (this.machineTime != null && !this.fresh) this.forgetMachine()
         this.machineStamp = at
         const first = !this.fresh
         this.snapshot = frame
@@ -467,13 +479,18 @@ export class Gateway {
         }
         const wasBrewing = this.brewing
         this.state = frame.state.state
-        if (!this.dispensing) this.stopUnconfirmed = false
+        if (first && this.dispensing && this.pending === 'stop' && !this.stopInFlight) {
+          this.pending = ''
+          this.stopUnconfirmed = true
+        }
+        if (!this.dispensing && !this.dispatch?.stopRequested) this.stopUnconfirmed = false
         if (!this.brewing) this.hostStop = null
         if (first) this.loadInfo()
         else if (this.brewing && !wasBrewing && this.pending !== 'start' && this.operation !== 'settings') this.loadSettings().catch(() => {})
         const sleeping = this.state === 'sleeping'
         if (first && !sleeping && savedBrightness()) this.setDisplayDimmed(false)
         if (this.dispensing || idleState(this.state) || sleeping) this.unconfirmedStart = false
+        this.checkDispatch()
         const stopped = this.pending === 'stop' && idleState(this.state) && !this.stopInFlight && !this.operation && !this.dispatch
         const starting = this.pending === 'start' || Object.prototype.hasOwnProperty.call(operations, this.pending)
         if (stopped || (this.pending === 'start' && this.brewing) || this.pending === this.state || (this.pending === 'wake' && !sleeping) || (starting && sleeping)) this.pending = ''
@@ -615,6 +632,7 @@ export class Gateway {
   }
 
   async checkIdle(key) {
+    if (this.workflowUnconfirmed) throw localizedError('请先核对')
     if (!this.canWrite) throw localizedError(notIdle)
     const generation = this.generation
     const identity = stamp(this.info)
@@ -643,6 +661,7 @@ export class Gateway {
     const section = operations[kind]
     if (!Object.prototype.hasOwnProperty.call(operations, kind) && !['tare','sleeping','wake'].includes(kind)) throw localizedError('未知操作')
     const ready = () => kind === 'wake' ? this.sleeping : this.idle
+    if (section && this.workflowUnconfirmed) throw localizedError('请先核对')
     if (this.busy || !ready() || !this.info) throw localizedError(notIdle)
     const generation = this.generation
     const identity = stamp(this.info)
@@ -671,6 +690,7 @@ export class Gateway {
         }
         if (update) {
           await this.writeWorkflow({ [section]: update })
+          this.workflowUnconfirmed = true
           const serial = this.workflowSerial
           let saved
           try {
@@ -684,6 +704,7 @@ export class Gateway {
           if (Object.keys(update).some(key => saved?.[section]?.[key] !== update[key] || this.workflow[section]?.[key] !== update[key])) {
             throw localizedError('参数回读不一致，请重新核对')
           }
+          this.workflowUnconfirmed = false
           return
         }
         if (info.GHC !== false) throw localizedError('请核对机头控制状态')
@@ -705,25 +726,60 @@ export class Gateway {
     }
   }
 
+  checkDispatch() {
+    const job = this.dispatch
+    if (!job || !this.fresh) return
+    const changedMachine = this.machineId !== job.machineId || this.machineSerial && this.machineSerial !== job.serial
+    if (this.state === 'sleeping' || changedMachine) {
+      this.dispatch = null
+      this.stopUnconfirmed = false
+      return
+    }
+    if (!this.dispensing) {
+      if (job.observed && job.stopRequested) this.dispatch = null
+      return
+    }
+    if (this.state !== job.state && !(job.state === 'espresso' && this.brewing)) {
+      if (job.stopRequested && this.pending === 'stop') this.pending = ''
+      job.stopRequested = false
+      job.observed = true
+      this.stopUnconfirmed = false
+      if (job.answered) this.dispatch = null
+      return
+    }
+    job.observed = true
+    if (job.stopRequested && this.stopInFlight) return
+    this.dispatch = null
+    if (!job.stopRequested || this.state === 'steam' && this.snapshot?.state.substate === 'puffing') return
+    this.pending = ''
+    if (job.generation !== this.generation || !job.serial || this.machineSerial !== job.serial) {
+      this.stopUnconfirmed = true
+      return
+    }
+    void this.stop().catch(error => {
+      if (this.generation === job.generation) this.notify('warning', error.message, error.localize)
+    }).finally(() => this.notify('status'))
+  }
+
   async dispense(state) {
-    const job = { lost: null }
+    const job = { state, machineId:this.machineId, serial:this.machineSerial, generation:this.generation }
     this.dispatch = job
-    let answered = false
     try {
       await this.request('machine/state/' + state, 'PUT', undefined, 30000)
-      answered = true
-      if (this.dispatch === job && this.pending === 'stop') {
-        this.stopUnconfirmed = this.dispensing
-        this.pending = ''
-        this.notify('warning', t(timeouts.stop), () => t(timeouts.stop))
-      }
+      job.answered = true
     } catch (error) {
-      answered = error.status > 0
+      if (this.dispatch === job && error.status > 0) this.dispatch = null
       throw error
     } finally {
       if (this.dispatch === job) {
-        if (answered) this.dispatch = null
-        else job.lost = performance.now()
+        if (this.demo) this.dispatch = null
+        else if (!job.answered || job.stopRequested || job.generation !== this.generation) job.settling = performance.now()
+        else if (!this.pending) this.dispatch = null
+        if (job.stopRequested && !this.dispensing) {
+          this.stopUnconfirmed = true
+          this.pending = ''
+          this.notify('warning', t(timeouts.stop), () => t(timeouts.stop))
+        }
       }
       this.notify('status')
     }
@@ -759,12 +815,14 @@ export class Gateway {
       result = await this.request('workflow', 'PUT', patch, 45000)
     } catch (error) {
       this.loadWorkflow()
-      if ([400,401,403,404,409,422].includes(error.status)) throw error
+      if ([400,401,403,404,422].includes(error.status)) throw error
+      this.workflowUnconfirmed = true
       const failure = unconfirmedWrite(writeError(error, '。写入可能不完整，请在 Decaid 核对后再萃取'))
       failure.status = error.status
       throw failure
     }
     if (!Array.isArray(result?.profile?.steps) || generation !== this.generation || !this.online || !reflects(result, patch)) {
+      this.workflowUnconfirmed = true
       this.workflowReady = false
       this.loadWorkflow()
       throw unconfirmedWrite(localizedError('配方写入未确认，请在 Decaid 核对'))
@@ -812,6 +870,11 @@ export class Gateway {
     const machineId = this.machineId
     const serial = this.info?.serialNumber || this.lastSerial
     const epoch = this.epoch
+    const job = this.dispatch
+    if (job && !this.dispensing && !job.observed) {
+      job.stopRequested = true
+      if (job.answered) job.settling = performance.now()
+    }
     const previous = this.pending
     const priorDeadline = this.deadline
     this.stopInFlight = true
@@ -836,6 +899,7 @@ export class Gateway {
       throw localizedError('停机未确认，请立即核对机器状态。')
     } finally {
       this.stopInFlight = false
+      if (job && job === this.dispatch && job.stopRequested) this.checkDispatch()
     }
   }
 }

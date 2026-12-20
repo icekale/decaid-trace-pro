@@ -18,21 +18,25 @@ function serviceForm(ui,container,kind,transcription) {
   const provider=select(t('服务'),{openai:'OpenAI',...(!audio && {deepseek:'DeepSeek',claude:'Claude'}),relay:t('自建中转')})
   const protocol=select(t('接口协议'),{})
   const version=select('anthropic-version',{'2026-10-21':'2026-10-21','2023-06-01':'2023-06-01'})
+  const auth=!audio && select(t('认证方式'),{auto:t('自动识别'),key:'x-api-key',bearer:'Bearer'})
   const base=field(form,t('根地址'),'','url')
   base.placeholder='https://relay.example/v1'
   const model=field(form,t('模型'),'')
-  const token=field(form,t('临时令牌'),'','password')
+  const token=field(form,t('API 密钥或令牌'),'','password')
   token.autocomplete='one-time-code'
   for (const input of [model,base,token]) {
     input.spellcheck=false
     input.autocapitalize='off'
   }
   const controls={provider,protocol,version,base,model,token}
+  if (auth) controls.auth=auth
   for (const [name,control] of Object.entries(controls)) control.dataset[kind]=name
   const url=append('small','',container,'api-destination')
-  const route=()=>({provider:provider.value,protocol:protocol.value,version:version.value,base:base.value,model:model.value})
+  const route=()=>({provider:provider.value,protocol:protocol.value,version:version.value,base:base.value,model:model.value,
+    ...(provider.value==='claude' && {auth:auth.value})})
   function configure() {
     const service=providers[provider.value]
+    if (auth) auth.value='auto'
     base.value=''
     base.parentElement.hidden=provider.value!=='relay'
     model.value=audio && provider.value==='openai' ? 'gpt-transcribe' : service.model
@@ -43,6 +47,7 @@ function serviceForm(ui,container,kind,transcription) {
     protocol.disabled=protocol.options.length===1
   }
   function destination() {
+    if (auth) auth.parentElement.hidden=provider.value!=='claude'
     version.parentElement.hidden=protocol.value!=='messages'
     try { url.textContent=endpoint(route()) }
     catch (error) { url.textContent=error.message }
@@ -51,20 +56,21 @@ function serviceForm(ui,container,kind,transcription) {
   if (!audio && !ui.gateway.demo) {
     let saved
     try { saved=JSON.parse(localStorage.getItem(serviceKey)) } catch {}
-    if (saved && Object.hasOwn(providers,saved.provider) && saved.protocol!=='transcribe') {
+    if (saved && Object.prototype.hasOwnProperty.call(providers,saved.provider) && saved.protocol!=='transcribe') {
       try {
         messageRequest(saved,'',[],true)
         provider.value=saved.provider
         configure()
         protocol.value=saved.protocol
         if (saved.provider==='relay') base.value=saved.base
+        if (saved.provider==='claude' && ['key','bearer'].includes(saved.auth)) auth.value=saved.auth
         version.value=saved.version==='2023-06-01'?saved.version:'2026-10-21'
         model.value=saved.model
       } catch {}
     }
   }
   destination()
-  append('p',t('令牌仅本页使用。测试、问答和转写可能计费。'),container)
+  append('p',t('密钥或令牌仅在当前面板使用。测试、问答和转写可能计费。'),container)
   const actions=append('div','',container,'filters')
   const preview=append('pre','',container,'api-preview')
   const confirm=button(container,t('确认发送'),()=>send(pending),'emphasis')
@@ -87,7 +93,7 @@ function serviceForm(ui,container,kind,transcription) {
   function change(event) {
     const input=event.target
     if (input===provider && event.type==='change') configure()
-    if ([provider,base,protocol,version].includes(input)) token.value=''
+    if ([provider,base,protocol,version,auth].includes(input)) token.value=''
     destination()
     invalidate()
   }
@@ -99,7 +105,11 @@ function serviceForm(ui,container,kind,transcription) {
     try {
       pending=build(route())
       const body=audio ? [...pending.body.entries()].map(([key,value])=>[key,key==='file'?value.name+' · '+value.size+' B':value]) : pending.body
-      preview.textContent=pending.url+'\n'+JSON.stringify(body,null,2)
+      const lines=[pending.url]
+      for (const [name,value] of Object.entries(pending.headers)) {
+        if (name.startsWith('anthropic-')) lines.push(name+': '+value)
+      }
+      preview.textContent=[...lines,JSON.stringify(body,null,2)].join('\n')
       preview.hidden=confirm.hidden=cancel.hidden=false
       confirm.scrollIntoView({block:'nearest'})
     } catch (error) { status.textContent=error.message }
@@ -143,7 +153,7 @@ function serviceForm(ui,container,kind,transcription) {
     token.value=''
   }
   invalidate()
-  button(actions,t('清除令牌'),close)
+  button(actions,t('清除密钥或令牌'),close)
   if (!audio) button(actions,t('测试问答'),()=>{
     invalidate()
     try { send(messageRequest(route(),'Reply only OK.',[],true)) }

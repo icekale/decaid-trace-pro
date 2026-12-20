@@ -158,6 +158,7 @@ async function applyDose(host,record,automatic) {
   }
   const before = await host.request(path)
   if (await alreadyDone()) return false
+  if (before.weightRemaining==null || !String(before.weightRemaining).trim()) throw localizedError('批次未登记余量，请先填写剩余克数。')
   const weightRemaining = remaining(before.weightRemaining,dose)
   const entry = {batch,dose,weightRemaining,token:token()}
   await host.request(key,'POST',entry)

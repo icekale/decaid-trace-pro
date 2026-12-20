@@ -1,10 +1,10 @@
 import { t } from './i18n.js'
-import { pretty } from './recipe.js'
+import { pretty, tenth } from './recipe.js'
 import { espressoProfile } from './espresso.js'
 import { dialMemory, eligible, matchesWorkflow, millLabel, plannedMill, snapshot } from './memory.js'
 
 const join=parts=>parts.filter(Boolean).join(' · ')
-const seconds=value=>value==null?'—':pretty(value)+' s'
+const seconds=value=>value==null?'—':pretty(tenth(value))+' s'
 const personName=person=>person.name || (person.id==='guest'?t('客人'):t('我自己'))
 const speeds=()=>({fast:t('偏快'),right:t('刚好'),slow:t('偏慢')})
 const tastes=()=>({repeat:t('满意，想复现'),ok:t('还行'),adjust:t('还想调')})
@@ -13,7 +13,10 @@ const grindText=value=>value && t('刻度 ')+value
 export function dialWorkspace(ui,log,date,openShot,compare,tools) {
   const {gateway,preferences}=ui
   let cache
-  const memory=()=>cache ??= dialMemory(gateway)
+  function memory(refresh=false) {
+    if (!cache || refresh && !gateway.demo && !cache.temporaryData()) cache=dialMemory(gateway)
+    return cache
+  }
   const launcher=ui.get?.('#dialIn')
   let last
   function status() {
@@ -37,7 +40,7 @@ export function dialWorkspace(ui,log,date,openShot,compare,tools) {
   }
   function capture() {
     if (!preferences.dialEnabled) return null
-    const state=memory().current()
+    const state=memory(true).current()
     return snapshot({...state,mill:plannedMill(gateway.workflow,state)})
   }
   function bind(record,plan) {
@@ -64,7 +67,7 @@ export function dialWorkspace(ui,log,date,openShot,compare,tools) {
         if (panel.isConnected && available()) transferPanel(ui,panel,()=>{
           cache=null
           status()
-        })
+        },{memory:cache?.temporaryData(),notes:log.temporaryNotes()})
         return
       }
       if (tab==='service') {
@@ -80,7 +83,7 @@ export function dialWorkspace(ui,log,date,openShot,compare,tools) {
       }
       const module=await import('./dial.js')
       if (!panel.isConnected || !available() || !preferences.dialEnabled) return
-      const open=module.dialWorkspace(ui,log,date,openShot,compare,tools,memory(),status,last)
+      const open=module.dialWorkspace(ui,log,date,openShot,compare,tools,memory(true),status,last)
       open(tab,id)
     } catch (error) { if (panel.isConnected) ui.error(panel,error) }
   }
