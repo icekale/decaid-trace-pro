@@ -11,7 +11,7 @@ const html = await readFile(new URL('../src/index.html',import.meta.url),'utf8')
 async function page(t, {
   scale=true, dye=false, batch=true, language='zh', containerQueries=true, history, review=true,
   storage={}, session={}, endpoints={}, serialNumber='A', GHC=true, capabilities=[],
-  platform, initialState='idle', resumedView=false, reducedMotion=true, mockClock=false, preferences={}, matches=()=>true
+  platform, initialState='idle', resumedView=false, reducedMotion=true, mockClock=false, machineClock, preferences={}, matches=()=>true
 }={}) {
   const {window} = new JSDOM(html,{url:'http://localhost:3000/',pretendToBeVisual:true})
   if (platform) window.__DECENT_HOST__={platform}
@@ -91,7 +91,8 @@ async function page(t, {
   }
   let time = 1710000000000
   function machine(state,weight=0,substate='idle',weightFlow=0) {
-    const timestamp=new Date(time+=100).toISOString()
+    time=Math.max(time+100,machineClock?.() ?? 0)
+    const timestamp=new Date(time).toISOString()
     if (scale && weight != null) emit('scale/snapshot',{timestamp,weight,weightFlow})
     emit('machine/snapshot',{timestamp,state:{state,substate},profileFrame:0,pressure:1,flow:1,mixTemperature:92})
   }
@@ -956,6 +957,49 @@ test('a small grind trial requires matching equipment, confirmed taste and match
   assert.deepEqual(writes,[])
 })
 
+for (const reason of ['apiStop','appStop','without scale']) test('favorite comparison skips the latest '+reason+' but counts its time',async t=>{
+  const {host,history}=sampleHistory()
+  const [middle,first]=host.shots
+  first.workflow=structuredClone(middle.workflow)
+  const last=structuredClone(middle)
+  last.id='last'
+  last.timestamp=new Date(Date.parse(middle.timestamp)+1000).toISOString()
+  last.stopReason=reason==='without scale'?'machineEnded':reason
+  if (reason==='without scale') for (const sample of last.measurements) delete sample.scale
+  host.shots.unshift(last)
+  const storage={'trace-pro:shot-note:previous':JSON.stringify({timestamp:first.timestamp,values:{taste:'repeat'}})}
+  const {get,advance}=await page(t,{history,storage})
+  get('#shots').click()
+  await advance()
+  sheetButton('分析中心').click()
+  await advance()
+  assert.match(get('#sheetBody').textContent,/3 杯 .*平均 26.67 s/)
+  assert.equal(sheetButton('对比同批满意杯').hidden,false)
+  sheetButton('对比同批满意杯').click()
+  await advance()
+  assert.match(get('.brew-review strong').textContent,/B − A · 总时长 -2 s/)
+})
+
+test('espresso trends exclude tea, pour-over and a different machine',async t=>{
+  const {host,history}=sampleHistory()
+  const [first]=host.shots
+  host.shots.length=1
+  for (const type of ['tea','pourover','espresso']) {
+    const extra=structuredClone(first)
+    extra.id=type
+    extra.workflow.profile.beverage_type=type
+    if (type==='espresso') extra.workflow.machine.serialNumber='B'
+    host.shots.push(extra)
+  }
+  const {get,advance}=await page(t,{history})
+  get('#shots').click()
+  await advance()
+  sheetButton('萃取统计').click()
+  await advance()
+  assert.equal(get('.report-numbers strong').textContent,'1')
+  assert.match(get('.report-numbers').textContent,/18 g/)
+})
+
 for (const mode of ['apiStop','appStop','without scale']) test('manual comparison still includes a usable shot '+mode,async t=>{
   const {history,host}=sampleHistory()
   const [current,earlier]=host.shots
@@ -1459,6 +1503,29 @@ test('reference-only channels follow the overlay without fabricating scale readi
   assert.equal(weight.getAttribute('aria-pressed'),'true')
 })
 
+test('recap finds the previous espresso on the same machine across history pages',async t=>{
+  const {host,history}=sampleHistory()
+  const [current,prior]=host.shots
+  prior.workflow.machine={serialNumber:'A'}
+  current.measurements=[]
+  prior.workflow.profile.title='Prior espresso'
+  const others=Array.from({length:100},(_,i)=>{
+    const workflow=structuredClone(current.workflow)
+    if (i%2) workflow.profile.beverage_type='tea'
+    else workflow.machine.serialNumber='B'
+    return {id:'skip-'+i,timestamp:new Date(Date.parse(current.timestamp)-i-1).toISOString(),workflow,annotations:{}}
+  })
+  host.shots.splice(1,0,...others)
+  const {get,brew,advance}=await page(t,{history,preferences:{autoStock:false}})
+  brew(current.id)
+  await advance()
+  get('#recap').click()
+  await advance()
+  sheetButton('对比上一杯').click()
+  await advance()
+  assert.match(get('.pair-key strong').textContent,/Prior espresso/)
+})
+
 test('a shot recap overlays the saved reference on local samples before the host has stored them',async t=>{
   const {history,host}=sampleHistory()
   host.shots[0].measurements=[]
@@ -1738,9 +1805,25 @@ async function previewCleanup({get,advance},days) {
   await advance()
 }
 
+function cleanupPage(t,options) {
+  return page(t,{machineClock:Date.now,...options})
+}
+
+test('a fast tablet clock cannot make a recent shot expire before the Decaid clock',async t=>{
+  const now=Date.now()
+  const {history}=agedHistory()
+  t.mock.method(Date,'now',()=>now+2*day)
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:now-day})}
+  const ui=await cleanupPage(t,{history,storage,machineClock:()=>now})
+  await ui.advance()
+  assert.deepEqual(ui.writes.sort(),['shots/expired','shots/older'])
+  await previewCleanup(ui,7)
+  assert.match(ui.get('.cleanup-preview').textContent,/预计清理 0 杯/)
+})
+
 test('cleanup starts off, previews all eligible shots, persists after confirmation and stops on disable',async t=>{
   const {history,add}=agedHistory()
-  const ui=await page(t,{history})
+  const ui=await cleanupPage(t,{history})
   const {writes,get,advance,machine}=ui
   await previewCleanup(ui,7)
   assert.equal(document.querySelectorAll('.delete-list li').length,2)
@@ -1776,7 +1859,7 @@ test('cleanup starts off, previews all eligible shots, persists after confirmati
 
 test('cleanup with zero expired shots can be cancelled and allowed again while the machine sleeps',async t=>{
   const {history}=sampleHistory()
-  const ui=await page(t,{history})
+  const ui=await cleanupPage(t,{history})
   const {get,advance,machine,writes}=ui
   machine('sleeping')
   get('#showPanel').click()
@@ -1809,7 +1892,7 @@ test('cleanup with zero expired shots can be cancelled and allowed again while t
 
 test('cleanup can be enabled during heating but rechecks only previewed shots at first idle',async t=>{
   const {history,add,host}=agedHistory()
-  const ui=await page(t,{history})
+  const ui=await cleanupPage(t,{history})
   await previewCleanup(ui,7)
   ui.machine('heating')
   ui.get('.cleanup-preview .emphasis').click()
@@ -1827,7 +1910,7 @@ test('cleanup can be enabled during heating but rechecks only previewed shots at
 
 test('cleanup refreshes a stale preview for the same machine without reopening history',async t=>{
   const {history,add}=agedHistory()
-  const ui=await page(t,{history})
+  const ui=await cleanupPage(t,{history})
   const {visibility,machine,advance,get,writes}=ui
   await previewCleanup(ui,30)
   await visibility('hidden')
@@ -1853,7 +1936,7 @@ test('cleanup refreshes a stale preview for the same machine without reopening h
 test('cleanup consent cannot replace the previous rule after switching machines',async t=>{
   const {history}=agedHistory()
   const previous=JSON.stringify({serial:'A',days:90,checked:Date.now()})
-  const ui=await page(t,{history,storage:{[cleanupKey]:previous}})
+  const ui=await cleanupPage(t,{history,storage:{[cleanupKey]:previous}})
   const {get,api,emit,machine,advance,writes}=ui
   await previewCleanup(ui,30)
   sheetButton('确认更改').click()
@@ -1874,7 +1957,7 @@ test('cleanup consent cannot replace the previous rule after switching machines'
 test('an incomplete history scan never triggers an automatic delete or records success',async t=>{
   const {history}=agedHistory()
   const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
-  const {writes,advance}=await page(t,{storage,history:async(path,method)=>{
+  const {writes,advance}=await cleanupPage(t,{storage,history:async(path,method)=>{
     const response=await history(path,method)
     if (!path.startsWith('shots?')) return response
     const page=await response.json()
@@ -1890,7 +1973,7 @@ test('cleanup protects a repeatable shot at preview and rechecks its note before
   const favorite=add('favorite',20)
   const repeat=record=>JSON.stringify({timestamp:record.timestamp,values:{taste:'repeat'}})
   const storage={'trace-pro:shot-note:favorite':repeat(favorite),'trace-pro:shot-note:expired':repeat(favorite)}
-  const ui=await page(t,{history,storage})
+  const ui=await cleanupPage(t,{history,storage})
   await previewCleanup(ui,7)
   assert.equal(document.querySelectorAll('.delete-list li').length,2)
   assert.match(ui.get('#sheetBody').textContent,/满意/)
@@ -1909,12 +1992,32 @@ test('cleanup protects a repeatable shot at preview and rechecks its note before
   assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).deleted,1)
 })
 
+for (const reason of ['clock','bulk']) test('cleanup pauses for a fresh preview after '+reason,async t=>{
+  const {history,add}=agedHistory()
+  const now=Date.now()
+  if (reason==='clock') t.mock.method(Date,'now',()=>now+60*day)
+  else for (let i=0;i<20;i++) add('extra-'+i,40)
+  const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:now-day})}
+  const ui=await cleanupPage(t,{history,storage})
+  await ui.advance()
+  assert.deepEqual(ui.writes,[])
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).paused,true)
+  await previewCleanup(ui,7)
+  assert.match(ui.get('#sheetBody').textContent,/清理已暂停/)
+  assert.equal(ui.get('.cleanup-preview .emphasis').disabled,false)
+  sheetButton('确认更改').click()
+  sheetButton('允许自动清理').click()
+  await ui.advance()
+  assert.equal(ui.writes.length,reason==='clock'?3:22)
+  assert.equal(JSON.parse(localStorage.getItem(cleanupKey)).paused,undefined)
+})
+
 test('a due cleanup runs across pages and keeps the latest espresso, best and reference',async t=>{
   const now=Date.now()
   t.mock.method(Date,'now',()=>now)
   const {history,host,add}=agedHistory()
   host.shots.length=1
-  host.shots[0].timestamp=new Date(now-8*day).toISOString()
+  host.shots[0].timestamp=new Date(now-6*day).toISOString()
   add('best',9)
   add('ref',10)
   for (let i=0;i<100;i++) add('foreign-'+i,12,'B')
@@ -1923,7 +2026,7 @@ test('a due cleanup runs across pages and keeps the latest espresso, best and re
     [cleanupKey]:JSON.stringify({serial:'A',days:7,checked:now-day}),
     'trace-pro:reference':'ref','trace-pro:best':JSON.stringify([['bean','best']])
   }
-  const {writes,advance,get}=await page(t,{history,storage,review:false})
+  const {writes,advance,get}=await cleanupPage(t,{history,storage,review:false})
   await advance()
   assert.deepEqual(writes,['shots/last-page'])
   assert.equal(get('#history').hidden,true)
@@ -1938,7 +2041,7 @@ test('cleanup runs once per day, defers to idle and stops when a shot starts dur
   add('boundary',6)
   const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:now})}
   const pending=Promise.withResolvers()
-  const {writes,machine,advance,get}=await page(t,{storage,history:async(path,method)=>{
+  const {writes,machine,advance,get}=await cleanupPage(t,{storage,history:async(path,method)=>{
     if (method==='DELETE') await pending.promise
     return history(path,method)
   }})
@@ -1968,7 +2071,7 @@ test('cleanup skips malformed policies and policies for a different machine',asy
   let now=Date.now()
   t.mock.method(Date,'now',()=>now)
   const {history}=agedHistory()
-  const {machine,advance,writes}=await page(t,{history,storage:{[cleanupKey]:'broken json'}})
+  const {machine,advance,writes}=await cleanupPage(t,{history,storage:{[cleanupKey]:'broken json'}})
   for (const rule of [{serial:'B',days:7,checked:0},{serial:'A',days:-1,checked:0},{serial:'A',days:7}]) {
     now+=day
     localStorage.setItem(cleanupKey,JSON.stringify(rule))
@@ -1982,7 +2085,7 @@ test('a placeholder machine serial cannot enable automatic deletion',async t=>{
   const {history,host}=agedHistory()
   for (const row of host.shots) row.workflow.machine={serialNumber:'0'}
   const storage={[cleanupKey]:JSON.stringify({serial:'0',days:7,checked:0})}
-  const {get,advance,writes}=await page(t,{history,storage,serialNumber:'0'})
+  const {get,advance,writes}=await cleanupPage(t,{history,storage,serialNumber:'0'})
   get('#shots').click()
   await advance()
   sheetButton('自动清理').click()
@@ -1995,7 +2098,7 @@ test('switching off during the first delete preserves the remaining shots and th
   const {history}=agedHistory()
   const pending=Promise.withResolvers()
   const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
-  const {get,writes,advance,machine}=await page(t,{storage,history:async(path,method)=>{
+  const {get,writes,advance,machine}=await cleanupPage(t,{storage,history:async(path,method)=>{
     if (method==='DELETE') await pending.promise
     return history(path,method)
   }})
@@ -2018,7 +2121,7 @@ test('changing the period discards an older preview and enabling fails closed if
   const {history}=agedHistory()
   const pending=Promise.withResolvers()
   let delayed=true
-  const ui=await page(t,{history:async(path,method)=>{
+  const ui=await cleanupPage(t,{history:async(path,method)=>{
     if (path.includes('limit=100') && delayed) await pending.promise
     return history(path,method)
   }})
@@ -2052,7 +2155,7 @@ test('a hidden page cannot resume an old cleanup after reconnecting to another m
   const {history}=agedHistory()
   const pending=Promise.withResolvers()
   const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
-  const {api,machine,visibility,writes,advance}=await page(t,{storage,history:async(path,method)=>{
+  const {api,machine,visibility,writes,advance}=await cleanupPage(t,{storage,history:async(path,method)=>{
     if (path.startsWith('shots?')) await pending.promise
     return history(path,method)
   }})
@@ -2071,7 +2174,7 @@ test('disabling cleanup during a pending page read cancels its writes',async t=>
   const pending=Promise.withResolvers()
   const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
   let requested=false
-  const {writes,advance}=await page(t,{storage,history:async(path,method)=>{
+  const {writes,advance}=await cleanupPage(t,{storage,history:async(path,method)=>{
     if (path.startsWith('shots?')) {requested=true;await pending.promise}
     return history(path,method)
   }})
@@ -2089,7 +2192,7 @@ test('unconfirmed automatic deletions are reported and retried on the next daily
   const {history}=agedHistory()
   const storage={[cleanupKey]:JSON.stringify({serial:'A',days:7,checked:0})}
   let fail=true
-  const {machine,advance,writes}=await page(t,{storage,history:async(path,method)=>{
+  const {machine,advance,writes}=await cleanupPage(t,{storage,history:async(path,method)=>{
     if (method==='DELETE' && path==='shots/expired' && fail) return Response.json({},{status:500})
     return history(path,method)
   }})
@@ -2422,6 +2525,187 @@ function holdWrite(t,path) {
   return held
 }
 
+async function queuedStop(t,mode,options={}) {
+  const ui=await page(t,{GHC:false,...options})
+  const {get,api,machine,writes,advance}=ui
+  const path='machine/state/'+mode
+  Object.assign(api,{'machine/state':{state:{state:'idle'}},[path]:{},'machine/state/idle':{}})
+  machine('idle')
+  await advance()
+  const held=holdWrite(t,path)
+  if (mode==='espresso') get('#action').click()
+  else {
+    get('[data-command='+mode+']').click()
+    sheetButton('启动'+({steam:'蒸汽',hotWater:'热水',flush:'冲洗'})[mode]).click()
+  }
+  get('#confirm').click()
+  await advance(100)
+  get('#action').click()
+  await advance(100)
+  assert.deepEqual(writes,[path,'machine/state/idle'])
+  machine('idle')
+  await advance(100)
+  return {...ui,held}
+}
+
+for (const mode of ['espresso','steam','hotWater','flush']) test('a queued '+mode+' starting after Stop is stopped once more on a matching frame',async t=>{
+  const {get,machine,held,emit,writes,advance}=await queuedStop(t,mode)
+  if (mode!=='steam') held.resolve()
+  await advance(100)
+  if (mode==='espresso') emit('machine/shotState',{state:'pouring',shotId:'late',event:'state'})
+  machine(mode,1,'pouring')
+  await advance(100)
+  if (mode==='steam') held.resolve()
+  machine(mode,1.2,'pouring')
+  await advance(100)
+  assert.deepEqual(writes,['machine/state/'+mode,'machine/state/idle','machine/state/idle'])
+  assert.match(get('#stopStatus').textContent,/等待停机确认|停机未确认/)
+  machine('idle')
+  await advance(100)
+  assert.equal(get('#stopStatus').hidden,true)
+  assert.equal(get('#action').classList.contains('stop'),false)
+  if (mode!=='espresso') assert.match(get('#hint').textContent,/已确认停机/)
+  machine(mode,2,'pouring')
+  await advance(100)
+  assert.equal(writes.length,3)
+})
+
+for (const when of ['before start','after start','before watchdog']) test('manual Stop works after a steam data gap '+when,async t=>{
+  let clock=1000
+  t.mock.method(performance,'now',()=>clock)
+  const {get,held,writes,machine,advance}=await queuedStop(t,'steam',{mockClock:true})
+  if (when==='after start') {
+    machine('steam',0,'pouring')
+    await advance(100)
+  }
+  const count=when==='after start'?3:2
+  assert.equal(writes.length,count)
+  clock+=3600
+  if (when!=='before watchdog') await advance(3600)
+  held.resolve()
+  await advance(0)
+  machine('steam',0,'pouring')
+  await advance(0)
+  assert.equal(writes.length,count)
+  assert.match(get('#stopStatus').textContent,/停机未确认/)
+  assert.equal(get('#action').disabled,false)
+  get('#action').click()
+  await advance(100)
+  assert.equal(writes.length,count+1)
+  assert.equal(writes.at(-1),'machine/state/idle')
+  machine('idle')
+  await advance(100)
+  assert.equal(get('#action').classList.contains('stop'),false)
+})
+
+test('fresh steam while a manual Stop verifies identity still sends the user request',async t=>{
+  const {machine,held,emit,writes,get,advance}=await queuedStop(t,'steam')
+  emit('devices',{devices:[]})
+  emit('devices',{devices:[{type:'machine',id:'A',state:'connected'}]})
+  held.resolve()
+  await advance()
+  const info=holdRequest('machine/info','GET')
+  get('#action').click()
+  assert.ok(info.release)
+  machine('steam',0,'pouring')
+  info.release()
+  await advance()
+  assert.deepEqual(writes,['machine/state/steam','machine/state/idle','machine/state/idle'])
+})
+
+for (const layout of ['pro','classic','simple','daybreak']) test(layout+' holds a lost start through ten seconds of fresh idle after socket reconnect',async t=>{
+  let clock=1000
+  t.mock.method(performance,'now',()=>clock)
+  const {get,api,sockets,advance,machine}=await page(t,{GHC:false,mockClock:true,preferences:{layout}})
+  api['machine/state']={state:{state:'idle'}}
+  const request=globalThis.fetch
+  const writes=[]
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname!=='/api/v1/machine/state/espresso') return request(url,options)
+    writes.push(url.pathname)
+    throw new TypeError('offline')
+  })
+  get('#action').click()
+  get('#confirm').click()
+  await advance(100)
+  assert.equal(writes.length,1)
+  sockets.get('machine/snapshot').onclose()
+  clock+=4000
+  await advance(4000)
+  machine('idle')
+  machine('idle')
+  await advance(100)
+  for (let i=0;i<10;i++) {
+    assert.match(get('#hint').textContent,/可能仍会执行/)
+    assert.ok(get('#action.stop:enabled'))
+    clock+=1000
+    machine('idle')
+    await advance(1000)
+  }
+  clock+=500
+  machine('idle')
+  await advance(500)
+  assert.equal(get('#action').classList.contains('stop'),false)
+  assert.equal(get('#action').disabled,false)
+  assert.equal(writes.length,1)
+})
+
+test('a pause between steam pours still honors a queued Stop',async t=>{
+  const {machine,held,writes,advance}=await queuedStop(t,'steam')
+  held.resolve()
+  await advance(100)
+  machine('steam',0,'pausedSteam')
+  await advance(100)
+  assert.deepEqual(writes,['machine/state/steam','machine/state/idle','machine/state/idle'])
+})
+
+test('a steam purge following Stop needs no second idle command',async t=>{
+  const {machine,held,writes,advance,get}=await queuedStop(t,'steam')
+  held.resolve()
+  await advance(100)
+  machine('steam',0,'puffing')
+  await advance(100)
+  assert.deepEqual(writes,['machine/state/steam','machine/state/idle'])
+  machine('idle')
+  await advance(100)
+  assert.equal(get('#action').classList.contains('stop'),false)
+})
+
+test('late espresso cancelled before the first sample leaves inventory for manual review',async t=>{
+  const {api,machine,held,writes,advance,emit,stock,get}=await queuedStop(t,'espresso')
+  held.resolve()
+  await advance(100)
+  emit('machine/shotState',{state:'pouring',shotId:'late',event:'state'})
+  machine('espresso',0,'pouring')
+  await advance(100)
+  machine('idle')
+  api['shots/late']={id:'late',workflow:api.workflow,timestamp:new Date().toISOString(),annotations:{actualDoseWeight:18}}
+  emit('machine/shotState',{state:'finished',shotId:'late',event:'state'})
+  await advance()
+  assert.equal(stock.weightRemaining,168)
+  assert.deepEqual(writes,['machine/state/espresso','machine/state/idle','machine/state/idle'])
+  assert.match(get('#recap').textContent,/核对库存/)
+})
+
+for (const change of ['sleeping','replacement','disconnected','other operation']) test('no queued stop crosses '+change,async t=>{
+  const {emit,machine,held,writes,advance,get}=await queuedStop(t,'steam')
+  if (change==='sleeping') machine('sleeping')
+  if (change==='other operation') {
+    machine('flush')
+    await advance(100)
+    assert.ok(get('#action.stop:enabled'))
+  }
+  if (change==='disconnected') emit('devices',{devices:[]})
+  if (change==='replacement' || change==='disconnected') {
+    emit('devices',{devices:[{type:'machine',id:change==='replacement'?'B':'A',state:'connected'}]})
+  }
+  held.resolve()
+  await advance(100)
+  machine('steam')
+  await advance(100)
+  assert.equal(writes.length,2)
+})
+
 test('while a start is unanswered Stop stays available and later idle snapshots never confirm the stop',async t=>{
   const {get,api,machine,writes,advance}=await page(t,{GHC:false})
   Object.assign(api,{'machine/state':{state:{state:'idle'}},'machine/state/espresso':{},'machine/state/idle':{}})
@@ -2446,7 +2730,8 @@ test('while a start is unanswered Stop stays available and later idle snapshots 
   machine('idle')
   await advance()
   assert.doesNotMatch(get('#hint').textContent,/已确认停机/)
-  assert.equal(get('#action').classList.contains('stop'),false)
+  assert.equal(get('#action').classList.contains('stop'),true)
+  assert.match(get('#stopStatus').textContent,/停机未确认/)
   assert.deepEqual(writes,['machine/state/espresso','machine/state/idle'])
 })
 
@@ -5758,6 +6043,41 @@ test('revert preinfusion across panels and apply only the new target yield', asy
   assert.equal(api.workflow.profile,originalProfile)
 })
 
+for (const layout of ['pro','classic','simple','daybreak']) test(layout+' superseded steam settings block both steam and brewing until verified',async t=>{
+  const {get,api,advance,emit,machine}=await page(t,{GHC:false,mockClock:true,preferences:{layout}})
+  api['machine/state']={state:{state:'idle'}}
+  const request=globalThis.fetch
+  t.mock.method(globalThis,'fetch',async(url,options)=>url.pathname==='/api/v1/workflow' && options.method==='PUT'
+    ? new Response('{}',{status:409}) : request(url,options))
+  get('[data-command=steam]').click()
+  const input=get('#sheetBody input')
+  input.value='140'
+  input.dispatchEvent(new window.Event('input'))
+  sheetButton('保存参数').click()
+  await advance()
+  get('#close').click()
+  await advance()
+  assert.equal(get('#action').disabled,true)
+  assert.equal(get('#verify').hidden,false)
+  assert.equal(get('[data-command=steam]').disabled,true)
+  emit('devices',{devices:[]})
+  await advance()
+  for (let i=0;i<2;i++) {
+    get('#demo').click()
+    get('#confirm').click()
+    await advance()
+  }
+  machine('idle')
+  machine('idle')
+  await advance()
+  assert.equal(get('#verify').hidden,false)
+  assert.equal(get('#action').disabled,true)
+  get('#verify').click()
+  await advance()
+  assert.equal(get('#action').disabled,false)
+  assert.equal(get('[data-command=steam]').disabled,false)
+})
+
 test('an apply response without the requested yield keeps the draft and asks for verification', async t=>{
   const {get,api,writes,advance} = await page(t,{GHC:false})
   api['machine/state'] = {state:{state:'idle'}}
@@ -6928,6 +7248,16 @@ test('dial-in review keeps the current shot, manual corrections, roast and perso
   assert.deepEqual(writes,[])
 })
 
+test('a brew captures the drinker last selected in another tab',async t=>{
+  const {advance,brew}=await dialPage(t,{preferences:{autoStock:false}})
+  const other={selected:'guest',people:[{id:'self'},{id:'guest'}],mills:[]}
+  localStorage.setItem('trace-pro:dial:v1',JSON.stringify(other))
+  brew('changed-person')
+  await advance()
+  const note=JSON.parse(localStorage.getItem('trace-pro:shot-note:changed-person'))
+  assert.equal(note?.values.drinker,'guest')
+})
+
 test('a brew captures a guest plan at start without inventing actual readings or sending a write',async t=>{
   const {get,advance,brew,writes,api}=await dialPage(t,{preferences:{autoStock:false}})
   api.shots={items:[],total:0}
@@ -7134,6 +7464,54 @@ async function coachingSettings(get,label,selector) {
   assert.ok(get(selector))
 }
 
+test('Claude authentication survives a settings reopen without retaining a secret',async t=>{
+  const {get}=await page(t)
+  const setup=()=>coachingSettings(get,'在线服务设置','[data-chat=provider]')
+  await setup()
+  choose(get('[data-chat=provider]'),'claude')
+  assert.match(get('[data-chat=token]').parentElement.textContent,/API 密钥或令牌/)
+  const auth=get('[data-chat=auth]')
+  assert.ok(auth && !auth.parentElement.hidden)
+  edit(get('[data-chat=token]'),'test-key')
+  choose(auth,'key')
+  assert.equal(get('[data-chat=token]').value,'')
+  sheetButton('保存参数').click()
+  get('#close').click()
+  await setup()
+  assert.equal(get('[data-chat=auth]').value,'key')
+  assert.equal(get('[data-chat=token]').value,'')
+  choose(get('[data-chat=provider]'),'relay')
+  assert.ok(get('[data-chat=auth]').parentElement.hidden)
+})
+
+test('localized profile labels include their visible text and closing Settings returns focus',async t=>{
+  const {get}=await page(t,{preferences:{layout:'daybreak'}})
+  assert.ok(get('#profiles').getAttribute('aria-label').includes(get('#dayName').textContent))
+  assert.equal(get('#profiles i').getAttribute('aria-hidden'),'true')
+  get('#settings').focus()
+  get('#settings').click()
+  get('#close').click()
+  assert.equal(document.activeElement,get('#settings'))
+})
+
+test('damaged dial memory can be copied and replaced explicitly after a fresh preview',async t=>{
+  const key='trace-pro:dial:v1'
+  const memory={selected:'self',people:[{id:'self'},{id:'guest'}],mills:[]}
+  const damaged='{\r\nbad'
+  const {get}=await page(t,{storage:{[key]:damaged}})
+  await coachingSettings(get,'备份与导入','.dial-backup')
+  edit(get('.dial-backup'),JSON.stringify({format:'trace-pro-dial',version:1,source:'trace-pro',memory,notes:[]}))
+  sheetButton('预览导入').click()
+  assert.match(get('#sheetBody').textContent,/本机调豆数据/)
+  assert.equal(get('textarea[readonly]').value,'{\nbad')
+  assert.equal(sheetButton('确认导入').hidden,true)
+  sheetButton('预览替换损坏的档案').click()
+  assert.equal(localStorage.getItem(key),damaged)
+  assert.match(get('#sheetBody').textContent,/确认导入会替换/)
+  sheetButton('确认导入').click()
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)),memory)
+})
+
 test('service settings persist only the route and clear the temporary token when brewing',async t=>{
   const {get,writes,machine}=await page(t)
   const setup=()=>coachingSettings(get,'在线服务设置','[data-chat=provider]')
@@ -7155,6 +7533,63 @@ test('service settings persist only the route and clear the temporary token when
   assert.equal(get('[data-chat=base]').value,'https://example.org/v1')
   assert.equal(get('[data-chat=token]').value,'')
   assert.deepEqual(writes,[])
+})
+
+test('reopening dial-in reloads a competing tab without overwriting its changes',async t=>{
+  const {get,advance}=await dialPage(t,sampleHistory())
+  const key='trace-pro:dial:v1'
+  const other={selected:'self',people:[{id:'self',bag:'other'},{id:'guest'}],mills:[]}
+  const dial=name=>get('[data-dial='+name+']')
+  await openDial(get)
+  dial('memory').click()
+  localStorage.setItem(key,JSON.stringify(other))
+  edit(dial('goal'),'sweet')
+  dial('savePerson').click()
+  assert.match(get('#sheetBody .warning').textContent,/记录已更新/)
+  get('#close').click()
+  if (get('#discardForm')) sheetButton('放弃更改').click()
+  await openDial(get)
+  dial('memory').click()
+  await advance()
+  assert.equal(dial('bag').value,'other')
+  edit(dial('goal'),'balanced')
+  dial('savePerson').click()
+  assert.equal(JSON.parse(localStorage.getItem(key)).people[0].goal,'balanced')
+})
+
+test('quota fallback keeps the new grinder in the backup and reports damaged notes',async t=>{
+  const {get,advance}=await dialPage(t,sampleHistory())
+  await openDial(get)
+  get('[data-dial=grinders]').click()
+  edit(get('[data-dial=name]'),'Ultra')
+  const unavailable=t.mock.method(window.Storage.prototype,'setItem',()=>{throw Error('quota')})
+  get('[data-dial=saveMill]').click()
+  await advance()
+  unavailable.mock.restore()
+  assert.match(get('.dial-workspace').textContent,/仅本次打开有效/)
+  get('#close').click()
+  localStorage.setItem('trace-pro:shot-note:broken','{')
+  await coachingSettings(get,'备份与导入','.dial-backup')
+  sheetButton('导出调豆数据').click()
+  const exported=JSON.parse(get('.dial-backup').value)
+  assert.equal(exported.memory.mills[0].name,'Ultra')
+  assert.match(get('#sheetBody').textContent,/跳过.*1/)
+})
+
+test('legacy import keeps normalized feedback and identifies damage in the standalone archive',async t=>{
+  const key='trace-pro-ai:shot-note:a'
+  const timestamp='2026-12-01T08:00:00Z'
+  const storage={[key]:JSON.stringify({timestamp,values:{taste:' repeat ',legacyMood:'private'}})}
+  const {get}=await page(t,{storage})
+  await coachingSettings(get,'备份与导入','.dial-backup')
+  sheetButton('读取本机独立 AI 版').click()
+  assert.match(get('#sheetBody').textContent,/1 条补记.*字段/)
+  sheetButton('确认导入').click()
+  assert.deepEqual(JSON.parse(localStorage.getItem('trace-pro:shot-note:a')),{timestamp,values:{taste:'repeat'}})
+  localStorage.setItem('trace-pro-ai:dial:v1','{bad')
+  sheetButton('读取本机独立 AI 版').click()
+  assert.match(get('#sheetBody [role=status]').textContent,/独立 AI 版.*无法读取/)
+  assert.equal(sheetButton('预览替换损坏的档案').hidden,true)
 })
 
 test('legacy import previews locally, cancels stale previews and refreshes the selected grinder',async t=>{

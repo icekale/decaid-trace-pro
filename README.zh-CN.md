@@ -2,11 +2,11 @@
 
 **已有普通版**　通过 GitHub Release 或 `main` 安装的用户，在 Decaid 中点 **Skins → 齿轮菜单 → Check for updates** 即可升级。首次安装推荐[使用 GitHub Release](#安装与首次使用)。
 
-[English](README.md)　·　[手动安装包（v0.104.1 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[English](README.md)　·　[手动安装包（v0.104.2 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.2/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-## Trace Pro v0.104.1 统一正式版
+## Trace Pro v0.104.2 统一正式版
 
-四种萃取布局共用一个可选的 AI 调豆助手。统一版沿用普通版的 `trace-pro` 标识。[正式版说明和 ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.1)
+四种萃取布局共用一个可选的 AI 调豆助手。统一版沿用普通版的 `trace-pro` 标识。[正式版说明和 ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.2)
 
 - **升级后显示入口**　打开 **设置 → AI 调豆助手 → 在首页显示 AI 调豆**。已有用户沿用原首页布局，新安装默认显示入口。
 - **已有独立 AI 版**　可与统一版并存。先关闭独立版的自动清理，在 v0.1.0-alpha.2 的 **设置 → 界面与读数 → 导出调豆数据** 保存 JSON。统一版打开 **设置 → AI 调豆助手 → 备份与导入**，选择 JSON 文件或粘贴内容后点 **预览导入**。核对数量和冲突后点 **确认导入**。保留原版和备份，直到核对完成。
@@ -82,6 +82,14 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 **精彩片段**　0:06 选曲线 · 0:18 拖动调压 · 0:40 实时萃取 · 0:45 动态杯 · 1:06 回看首滴 · 1:20 萃取总结 · 1:36 两杯对比 · 1:56 统计与导出 · 2:08 手机布局
 
 *画面录自 Trace Pro 离线演示。*
+
+## 0.104.2 更新
+
+- 屏幕启动萃取、蒸汽、热水或冲洗后立即按停，若同一连接的同一台机器稍后才开始该操作，皮肤会补发一次停止。数据中断后，若机器仍在出水或出蒸汽，可再次按停。启动请求失去应答后，同一台机器须持续回报空闲 10 秒才能再次启动。已按停后才开始的萃取，库存需手动核对。写入配方或操作参数遇到冲突时，先核对机器，再点 **重新读取**。
+- 清理按平板和 Decaid 两者中较早的时间计算保留期限。例行清理时，若最新一杯也已过期，或一次预计删除至少 20 杯，皮肤会暂停删除。打开 **历史 → 自动清理**，核对日期、杯数和期限后重新确认。
+- 看到「仅本次打开有效」时，关闭皮肤前请在 **备份与导入** 导出调豆数据。备份会带上临时更改，保留旧补记中可识别的反馈，并分别提示跳过的损坏补记数和移除未知字段的补记数。若本机档案损坏，先复制原始数据，再选有效备份，预览并确认替换。导入会给同一杯且已有字段一致的补记补齐缺失内容，另列超出每人 60 条上限的计划数。
+- **对比上一杯** 会跨页查找同一机器和饮品类型的记录。萃取统计排除其他饮品和明确属于其他机器的记录。分析中心从符合调豆条件的最近一杯查找同批满意杯，粉量按来源标为配方粉量或登记粉量。
+- 改善亮色界面文字对比度、读屏标签、弹窗焦点和旧版 WebView 的样式与服务设置。在线问答会提示回复截断或服务拒答。
 
 ## 0.104.1 更新
 
@@ -297,15 +305,15 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 #### 中国大陆备用下载
 
-如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.104.1** 安装包。
+如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.104.2** 安装包。
 
-- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.1/downloads/Decaid-Trace-Pro.zip)
-- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)
-- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)
+- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.2/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.2/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.2/downloads/Decaid-Trace-Pro.zip)
+- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.2/Decaid-Trace-Pro.zip)
+- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.2/Decaid-Trace-Pro.zip)
 
 保留 ZIP 压缩格式，在 Decaid 中打开 **Skins → 齿轮菜单 → Install skin → ZIP file**，从「下载」中选中 `Decaid-Trace-Pro.zip`。通过 ZIP 安装后，每次更新都需手动下载并安装新版。
 
-**SHA-256**　`a0bdf83af7671c193a54a36a5240bf74fba42baa5cf8b8602dccfc3434819a16`
+**SHA-256**　`45e682cb939133ce179893a3b69cf23ee570a0a50f37a4a24872657226c73305`
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
@@ -356,7 +364,7 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 ## AI 咖啡师与本机复盘
 
-从 **萃取总结** 或 **历史 → 单杯详情 → AI 咖啡师** 查看总时长、估算首滴、出液时间和停机原因。点时间窗回到实测曲线。**设置 → 界面与读数 → 保存后自动复盘** 控制本机自动分析。
+从 **萃取总结** 或 **历史 → 萃取详情 → AI 咖啡师** 查看总时长、估算首滴、出液时间和停机原因。点时间窗回到实测曲线。**设置 → 界面与读数 → 保存后自动复盘** 控制本机自动分析。
 
 经典意式看 9 bar 保压。柔和甘甜（Gentle and sweet，温和香甜）和综合压力方案（Best overall pressure profile，8.4 → 6 bar）看保压、降压时长和停机时的实测压力。自适应 v3 对照加压末的进水与控流起点目标，杯流另取自电子秤。冲煮头和混水温度按分段传感器区分。复盘依据配方步骤识别曲线，保留记录中的名称，标明按运行目标推断的旧记录分段。其他配方提供通用读图。
 
@@ -368,7 +376,7 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 **历史 → 分析中心** 统计本页。跨页勾选用 **管理 → 分析所选**。按曲线、烘焙程度（包括批次的自定义标签）或豆批次筛选，选 A、B 后点 **两杯对比**，用 **压力与两路流量** 查看实线和虚线。两杯都识别出同类主段时，可按主段对齐。若筛选范围内有同批、同配方且在本机补记里标为 **满意，想复现** 的旧杯，点 **对比同批满意杯** 即可把最近的满意杯作为 A，最新有效杯作为 B。返回分析中心时沿用已读摘要和筛选条件，重新进入对比时核对两杯原始记录。
 
-**对话助手** 提供本机读图，也可选 OpenAI、DeepSeek、Claude 或自建中转。使用支持网页跨域的服务与临时 Bearer 令牌，长期密钥由服务端保管。中转填写 HTTPS 根地址（如 `https://relay.example/v1`），选择协议并核对模型。**测试问答** 只发送测试短句。问答默认只发问题，可附本杯或两杯摘要，包含数值和已核对的反馈。**预览请求 → 确认发送** 会把预览内容交给所选服务。回答以纯文字显示，机器操作由用户在原有界面完成。
+**对话助手** 提供本机读图，也可选 OpenAI、DeepSeek、Claude 或自建中转。使用支持网页跨域的服务。v0.104.2 的 Claude 直连会将以 sk-ant-api 开头的密钥放入 x-api-key，其他令牌使用 Bearer，也可手动选择认证方式。OpenAI、DeepSeek 和自建中转使用 Bearer。认证方式可保存，密钥和令牌仅在当前面板使用。中转填写 HTTPS 根地址（如 `https://relay.example/v1`），选择协议并核对模型。**测试问答** 只发送测试短句。问答默认只发问题，可附本杯或两杯摘要，包含数值和已核对的反馈。**预览请求 → 确认发送** 会把预览内容交给所选服务。回答以纯文字显示，机器操作由用户在原有界面完成。
 
 Decaid 内嵌页面可用系统输入法听写。**转写录音** 可单独选择 OpenAI 或兼容中转，确认后上传所选音频和识别参数，转写后可编辑。等待时改过草稿，可核对结果后点 **追加转写**。输入法和 API 各自处理音频，测试、提问和转写可能计费。关闭面板、切入后台、连接中断、换机或开始萃取时会清除临时令牌并中止请求。
 

@@ -81,9 +81,9 @@
      曲线库
     </button>
     <h1><span id="demoBadge" hidden>演示</span><button class="profile" id="profiles" aria-haspopup="dialog" title="从 Decaid 曲线库选择" disabled>
-     <span id="profileName">Trace Pro</span><span id="dayName" hidden></span><span id="daySeal" hidden></span><i>expand_more</i>
+     <span id="profileName">Trace Pro</span><span id="dayName" hidden></span><span id="daySeal" hidden></span><i aria-hidden="true">expand_more</i>
     </button></h1>
-    <button class="chip" id="recipe" aria-label="编辑粉量、目标液重与水温" aria-expanded="false" disabled><span id="planLabel">配方</span><span id="brewText">未读取</span><i>expand_more</i></button>
+    <button class="chip" id="recipe" aria-label="编辑粉量、目标液重与水温" aria-expanded="false" disabled><span id="planLabel">配方</span><span id="brewText">未读取</span><i aria-hidden="true">expand_more</i></button>
     <div class="status-time"><span class="state" id="phaseStatus">连接中</span><time><b data-read="time">—</b> <small>s</small></time></div>
     <div id="devices">
      <span id="waterLevel"><span id="waterHeight"></span><strong id="waterVolume"></strong></span>
@@ -158,7 +158,7 @@
      <div id="empty" hidden><span>等待读取 Decaid 当前配方</span><button id="reconnect">重新连接</button></div>
      <section id="editor" aria-label="下一杯草稿" hidden>
       <div id="fields"></div>
-      <button id="options" class="edit-tab" aria-label="切换分段参数"></button>
+      <button id="options" class="edit-tab"></button>
      </section>
     </div>
    </div>

@@ -21,6 +21,33 @@ const manifest = {
 }
 const folder = await mkdtemp(join(output, '.trace-pro-'))
 const archive = 'Decaid-Trace-Pro.zip'
+function splitSelectors(source) {
+  const selectors = []
+  const closing = []
+  let quote = '', start = 0
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i]
+    if (char === '\\') {
+      i++
+      continue
+    }
+    if (quote) {
+      if (char === quote) quote = ''
+    } else if (char === '"' || char === "'") quote = char
+    else if (char === '(') closing.push(')')
+    else if (char === '[') closing.push(']')
+    else if (char === ')' || char === ']') {
+      if (char !== closing.pop()) throw Error('Unbalanced selector: ' + source)
+    } else if (char === ',' && !closing.length) {
+      selectors.push(source.slice(start, i))
+      start = i + 1
+    }
+  }
+  if (quote || closing.length) throw Error('Unbalanced selector: ' + source)
+  selectors.push(source.slice(start))
+  return selectors
+}
+
 function classicStyles(css, breakpoints) {
   const blocks = /@container\s*([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g
   const result = css.replace(blocks, (_, condition, rules) => {
@@ -33,7 +60,7 @@ function classicStyles(css, breakpoints) {
     })
     const prefix = ':where(' + limits.join('') + ')'
     return rules.replace(/([^{}]+)\{([^{}]*)\}/g, (_, selectors, body) => {
-      const scoped = selectors.split(',').map(selector => {
+      const scoped = splitSelectors(selectors).map(selector => {
         const rule = selector.trim()
         const language = rule.startsWith(':not(:lang(zh)) ') || /^:lang\([^)]+\)\s/.test(rule)
         if (rule.includes(':lang(') && !language) throw Error('Unsupported language selector: ' + rule)

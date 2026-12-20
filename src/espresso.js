@@ -170,7 +170,7 @@ export function brewFacts(shot) {
     family,stop,scaleIssue:!!scaleIssue,inferred:!!alignment?.inferred,conflict:!!alignment?.conflict,incomplete,
     usable:espresso && !incomplete && !failedStops.includes(stop) && points.some(p=>p.pouring) && stats.duration>0,
     duration:stats.duration,first,output:first!=null ? stats.output : null,
-    dose:shot.dose,measuredDose:record.annotations?.actualDoseWeight>0,weight:stats.netWeight,
+    dose:shot.dose,doseSource:shot.dose==null ? null : shot.dose===plan.dose ? 'recipe' : 'record',weight:stats.netWeight,
     phaseStart:null,decline:null,transition:null,windows:[]
   }
   if (facts.conflict || !espresso || !points.length || incomplete) return facts
@@ -316,5 +316,5 @@ export function tastingLog(host,storage) {
       try { disk().removeItem(key(id)) } catch {}
     }
   }
-  return {read,save,remove}
+  return {read,save,remove,temporaryNotes:()=>new Map(memory)}
 }

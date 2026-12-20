@@ -50,6 +50,15 @@ test('one installable skin supports both themes and rebuilds consistently', asyn
     const bytes = contents(shipped,name)
     assert.equal(bytes.toString('ascii',8,12),'WEBP',name)
   }
+  assert.doesNotMatch(contents(shipped,'dial.css').toString(), /@container|[0-9]cqw/)
+  assert.doesNotMatch(classic, /:is\([^)]*:where\(\[data-size/)
+  const path = html.match(/id="settings"[^>]*>\s*<svg[^>]*>\s*<path d="([^"]+)"/)[1]
+  const points = [...path.matchAll(/([\d.]+) ([\d.]+)/g)].map(([,x,y])=>[+x-12,+y-12])
+  assert.equal(points.length,32)
+  for (const [i,[x,y]] of points.entries()) {
+    const [rx,ry] = points[(i+4)%points.length]
+    assert.ok(Math.abs(rx-(x-y)/Math.SQRT2)<.02 && Math.abs(ry-(x+y)/Math.SQRT2)<.02)
+  }
   assert.match(html, /data-breakpoints="[^"]*min-600 max-899/)
   assert.match(html, /id="mode"/)
   for (const id of ['slots','beans','shots','tools','cup','demo']) assert.ok(html.includes('id="' + id + '"'))

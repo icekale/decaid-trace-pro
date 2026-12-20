@@ -1,7 +1,7 @@
 import { dyeManagesStock, beanPatch, remaining, saveMark, shotDose, deduct } from './inventory.js'
 import { countLabel, dateLocale, t, translateExample } from './i18n.js'
 import { planOf, pretty, shortName } from './recipe.js'
-import { analyze, detailsFor, invalidateUsage, metadata, statsFor } from './analysis.js'
+import { analyze, detailsFor, historyPages, invalidateUsage, metadata, statsFor } from './analysis.js'
 import { compareShots, exportActions, numbers, ratioText, shotChart, shotPreview, trends } from './reports.js'
 import { weightNotice } from './session.js'
 import { historyCleanup } from './cleanup.js'
@@ -620,8 +620,15 @@ export function journal(ui) {
         button(actions,t('再来一杯'),ui.confirmStart).disabled = !ui.canStart()
         button(actions,t('对比上一杯'),async()=>{
           try {
-            const page = await request('shots?limit=2')
-            const previous = page.items.find(row=>row.id!==shotId && Date.parse(row.timestamp)<=Date.parse(record.timestamp))
+            const serial = record.workflow?.machine?.serialNumber
+            const type = record.workflow?.profile?.beverage_type || 'espresso'
+            let previous
+            for await (const page of historyPages(gateway,()=>panel.isConnected)) {
+              previous = page.items.find(row=>row.id!==shotId && Date.parse(row.timestamp)<Date.parse(record.timestamp) &&
+                (row.workflow?.profile?.beverage_type || 'espresso')===type && row.workflow?.machine?.serialNumber===serial)
+              if (previous) break
+            }
+            if (!panel.isConnected) return
             if (!previous) throw Error(t('暂无记录。'))
             const prior = await request('shots/'+id(previous.id))
             if (prior?.id!==previous.id) throw Error(t('记录不存在'))

@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 
 const css = await readFile(new URL('../src/style.css', import.meta.url), 'utf8')
 
+const dial = await readFile(new URL('../src/dial.css', import.meta.url), 'utf8')
+
 function luminance(channels) {
   const linear = channels.map(channel => {
     const value = channel / 255
@@ -190,8 +192,13 @@ test('demo, reference and stop status use colors independent of draft and yield'
 for (const theme of ['night','day']) for (const layout of ['pro','classic','simple']) {
   test(theme+' '+layout+' demo, reference, stop status and draft text meet 4.5:1 contrast', () => {
     const colors = palette(theme,layout)
-    const pairs = [['draft','draftBg']]
-    for (const selector of ['#workbar #demo','#demoBadge','#workbar #ghost','#stopStatus','#returnLive']) {
+    const advice = dial.match(/\.dial-advice strong\s*\{[^}]*color:var\(--(\w+)\)/)[1]
+    const pairs = [['draft','draftBg'],[advice,'active']]
+    const controls = ['#workbar #dialIn','#workbar #demo','#demoBadge','#workbar #ghost','#stopStatus','#returnLive',
+      '.settings-menu button[aria-current=true]','.screen[data-status=sleeping] #tools [data-command=sleeping]',
+      '#library','#slots button','#workbar #recap','.brew-review > button','.screen[data-layout=pro] #workbar #layout',
+      '.screen .top #chartFocus[aria-expanded=true]']
+    for (const selector of controls) {
       const rule = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].find(([,selectors,body])=>
         selectors.split(',').some(item=>item.trim() === selector) && body.includes('background:'))
       assert.ok(rule,selector)

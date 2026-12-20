@@ -2,11 +2,11 @@
 
 **Already using Trace Pro?** If you installed via GitHub Release or `main`, select **Skins → gear menu → Check for updates** in Decaid. For a fresh install, choose **[GitHub Release](#install-and-try-it)**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.1 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.2 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.2/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-## Trace Pro v0.104.1
+## Trace Pro v0.104.2
 
-All four layouts now share one optional AI dial-in assistant under the existing `trace-pro` skin ID. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.1)
+All four layouts now share one optional AI dial-in assistant under the existing `trace-pro` skin ID. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.2)
 
 - **After upgrading**, enable **Settings → AI dial-in assistant → Show AI dial-in on the home screen** to add the shortcut to your existing layout. Fresh installs show it by default.
 - **Standalone Trace Pro AI users** can keep both skins installed. Disable automatic cleanup in Trace Pro AI and save a JSON copy under **Settings → Display → Export dial-in data** in v0.1.0-alpha.2. In the unified skin open **Settings → AI dial-in assistant → Backup and import**. Select a JSON file or paste the backup and tap **Preview import**. Review the counts and conflicts, then select **Confirm import**. Keep the original installation and backup until you verify the results.
@@ -82,6 +82,14 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 **Highlights**　0:06 Profiles · 0:18 Edit pressure · 0:40 Live extraction · 0:45 Cup view · 1:06 Replay first drop · 1:20 Shot recap · 1:36 Compare shots · 1:56 Trends and export · 2:08 Mobile layouts
 
 *Recorded in Trace Pro’s offline demo.*
+
+## Changes in 0.104.2
+
+- If you tap Stop while a brew, steam, hot water or flush request is queued, Trace Pro retries Stop once if the same machine starts that operation on the same connection. After a data gap, tap Stop again if the machine is still dispensing. If the start request loses its reply, the same machine must report idle for 10 continuous seconds before you can start again. Check inventory manually for shots that start after you tap Stop. After a recipe or settings write conflict, check the machine and tap **Reload** before starting again.
+- Cleanup calculates the retention period using the earlier of the tablet and Decaid clocks. Routine cleanup pauses if the latest shot has expired too or if at least 20 shots are due for deletion. Review the dates, count and retention period in **History → Auto-cleanup** and confirm again.
+- If storage fills up, export your dial-in data from **Backup and import** before closing the skin. The backup includes session edits and recognized feedback from older notes. It reports damaged notes skipped and notes with unrecognized fields removed separately. To replace damaged local data, copy the raw data, select a valid backup, preview the replacement and confirm. Import fills missing fields on matching notes when existing values agree. The preview counts skipped plans above the 60-per-person limit separately.
+- **Compare previous** searches across pages for the same machine and beverage. Trends exclude other beverages and records identified as belonging to another machine. Favorite matching starts with the latest eligible shot. The review distinguishes recorded doses from recipe doses.
+- Improved light-theme contrast, screen reader labels, dialog focus and compatibility with older WebViews. The assistant flags truncated replies and refusals.
 
 ## Changes in 0.104.1
 
@@ -295,7 +303,9 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.2/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+
+**v0.104.2 SHA-256**　`45e682cb939133ce179893a3b69cf23ee570a0a50f37a4a24872657226c73305`
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -356,7 +366,7 @@ With the assistant off, shot history still offers keyboard dictation, measured d
 
 **History → Analysis center** reviews the current page. Use **Manage → Analyze selection** for shots across pages. Filter by profile, roast (including custom batch labels) or batch, select A and B and compare **Pressure, inlet and cup flow**. Align the main stage when both shots have a matching stage type. **Compare with a favorite from this batch** pairs the latest eligible shot (B) with the most recent earlier shot (A) you marked for repetition in local notes. Both shots must be in the filtered set and share a batch and recipe. Returning to the analysis center reuses the summaries and filters. Each comparison checks both records again.
 
-**Ask the assistant** offers a local reading and optional API calls to OpenAI, DeepSeek, Claude or a custom relay. Use a CORS-enabled service and temporary Bearer tokens. Keep long-lived keys on your server. For a relay, enter its HTTPS base URL (e.g. `https://relay.example/v1`), protocol and model. **Test connection** sends a fixed phrase. Questions default to text only. Optionally include a summary of one or two shots with measurements and confirmed feedback. Check **Preview request** before **Confirm and send**. Responses are plain text. Machine controls stay with the operator.
+**Ask the assistant** offers a local reading and optional API calls to OpenAI, DeepSeek, Claude or a custom relay. Use a CORS-enabled service. In v0.104.2, direct Claude requests use x-api-key for keys starting with sk-ant-api and Bearer for other tokens. You can also select either method manually. OpenAI, DeepSeek and relays use Bearer. You can save the method. Credentials last only while the panel is open. For a relay, enter its HTTPS base URL (e.g. `https://relay.example/v1`), protocol and model. **Test connection** sends a fixed phrase. Questions default to text only. Optionally include a summary of one or two shots with measurements and confirmed feedback. Check **Preview request** before **Confirm and send**. Responses are plain text. Machine controls stay with the operator.
 
 In the embedded Decaid view use keyboard dictation. **Transcribe audio** lets you separately choose OpenAI or a compatible relay. Confirm to send the selected clip and transcription parameters, then edit the text. If you edit the draft while waiting, review the result and choose **Append transcript**. The keyboard and API process audio separately. Tests, questions and transcription may incur charges. Closing the panel, backgrounding the page, losing the connection, switching machines or starting a shot clears temporary tokens and aborts pending requests.
 

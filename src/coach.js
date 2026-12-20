@@ -91,7 +91,7 @@ function reviewCard(ui,container,shot,facts,observation,inspect,roast) {
   if (heading) append('h3',heading,container)
   append('strong',timing(facts),container)
   append('small',settingLine(shot.plan.context,observation),container)
-  if (facts.dose) append('small',(facts.measuredDose?t('实称粉量'):t('配方粉量'))+' '+pretty(facts.dose)+' g',container)
+  if (facts.dose) append('small',(facts.doseSource==='record'?t('登记粉量'):t('配方粉量'))+' '+pretty(facts.dose)+' g',container)
   append('p',guide(facts,observation),container)
   if (facts.inferred) append('small',t('旧记录按运行目标推断分段。'),container)
   if (facts.incomplete) append('small',t('仅记录接入后的片段。'),container)
@@ -335,13 +335,9 @@ function chartRows(ui,panel,state,back,openShot,compare,summaryFor) {
     const average=valid.length ? valid.reduce((sum,row)=>sum+row.facts.duration,0)/valid.length : null
     const maximum=valid.reduce((max,row)=>Math.max(max,row.facts.duration),1)
     summary.textContent=join([countLabel(valid.length,'杯')+' / '+countLabel(filtered.length,'杯'),t('平均')+' '+seconds(average),t('首滴')+' → '+t('出液时长')])
-    latest=valid[valid.length-1]
-    favorite=null
-    for (let i=valid.length-2;i>=0;i--) {
-      if (!isFavorite(valid[i],latest)) continue
-      favorite=valid[i]
-      break
-    }
+    const candidates=valid.filter(row=>row.canRecommend)
+    latest=candidates.pop()
+    favorite=candidates.reverse().find(row=>isFavorite(row,latest))
     const size=40
     offset=Math.min(offset,Math.max(0,Math.floor((filtered.length-1)/size)*size))
     Object.assign(state,{profile:profile.value,roast:roast.value,batch:batch.value,offset})
