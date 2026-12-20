@@ -2,11 +2,11 @@
 
 **Already using Trace Pro?** If you installed via GitHub Release or `main`, select **Skins → gear menu → Check for updates** in Decaid. For a fresh install, choose **[GitHub Release](#install-and-try-it)**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.1 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-## Trace Pro v0.104.0
+## Trace Pro v0.104.1
 
-All four layouts now share one optional AI dial-in assistant under the existing `trace-pro` skin ID. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.0)
+All four layouts now share one optional AI dial-in assistant under the existing `trace-pro` skin ID. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.1)
 
 - **After upgrading**, enable **Settings → AI dial-in assistant → Show AI dial-in on the home screen** to add the shortcut to your existing layout. Fresh installs show it by default.
 - **Standalone Trace Pro AI users** can keep both skins installed. Disable automatic cleanup in Trace Pro AI and save a JSON copy under **Settings → Display → Export dial-in data** in v0.1.0-alpha.2. In the unified skin open **Settings → AI dial-in assistant → Backup and import**. Select a JSON file or paste the backup and tap **Preview import**. Review the counts and conflicts, then select **Confirm import**. Keep the original installation and backup until you verify the results.
@@ -83,14 +83,18 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.104.1
+
+- The Settings gear now has eight evenly spaced teeth and a circular outline in Pro, Classic, Minimal and Daybreak.
+
+<details>
+<summary>Earlier releases · 0.104.0 to 0.7.1</summary>
+
 ## Changes in 0.104.0
 
 - **AI dial-in** supports multiple grinders, drinkers, favorite shots and next-shot plans. The workspace loads on demand and interrupts analysis and online requests when brewing starts.
 - **History** includes usable manual stops and scale-free shots in duration comparisons. Keyboard dictation, main-stage alignment and measured shot differences remain available with the assistant off.
 - **Daybreak** improves stage progress, live readings and shot replay.
-
-<details>
-<summary>Earlier releases · 0.103.3 to 0.7.1</summary>
 
 ## Changes in 0.103.3
 
@@ -291,7 +295,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
