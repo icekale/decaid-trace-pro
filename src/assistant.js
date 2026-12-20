@@ -1,76 +1,37 @@
 import { t } from './i18n.js'
-import { audioRequest, endpoint, messageRequest, providers, sendRequest } from './assistant-api.js'
+import { audioRequest, checkToken, messageRequest, sendRequest, serviceRequest } from './assistant-api.js'
+import { serviceStorage } from './assistant-storage.js'
+import { serviceFields } from './assistant-fields.js'
 
-const serviceKey='trace-pro:chat-service'
-const protocols = {responses:'OpenAI Responses',chat:'Chat Completions',messages:'Claude Messages',transcribe:'Audio Transcriptions'}
-
-function serviceForm(ui,container,kind,transcription) {
-  const {append,button,field}=ui
+function serviceForm(ui,panel,kind,{transcription,settings=false}={}) {
+  const {append,button}=ui
   const audio=kind==='audio'
-  const form=append('div','',container,'api-config')
-  const select=(label,choices)=>{
-    const row=append('label','',form,'form-row')
-    append('span',label,row)
-    const control=append('select','',row,'entry')
-    for (const [key,text] of Object.entries(choices)) append('option',text,control).value=key
-    return control
-  }
-  const provider=select(t('服务'),{openai:'OpenAI',...(!audio && {deepseek:'DeepSeek',claude:'Claude'}),relay:t('自建中转')})
-  const protocol=select(t('接口协议'),{})
-  const version=select('anthropic-version',{'2026-10-21':'2026-10-21','2023-06-01':'2023-06-01'})
-  const auth=!audio && select(t('认证方式'),{auto:t('自动识别'),key:'x-api-key',bearer:'Bearer'})
-  const base=field(form,t('根地址'),'','url')
-  base.placeholder='https://relay.example/v1'
-  const model=field(form,t('模型'),'')
-  const token=field(form,t('API 密钥或令牌'),'','password')
-  token.autocomplete='one-time-code'
-  for (const input of [model,base,token]) {
-    input.spellcheck=false
-    input.autocapitalize='off'
-  }
-  const controls={provider,protocol,version,base,model,token}
-  if (auth) controls.auth=auth
-  for (const [name,control] of Object.entries(controls)) control.dataset[kind]=name
-  const url=append('small','',container,'api-destination')
-  const route=()=>({provider:provider.value,protocol:protocol.value,version:version.value,base:base.value,model:model.value,
-    ...(provider.value==='claude' && {auth:auth.value})})
-  function configure() {
-    const service=providers[provider.value]
-    if (auth) auth.value='auto'
-    base.value=''
-    base.parentElement.hidden=provider.value!=='relay'
-    model.value=audio && provider.value==='openai' ? 'gpt-transcribe' : service.model
-    protocol.replaceChildren()
-    for (const id of service.protocols) {
-      if ((id==='transcribe')===audio) append('option',protocols[id],protocol).value=id
-    }
-    protocol.disabled=protocol.options.length===1
-  }
-  function destination() {
-    if (auth) auth.parentElement.hidden=provider.value!=='claude'
-    version.parentElement.hidden=protocol.value!=='messages'
-    try { url.textContent=endpoint(route()) }
-    catch (error) { url.textContent=error.message }
-  }
-  configure()
-  if (!audio && !ui.gateway.demo) {
-    let saved
-    try { saved=JSON.parse(localStorage.getItem(serviceKey)) } catch {}
-    if (saved && Object.prototype.hasOwnProperty.call(providers,saved.provider) && saved.protocol!=='transcribe') {
-      try {
-        messageRequest(saved,'',[],true)
-        provider.value=saved.provider
-        configure()
-        protocol.value=saved.protocol
-        if (saved.provider==='relay') base.value=saved.base
-        if (saved.provider==='claude' && ['key','bearer'].includes(saved.auth)) auth.value=saved.auth
-        version.value=saved.version==='2023-06-01'?saved.version:'2026-10-21'
-        model.value=saved.model
-      } catch {}
-    }
-  }
-  destination()
-  append('p',t('密钥或令牌仅在当前面板使用。测试、问答和转写可能计费。'),container)
+  const serviceKey='trace-pro:'+kind+'-service'
+  const container=append('div','',panel,'api-editor')
+  const scan=(settings || audio) && !ui.gateway.demo && button(container,t('手机扫码配置'),pair,'api-scan')
+  if (scan) scan.hidden=true
+  const summary=append('div','',container,'api-summary filters')
+  const savedLabel=append('strong','',summary)
+  const modify=button(summary,t('修改配置'),()=>{
+    invalidate()
+    display(false)
+    provider.focus()
+  })
+  const forget=button(summary,t('清除已保存的密钥'),()=>save(true))
+  summary.hidden=true
+  const {form,controls,provider,protocol,token,model,reveal,resetToken,route,destination,restore,onChange}=serviceFields(ui,container,kind)
+  const option=append('label','',container,'setting-row api-remember')
+  const description=append('span','',option)
+  const title=t('在此设备记住 API Key')
+  append('strong',title,description)
+  const hint=append('small','',description)
+  const remember=append('input','',option)
+  remember.type='checkbox'
+  remember.setAttribute('role','switch')
+  remember.setAttribute('aria-label',title)
+  remember.dataset[kind]='remember'
+  let storage,saved,busy=false,matching=false,loadFailed=false
+  append('small',ui.gateway.demo ? t('密钥或令牌仅在当前面板使用。测试、问答和转写可能计费。') : t('测试、问答和转写可能计费。'),container,'api-fees')
   const actions=append('div','',container,'filters')
   const preview=append('pre','',container,'api-preview')
   const confirm=button(container,t('确认发送'),()=>send(pending),'emphasis')
@@ -80,27 +41,100 @@ function serviceForm(ui,container,kind,transcription) {
   const reply=append('p','',container,'api-reply')
   reply.setAttribute('aria-live','polite')
   const accept=audio && button(container,t('追加转写'),()=>transcription.append(reply.textContent))
-  let pending,controller
+  let pending,controller,pairing
+  function updateActions() {
+    if (scan) {
+      scan.hidden=!storage || loadFailed
+      scan.disabled=busy || !!controller
+    }
+    for (const node of actions.children) node.disabled=busy || !!controller || (node===saveButton && loadFailed)
+  }
+  function lock(value) {
+    busy=value
+    for (const control of Object.values(controls)) control.disabled=value
+    protocol.disabled=value || protocol.options.length===1
+    reveal.disabled=value || !token.value
+    remember.disabled=value || !storage
+    modify.disabled=forget.disabled=value
+    updateActions()
+  }
+  function updateOption() {
+    token.placeholder=matching && remember.checked ? t('已保存，留空沿用') : ''
+    saveButton.hidden=!!ui.gateway.demo || form.hidden || !(settings || remember.checked || saved?.remembered)
+    if (!storage) hint.textContent=t('此处无法加密保存，密钥仅在当前面板使用。')
+    else if (saved?.remembered && !remember.checked) hint.textContent=t('保存参数后将清除之前的密钥。')
+    else hint.textContent=t('加密保存在本机，仅用于此接口。')
+  }
+  function display(collapsed) {
+    form.hidden=collapsed
+    option.hidden=collapsed || !!ui.gateway.demo
+    summary.hidden=!saved?.remembered
+    savedLabel.hidden=!collapsed
+    modify.hidden=!collapsed
+    forget.hidden=collapsed && !settings
+    clear.hidden=collapsed || !token.value
+    updateOption()
+  }
+  function showSettings() {
+    matching=remember.checked=!!saved?.remembered
+    if (matching) {
+      const name=provider.selectedOptions[0].textContent
+      savedLabel.textContent=[t('已配置'),name,model.value].join(' · ')
+    }
+    display(matching)
+    destination()
+  }
+  async function load() {
+    if (!ui.gateway.demo) {
+      try {
+        const legacy=localStorage.getItem(serviceKey)
+        if (legacy) restore(JSON.parse(legacy))
+      } catch {}
+      try {
+        if (globalThis.crypto?.subtle && window.indexedDB) {
+          storage=serviceStorage(kind,window.indexedDB)
+          form.hidden=option.hidden=true
+          status.textContent=t('读取中…')
+          lock(true)
+          saved=await storage.load()
+          status.textContent=''
+          if (saved) restore(saved.config)
+        }
+      } catch {
+        loadFailed=true
+        storage=saved=null
+        status.textContent=t('无法读取已保存的密钥，请重新打开或输入密钥。')
+      }
+    }
+    showSettings()
+    lock(false)
+  }
   function invalidate() {
+    pairing?.abort()
     controller?.abort()
     controller=null
     pending=null
     confirm.hidden=preview.hidden=cancel.hidden=true
     if (audio) accept.hidden=true
     preview.textContent=status.textContent=reply.textContent=''
-    for (const node of actions.children) node.disabled=false
+    updateActions()
   }
-  function change(event) {
-    const input=event.target
-    if (input===provider && event.type==='change') configure()
-    if ([provider,base,protocol,version,auth].includes(input)) token.value=''
-    destination()
+  onChange((changed,editingToken)=>{
+    if (changed) {
+      clear.hidden=true
+      if (matching) remember.checked=false
+      matching=false
+      updateOption()
+    }
+    if (editingToken) clear.hidden=!token.value
     invalidate()
+  })
+  remember.onchange=()=>{
+    invalidate()
+    updateOption()
   }
-  form.addEventListener('change',change)
-  form.addEventListener('input',change)
   function prepare(build) {
-    if (controller) return
+    if (controller || busy) return
     invalidate()
     try {
       pending=build(route())
@@ -115,17 +149,29 @@ function serviceForm(ui,container,kind,transcription) {
     } catch (error) { status.textContent=error.message }
   }
   async function send(request) {
-    if (!request || controller || !container.isConnected || ui.gateway.canStop || document.hidden) return
+    if (!request || controller || busy || !container.isConnected || ui.gateway.canStop || document.hidden) return
     const original=transcription?.target.value
     const current=new AbortController()
     controller=current
     status.textContent=t('读取中…')
     reply.textContent=''
-    for (const node of actions.children) node.disabled=true
+    updateActions()
     confirm.hidden=true
     cancel.hidden=false
     try {
-      const result=await sendRequest(request,token.value.trim(),current)
+      let credential=token.value.trim()
+      if (!credential && matching && remember.checked) {
+        try { credential=await storage.unlock(request,saved.revision) }
+        catch {
+          if (current===controller) {
+            display(false)
+            status.textContent=t('无法读取已保存的密钥，请重新打开或输入密钥。')
+          }
+          return
+        }
+        if (current!==controller || !container.isConnected || document.hidden || ui.gateway.canStop) return
+      }
+      const result=await sendRequest(request,credential,current)
       if (current!==controller || !container.isConnected || document.hidden || ui.gateway.canStop) return
       const usage=result.tokens==null ? '' : ' · '+result.tokens+' tokens'
       status.textContent=request.model+usage
@@ -136,7 +182,10 @@ function serviceForm(ui,container,kind,transcription) {
       }
     } catch (error) {
       if (current!==controller) return
-      if ([401,403].includes(error.status)) token.value=''
+      if ([401,403].includes(error.status)) {
+        resetToken()
+        display(false)
+      }
       status.textContent=error.message
     } finally {
       if (current===controller) {
@@ -144,38 +193,84 @@ function serviceForm(ui,container,kind,transcription) {
         pending=null
         cancel.hidden=preview.hidden=true
         preview.textContent=''
-        for (const node of actions.children) node.disabled=false
+        updateActions()
       }
     }
   }
   function close() {
     invalidate()
-    token.value=''
+    resetToken()
+    clear.hidden=true
   }
-  invalidate()
-  button(actions,t('清除密钥或令牌'),close)
+  const clear=button(actions,t('清空输入的密钥'),close)
+  clear.hidden=true
   if (!audio) button(actions,t('测试问答'),()=>{
     invalidate()
     try { send(messageRequest(route(),'Reply only OK.',[],true)) }
     catch (error) { status.textContent=error.message }
   })
-  function save() {
-    const config=route()
+  const saveButton=button(actions,t('保存参数'),()=>save(false),settings?'emphasis':'')
+  async function pair() {
+    if (busy || controller || !storage || document.hidden || ui.gateway.canStop) return
     invalidate()
-    try { messageRequest(config,'',[],true) }
-    catch (error) { status.textContent=error.message; return }
+    const current=new AbortController()
+    pairing=current
+    lock(true)
+    const view=append('section','',panel,'api-pair')
+    container.hidden=true
+    current.signal.addEventListener('abort',()=>{
+      pairing=null
+      view.remove()
+      container.hidden=false
+      lock(false)
+    },{once:true})
     try {
-      localStorage.setItem(serviceKey,JSON.stringify(config))
-      status.textContent=t('已保存到本机。')
-    } catch { status.textContent=t('本机存储空间不足，标记未保存。') }
+      const {scanService}=await import('./assistant-scan.js')
+      if (current.signal.aborted) return
+      const result=await scanService(ui,view,kind,current)
+      if (!result || current.signal.aborted || !view.isConnected || document.hidden || ui.gateway.canStop) return
+      current.abort()
+      await save(false,result)
+    } catch (error) {
+      if (!current.signal.aborted) status.textContent=error.localize?.() || t('配对失败，请检查 Wi-Fi 后重新扫码。')
+    } finally { current.abort() }
   }
-  return {actions,prepare,invalidate,close,save}
+  async function save(remove,paired) {
+    if (busy || loadFailed || ui.gateway.demo || !container.isConnected) return
+    const config=paired?.config ?? (remove ? saved.config : route())
+    invalidate()
+    const keep=!!paired || !remove && remember.checked
+    const value=paired?.token ?? (keep ? token.value.trim() : '')
+    try {
+      serviceRequest(config)
+      if (keep && (value || !matching)) checkToken(value)
+    }
+    catch (error) { status.textContent=error.message; return }
+    lock(true)
+    try {
+      if (storage) {
+        saved=await storage.save(config,keep && !value ? null : value,saved?.revision ?? 0)
+        try { localStorage.removeItem(serviceKey) } catch {}
+      } else {
+        localStorage.setItem(serviceKey,JSON.stringify(config))
+      }
+      if (keep || remove) resetToken()
+      if (remove || paired) restore(config)
+      showSettings()
+      if (remove) status.textContent=t('已清除本机密钥。')
+      else if (keep) status.textContent=t('密钥已加密保存在本机。')
+      else status.textContent=t('仅保存了服务参数，密钥仅在当前面板使用。')
+    } catch { status.textContent=t('无法保存更改，请重新打开并检查本机存储。') }
+    finally { lock(false) }
+  }
+  invalidate()
+  load()
+  return {actions,prepare,invalidate,close}
 }
 
 export function configureService(ui,panel) {
   ui.append('h3',t('在线服务设置'),panel)
-  const service=serviceForm(ui,panel,'chat')
-  if (!ui.gateway.demo) ui.button(service.actions,t('保存参数'),service.save,'emphasis')
+  const service=serviceForm(ui,panel,'chat',{settings:true})
   panel.dispose=panel.interrupt=service.close
 }
 
@@ -192,7 +287,7 @@ export function assistant(ui) {
     append('h3',t('转写录音'),panel)
     const source=field(panel,t('选择音频'),'','file')
     source.accept='audio/*'
-    const service=serviceForm(ui,panel,'audio',{target,append:appendTranscript})
+    const service=serviceForm(ui,panel,'audio',{transcription:{target,append:appendTranscript}})
     source.onchange=service.invalidate
     function close() {
       service.close()

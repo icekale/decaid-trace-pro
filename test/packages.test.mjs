@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 
 const project = fileURLToPath(new URL('../', import.meta.url))
 const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'gateway.js', 'graph.js', 'recipe.js', 'session.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt',
-  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'coach.js', 'dial-launcher.js', 'memory.js', 'dial.js', 'dial.css', 'dial-transfer.js',
+  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'assistant-storage.js', 'coach.js', 'dial-launcher.js', 'memory.js', 'dial.js', 'dial.css', 'dial-transfer.js',
+  'assistant-fields.js', 'assistant-pair.js', 'assistant-scan.js', 'phone.html', 'phone.js', 'phone.css',
   'daybreak.js', 'daybreak.css', 'dawn.webp', 'crema.webp', 'preview-pro.webp', 'preview-classic.webp', 'preview-simple.webp', 'preview-daybreak.webp']
 const contents = (archive, entry) => execFileSync('unzip', ['-p', archive, entry])
 const names = archive => execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n').sort()
@@ -26,9 +27,14 @@ test('one installable skin supports both themes and rebuilds consistently', asyn
   const built = join(temp, 'first', file)
   const shipped = join(project, 'downloads', file)
   assert.ok((await readFile(built)).equals(await readFile(join(temp, 'second', file))), file + ' is not reproducible')
-  const entries = ['index.html', 'skin-manifest.json', 'classic.css', 'LICENSE', ...assets].sort()
+  const entries = ['index.html', 'skin-manifest.json', 'classic.css', 'LICENSE', 'pair-libs.js', 'PAIR-LICENSES.txt', ...assets].sort()
   assert.deepEqual(names(built), entries)
   assert.deepEqual(names(shipped), entries)
+  const phone=contents(shipped,'phone.html').toString()
+  assert.match(phone,/src="\.\/phone.js"/)
+  assert.doesNotMatch(phone,/app\.js|https?:\/\//)
+  assert.match(contents(shipped,'PAIR-LICENSES.txt').toString(),/Paul Miller/)
+  assert.match(contents(shipped,'PAIR-LICENSES.txt').toString(),/public domain/)
   const license = await readFile(join(project, 'LICENSE'))
   assert.match(license.toString(), /^MIT License/)
   assert.deepEqual(contents(shipped, 'LICENSE'), license)
