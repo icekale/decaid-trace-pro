@@ -2,7 +2,9 @@ import { analyze, readShots } from './analysis.js'
 import { countLabel, t } from './i18n.js'
 import { pretty, shortName } from './recipe.js'
 import { reasons } from './session.js'
-import { brewFacts, compareContext, confirmedFeedback, grindChange, recipeKey, roastLevel, tastingLog } from './espresso.js'
+import { brewFacts, compareContext, confirmedFeedback, espressoProfile, grindChange, recipeKey, roastLevel, tastingLog } from './espresso.js'
+import { dialWorkspace } from './dial-launcher.js'
+import { alignedWindows, eligible, personOf, recommendation } from './memory.js'
 import { spokenFields } from './dictation.js'
 
 const join = parts=>parts.filter(Boolean).join(' · ')
@@ -13,6 +15,8 @@ const speedLabels = ()=>({fast:t('偏快'),right:t('刚好'),slow:t('偏慢')})
 
 function guide(facts,observation) {
   if (observation.excluded || !facts.usable) return t('已排除。保留原始记录，跳过调磨建议。')
+  if (['apiStop','appStop','stoppingBackstop'].includes(facts.stop)) return t('先核对停机时机，再判断时间差。')
+  if (facts.scaleIssue) return t('秤重异常')+' · '+t('待核对')
   if (facts.conflict) return t('段号和目标不一致，请核对原始曲线。')
   if (facts.family && facts.phaseStart==null) return t('主段证据不足，先对照时间和原始曲线。')
   if (facts.family==='adaptive') return t('先看加压末尾的进水，再看控流起点和压力响应。杯流由秤测量。')
@@ -23,8 +27,7 @@ function guide(facts,observation) {
 }
 
 function nextStep(facts,observation) {
-  if (observation.excluded || !facts.usable || facts.conflict) return ''
-  if (['apiStop','appStop'].includes(facts.stop)) return t('先核对停机时机，再判断时间差。')
+  if (!eligible(facts,observation) || personOf(observation)==='guest') return ''
   if (observation.taste==='repeat') return t('按喜欢的这杯复做，先保持刻度和转速。')
   return t('找同一包豆的满意杯对照。先核对粉量、刻度和转速。')
 }
@@ -52,7 +55,7 @@ function reading(facts,observation) {
 }
 
 function chatContext(facts,observations,match) {
-  const excluded=facts.some((f,i)=>!f.usable || observations[i].excluded)
+  const excluded=facts.some((f,i)=>!f.usable || f.scaleIssue || f.conflict || observations[i].excluded)
   const shots=excluded ? [] : facts.map((f,i)=>({...f,feedback:confirmedFeedback(observations[i])}))
   if (shots.length===2) shots[1].comparedWithA=match
   const answer=facts.map((f,i)=>reading(f,observations[i])).join('\n\n')
@@ -139,7 +142,7 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
   text.maxLength=2000
   const inputs={text}
   const tools=append('div','',form,'filters')
-  const audio=append('div','',form)
+  const audio=assistant && append('div','',form)
   const fields=append('div','',form,'brew-fields')
   const message=append('p','',form)
   message.setAttribute('role','status')
@@ -157,6 +160,11 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
     input.value=previous[key] || ''
     inputs[key]=input
   }
+  if (previous.millKey) {
+    inputs.mill.readOnly=true
+    inputs.direction.disabled=true
+    if (previous.millKind==='hand') inputs.rpm.parentElement.hidden=true
+  }
   for (const [key,input] of Object.entries(inputs)) input.dataset.observation=key
   ui.protectForm(form,'observation:'+record.id,Object.values(inputs),JSON.stringify([record.updatedAt,previous]))
   const manual=new Set(Object.keys(inputs).filter(key=>inputs[key].value))
@@ -167,7 +175,7 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
     return remember() || edited
   }
   panel.discard=()=>{form.discard();discard()}
-  let before
+  let before,extractedText=null,priorExtraction
   const capture=()=>Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value]))
   function apply(values) {
     for (const [key,value] of Object.entries(values)) if (inputs[key]) inputs[key].value=value
@@ -176,35 +184,49 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
   button(tools,t('提取信息'),()=>{
     if (!form.isConnected) return
     const values=spokenFields(text.value)
+    if (previous.millKind==='hand') delete values.rpm
     for (const [key,input] of Object.entries(inputs)) {
       if (manual.has(key)) delete values[key]
       else if (input.value && key!=='text') values[key] ??= ''
     }
-    if (!Object.keys(values).length) {
+    if (!Object.keys(values).length && !priorExtraction) {
       message.textContent=t('请手动核对本杯读数。')
       return
     }
-    before=capture()
+    before=priorExtraction || capture()
+    priorExtraction=null
+    extractedText=text.value
     apply(values)
     undo.hidden=false
     message.textContent=t('核对提取的内容，再保存本机补记。')
   })
   const undo=button(tools,t('撤销提取'),()=>{
     apply(before)
+    extractedText=text.value
     undo.hidden=true
     message.textContent=''
   })
+  if (assistant) button(tools,t('转写录音'),()=>assistant.audio(audio,text))
   undo.hidden=true
   function edited(event) {
     const key=event.target.dataset.observation
     if (!key) return
+    if (key==='text' && extractedText!=null && text.value!==extractedText) {
+      priorExtraction=capture()
+      for (const name of Object.keys(inputs)) {
+        if (name!=='text' && !manual.has(name)) inputs[name].value=''
+      }
+      extractedText=null
+      form.remember()
+      message.textContent=''
+    }
+    if (priorExtraction) priorExtraction[key]=event.target.value
     if (event.target.value) manual.add(key)
     else manual.delete(key)
     undo.hidden=true
   }
   form.addEventListener('input',edited)
   form.addEventListener('change',edited)
-  button(tools,t('转写录音'),()=>assistant.audio(audio,text))
   button(form,t('保存本机补记'),()=>{
     if (inputs.rpm.value && (!/^\d{1,5}$/.test(inputs.rpm.value) || +inputs.rpm.value===0)) {
       message.textContent=t('请手动核对本杯读数。')
@@ -212,8 +234,9 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
       return
     }
     try {
-      const persisted=log.save(record,capture(),previous)
+      const persisted=log.save(record,{...previous,...capture()},previous)
       previous=log.read(record)
+      extractedText=priorExtraction=null
       for (const key of Object.keys(previous)) manual.add(key)
       form.savedLocally(JSON.stringify([record.updatedAt,previous]))
       undo.hidden=true
@@ -224,8 +247,13 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
   return text
 }
 
+function comparable(facts,note) {
+  return facts.usable && !facts.conflict && !note.excluded
+}
+
 function isFavorite(earlier,current) {
-  return earlier.included && current.included && !earlier.facts.conflict && !current.facts.conflict &&
+  return current.drinker!=='guest' && earlier.drinker===current.drinker && earlier.equipment===current.equipment && earlier.machine===current.machine &&
+    earlier.canRecommend && current.canRecommend &&
     earlier.timestamp<current.timestamp && earlier.observation.taste==='repeat' &&
     !!earlier.batch && earlier.batch===current.batch && !!earlier.recipe && earlier.recipe===current.recipe
 }
@@ -272,7 +300,7 @@ function chartRows(ui,panel,state,back,openShot,compare,summaryFor) {
       if (!active()) return
       const fresh=shots.map(summaryFor)
       const changed=entries.some((row,i)=>!fresh[i]?.included || fresh[i].timestamp!==row.timestamp ||
-        fresh[i].batch!==row.batch || fresh[i].recipe!==row.recipe)
+        fresh[i].batch!==row.batch || fresh[i].recipe!==row.recipe || fresh[i].drinker!==row.drinker || fresh[i].equipment!==row.equipment)
       if (changed || automatic && !isFavorite(fresh[0],fresh[1])) throw Error(t('记录已更新，请重新打开。'))
       for (const [i,row] of entries.entries()) Object.assign(row,fresh[i])
       compare(shots[0],shots[1],()=>back())
@@ -365,30 +393,19 @@ function traceDelta(a,b) {
     a.sensor===b.sensor && change('temperature','°C',a.sensor==='coffee'?t('冲煮头实测'):t('混水实测'))])
 }
 
-function grindTrial(facts,observations,grind) {
-  const [a,b]=facts
-  const [left,right]=observations
-  if (!grind || left.taste!=='repeat' || right.taste!=='adjust' || a.stop!=='targetWeight' || b.stop!==a.stop ||
-      !a.dose || b.dose!==a.dose || left.roast!==right.roast || a.measuredDose!==b.measuredDose) return ''
-  const windows=facts.map(f=>f.windows[0])
-  if (windows.some(w=>w.pump!=='pressure' || w.nearLimit || w.inlet==null || w.outlet==null || w.pressure==null || w.target==null)) return ''
-  const [first,second]=windows
-  if (first.target!==second.target) return ''
-  if (grind==='coarser' && right.speed==='fast' && b.duration<a.duration && second.outlet>first.outlet &&
-      second.inlet>first.inlet && second.pressure<=first.pressure) return t('若同批同配方反复偏快且想改善口感，试着只调细一小格。')
-  if (grind==='finer' && right.speed==='slow' && b.duration>a.duration && second.outlet<first.outlet &&
-      second.inlet<first.inlet && second.pressure>=first.pressure) return t('若同批同配方反复偏慢且想改善口感，试着只调粗一小格。')
-  return ''
-}
-
 function panelAssistant(ui,panel) {
   let instance,opening=0
   function stop() {
     opening++
     instance?.close()
   }
-  panel.dispose=stop
+  const {dispose,interrupt}=panel
+  panel.dispose=()=>{
+    stop()
+    dispose?.()
+  }
   panel.interrupt=()=>{
+    interrupt?.()
     opening++
     instance?.interrupt()
   }
@@ -411,23 +428,36 @@ function panelAssistant(ui,panel) {
 export function shotCoach(ui,date,openShot,compare) {
   const {append,button,gateway,recorder,preferences}=ui
   const log=tastingLog(gateway)
+  const dial=dialWorkspace(ui,log,date,openShot,compare,{guide,traceDelta,roastLabels,dashboard,dialChat})
+  function dialChat(panel,container,{current,reference}) {
+    const assistant=panelAssistant(ui,panel)
+    const rows=reference ? [reference,current] : [current]
+    return ()=>{
+      const notes=rows.map(row=>log.read(row.record))
+      const match=reference && compareContext(reference.shot,current.shot,...notes)
+      assistant.chat(container,chatContext(rows.map(row=>row.facts),notes,match))
+    }
+  }
   const cache=new WeakMap()
   let saved,ready
   function resetReview() {
     saved=ready=null
+    dial.latest(null)
   }
   function autoReview() {
-    if (!preferences.autoReview || !saved || ready || recorder.active || recorder.shotId!==saved.id || document.hidden) return
+    if (!preferences.dialEnabled || !preferences.autoReview || !saved || ready || recorder.active || recorder.shotId!==saved.id || document.hidden) return
     const record=saved
     queueMicrotask(()=>{
-      if (record!==saved || ready || recorder.active || gateway.canStop || document.hidden) return
+      if (!preferences.dialEnabled || record!==saved || ready || recorder.active || gateway.canStop || document.hidden) return
       ready=brewFacts(analyze(record,recorder))
+      dial.latest(record,ready)
     })
   }
   function savedRecord(record,complete) {
-    if (!preferences.autoReview || recorder.shotId!==record.id) return
+    if (!preferences.dialEnabled || !preferences.autoReview || recorder.shotId!==record.id) return
     const {measurements,...metadata}=record
     saved=metadata
+    if (!complete) dial.latest(metadata,null)
     if (complete) autoReview()
   }
   function factsFor(shot) {
@@ -435,7 +465,8 @@ export function shotCoach(ui,date,openShot,compare) {
     return cache.get(shot)
   }
   function attach(panel,actions,shot,batch,recap) {
-    const assistant=panelAssistant(ui,panel)
+    if (!espressoProfile(shot.plan.profile)) return
+    const assistant=preferences.dialEnabled ? panelAssistant(ui,panel) : null
     const {record}=shot
     const controls=append('div','',panel,'filters brew-tools')
     const review=append('section','',panel,'brew-review')
@@ -457,21 +488,25 @@ export function shotCoach(ui,date,openShot,compare) {
       reviewCard(ui,review,shot,factsFor(shot),log.read(record),inspect,batch?.roastLevel)
       button(review,t('对话助手'),()=>assistant.chat(conversation,context()))
     }
-    button(controls,t('AI 咖啡师'),()=>{
-      display()
-      review.scrollIntoView({block:'nearest'})
-    })
+    if (assistant) {
+      button(controls,t('AI 咖啡师'),()=>{
+        display()
+        review.scrollIntoView({block:'nearest'})
+      })
+      button(controls,t('本杯复盘'),()=>dial.show('review',record.id))
+    }
     let note
     button(controls,t('语音记一笔'),()=>{
       editor.hidden=false
       note ??= observationForm(ui,panel,editor,shot,log,assistant,()=>{
-        assistant.refresh(context())
+        dial.status()
+        assistant?.refresh(context())
         if (!review.hidden) display()
       })
       note.focus()
       note.scrollIntoView({block:'center'})
     })
-    if (recap && preferences.autoReview) display()
+    if (assistant && recap && preferences.autoReview) display()
   }
 
   function phaseOffsets(shots) {
@@ -481,15 +516,14 @@ export function shotCoach(ui,date,openShot,compare) {
   }
 
   function pair(panel,shots) {
-    const assistant=panelAssistant(ui,panel)
     const facts=shots.map(factsFor)
     const observations=shots.map(shot=>log.read(shot.record))
     const [a,b]=shots
     const [left,right]=observations
     const comparison=append('section','',panel,'brew-review')
-    const usable=facts.every(f=>f.usable && !f.conflict) && observations.every(o=>!o.excluded)
+    const usable=facts.every((f,i)=>comparable(f,observations[i]))
     const match=compareContext(a,b,left,right)
-    const grind=usable && grindChange(a,b,left,right)
+    const grind=preferences.dialEnabled && usable && grindChange(a,b,left,right)
     append('h3',join([match.sameBatch?t('同一批豆'):t('批次不同或待核对'),match.sameRecipe?t('相同分段'):t('配方版本不同或待核对'),
       grind && (grind==='finer'?t('调细'):t('调粗'))]),comparison)
     if (usable) {
@@ -500,14 +534,19 @@ export function shotCoach(ui,date,openShot,compare) {
       }
       append('strong',join(['B − A',delta('duration',t('总时长')),delta('first',t('首滴')),delta('output',t('出液时长'))]),comparison)
       const [from,to]=facts.map(f=>f.windows[0])
-      if (match.sameRecipe && from && to && from.phase===to.phase &&
-          Math.abs(from.from-facts[0].phaseStart-(to.from-facts[1].phaseStart))<.55 &&
-          Math.abs(from.to-facts[0].phaseStart-(to.to-facts[1].phaseStart))<.55) {
+      if (match.sameRecipe && alignedWindows(...facts)) {
         append('p',join([t('主段对齐')+' · B − A',traceDelta(from,to)]),comparison)
-        const trial=grindTrial(facts,observations,grind)
-        if (trial) append('p',trial,comparison,'brew-next')
+        if (!preferences.dialEnabled) return
+        const [prior,current]=shots.map((shot,i)=>({shot,record:shot.record,facts:facts[i],note:observations[i]}))
+        const trial=recommendation(current,prior)
+        if (trial.setting && Date.parse(a.record.timestamp)<Date.parse(b.record.timestamp)) {
+          const tip=trial.action==='finer'?t('若同批同配方反复偏快且想改善口感，试着只调细一小格。'):t('若同批同配方反复偏慢且想改善口感，试着只调粗一小格。')
+          append('p',tip,comparison,'brew-next')
+        }
       }
     }
+    if (!preferences.dialEnabled) return
+    const assistant=panelAssistant(ui,panel)
     for (const [i,shot] of shots.entries()) {
       const card=append('details','',comparison)
       append('summary',join([i?'B':'A',seconds(facts[i].duration),settingLine(shot.plan.context,observations[i])]),card)
@@ -529,13 +568,15 @@ export function shotCoach(ui,date,openShot,compare) {
     const batch=batchId ? 'id:'+batchId : observation.bag ? 'bag:'+observation.bag : ''
     return {id:record.id,profile:shot.title,title:shortName(shot.title),timestamp:Date.parse(record.timestamp),date:date(record.timestamp),
       facts,batchId,batch,coffee:batchId ? coffeeName : observation.bag,setting:settingLine(plan.context,observation),
-      observation:confirmedFeedback(observation),included:facts.usable && !observation.excluded,recipe:recipeKey(shot)}
+      drinker:personOf(observation),machine:record.workflow?.machine?.serialNumber,
+      equipment:observation.millKey || observation.mill || JSON.stringify([plan.context.grinderId,plan.context.grinderBurrs]),
+      observation:confirmedFeedback(observation),included:comparable(facts,observation),canRecommend:eligible(facts,observation),recipe:recipeKey(shot)}
   }
 
-  async function dashboard(ids,back,selected=false,state) {
+  async function dashboard(ids,back,selected=false,state,backLabel) {
     const panel=ui.sheet('brewHistory',t('分析中心'))
     if (!panel) return
-    button(panel,selected?t('返回选择'):t('返回历史'),back)
+    button(panel,backLabel || (selected?t('返回选择'):t('返回历史')),back)
     const wait=append('p','',panel)
     const scope=selected?t('已选 {n} 杯',{n:ids.length}):t('本页 {n} 杯',{n:ids.length})
     wait.textContent=scope
@@ -548,7 +589,7 @@ export function shotCoach(ui,date,openShot,compare) {
         if (signal.aborted) return
         controller.abort()
         wait.replaceChildren()
-        button(wait,t('重新读取'),()=>dashboard(ids,back,selected))
+        button(wait,t('重新读取'),()=>dashboard(ids,back,selected,null,backLabel))
       }
       state={rows:[],batches:new Map(),picked:new Set()}
       let loaded=0
@@ -583,14 +624,20 @@ export function shotCoach(ui,date,openShot,compare) {
         if (row) Object.assign(row,summaryFor(shot))
         if (batch?.id) batches.set(batch.id,batch)
       }
-      dashboard(ids,back,selected,state)
+      dashboard(ids,back,selected,state,backLabel)
     }
     chartRows(ui,panel,state,resume,openShot,compare,summaryFor)
   }
   function remove(id) {
     log.remove(id)
+    dial.forget(id)
     if (saved?.id===id) resetReview()
   }
-  const markedForRepeat=record=>log.read(record).taste==='repeat'
-  return {attach,pair,phaseOffsets,dashboard,resetReview,autoReview,savedRecord,remove,markedForRepeat}
+  function markedForRepeat(record) {
+    if (log.read(record).taste==='repeat') return true
+    if (gateway.demo) return false
+    const legacy=JSON.parse(localStorage.getItem('trace-pro-ai:shot-note:'+record.id) || 'null')
+    return legacy?.timestamp===record.timestamp && legacy?.values?.taste==='repeat'
+  }
+  return {dial,attach,pair,phaseOffsets,dashboard,resetReview,autoReview,savedRecord,remove,markedForRepeat}
 }

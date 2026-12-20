@@ -11,13 +11,13 @@ const { version } = JSON.parse(await readFile(join(project, 'package.json'), 'ut
 const source = name => join(project, 'src', name)
 const template = await readFile(source('index.html'), 'utf8')
 const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'recipe.js', 'session.js', 'graph.js', 'gateway.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt',
-  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'coach.js',
+  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'coach.js', 'dial-launcher.js', 'memory.js', 'dial.js', 'dial.css', 'dial-transfer.js',
   'daybreak.js', 'daybreak.css', 'dawn.webp', 'crema.webp', 'preview-pro.webp', 'preview-classic.webp', 'preview-simple.webp', 'preview-daybreak.webp']
 for (const asset of assets.filter(name => name.endsWith('.js'))) execFileSync(process.execPath, ['--check', source(asset)])
 const manifest = {
   id: 'trace-pro', name: 'Trace Pro · 全景调压', version,
   author: 'icekale', repository: 'https://github.com/icekale/decaid-trace-pro',
-  description: '简体中文 / 繁體中文 / English / Español / 日本語 / 한국어 · Profiles, shot replay and comparison · 亮暗切换与四种布局'
+  description: '简体中文 / 繁體中文 / English / Español / 日本語 / 한국어 · Optional AI dial-in, profiles and shot replay · 四种布局与可选 AI 调豆'
 }
 const folder = await mkdtemp(join(output, '.trace-pro-'))
 const archive = 'Decaid-Trace-Pro.zip'

@@ -49,7 +49,7 @@ export function shotPreview(ui,row,shot,colors) {
   }
 }
 
-function graph(canvas, shots, channel, offsets, cursor) {
+export function graph(canvas, shots, channel, offsets, cursor) {
   const width = canvas.width
   const height = canvas.height
   const pen = canvas.getContext('2d')

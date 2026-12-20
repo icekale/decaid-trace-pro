@@ -1,6 +1,7 @@
 import { t } from './i18n.js'
 import { audioRequest, endpoint, messageRequest, providers, sendRequest } from './assistant-api.js'
 
+const serviceKey='trace-pro:chat-service'
 const protocols = {responses:'OpenAI Responses',chat:'Chat Completions',messages:'Claude Messages',transcribe:'Audio Transcriptions'}
 
 function serviceForm(ui,container,kind,transcription) {
@@ -47,6 +48,21 @@ function serviceForm(ui,container,kind,transcription) {
     catch (error) { url.textContent=error.message }
   }
   configure()
+  if (!audio && !ui.gateway.demo) {
+    let saved
+    try { saved=JSON.parse(localStorage.getItem(serviceKey)) } catch {}
+    if (saved && Object.hasOwn(providers,saved.provider) && saved.protocol!=='transcribe') {
+      try {
+        messageRequest(saved,'',[],true)
+        provider.value=saved.provider
+        configure()
+        protocol.value=saved.protocol
+        if (saved.provider==='relay') base.value=saved.base
+        version.value=saved.version==='2023-06-01'?saved.version:'2026-10-21'
+        model.value=saved.model
+      } catch {}
+    }
+  }
   destination()
   append('p',t('令牌仅本页使用。测试、问答和转写可能计费。'),container)
   const actions=append('div','',container,'filters')
@@ -133,7 +149,24 @@ function serviceForm(ui,container,kind,transcription) {
     try { send(messageRequest(route(),'Reply only OK.',[],true)) }
     catch (error) { status.textContent=error.message }
   })
-  return {actions,prepare,invalidate,close}
+  function save() {
+    const config=route()
+    invalidate()
+    try { messageRequest(config,'',[],true) }
+    catch (error) { status.textContent=error.message; return }
+    try {
+      localStorage.setItem(serviceKey,JSON.stringify(config))
+      status.textContent=t('已保存到本机。')
+    } catch { status.textContent=t('本机存储空间不足，标记未保存。') }
+  }
+  return {actions,prepare,invalidate,close,save}
+}
+
+export function configureService(ui,panel) {
+  ui.append('h3',t('在线服务设置'),panel)
+  const service=serviceForm(ui,panel,'chat')
+  if (!ui.gateway.demo) ui.button(service.actions,t('保存参数'),service.save,'emphasis')
+  panel.dispose=panel.interrupt=service.close
 }
 
 export function assistant(ui) {
