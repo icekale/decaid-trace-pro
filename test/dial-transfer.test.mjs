@@ -31,6 +31,21 @@ test('existing preferences keep a quiet home page and new installations show the
   assert.equal(readPreferences('unified',store).dialHome,false)
 })
 
+test('first launch recognizes existing Trace Pro data and keeps the original launcher default',()=>{
+  for (const key of ['library','best','shot-note:example','theme:unified']) {
+    const store=disk()
+    store.setItem('trace-pro:'+key,'existing')
+    assert.equal(readPreferences('unified',store).dialHome,false)
+    store.removeItem('trace-pro:'+key)
+    assert.equal(readPreferences('unified',store).dialHome,false)
+  }
+  const store=disk()
+  store.setItem('trace-pro-ai:library','standalone')
+  assert.equal(readPreferences('unified',store).dialHome,true)
+  store.setItem('trace-pro:library','created after install')
+  assert.equal(readPreferences('unified',store).dialHome,true)
+})
+
 test('import is explicit, preserves existing notes and does not duplicate mills or people',()=>{
   const store=disk()
   const encoded=backup()

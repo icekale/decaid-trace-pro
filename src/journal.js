@@ -39,7 +39,7 @@ export function journal(ui) {
   const best = new Map()
   const coach = shotCoach(ui,date,shot,compare)
   function compare(a,b,back=list,backLabel) {
-    compareShots(ui,a,b,comparison,back,ui.preferences.dialEnabled?coach:null,backLabel || (back===list?t('返回历史'):t('分析中心')))
+    compareShots(ui,a,b,comparison,back,coach,backLabel || (back===list?t('返回历史'):t('分析中心')))
   }
   try {
     if (!gateway.demo) {

@@ -12,8 +12,18 @@ export function readPreferences(edition, storage) {
   const preferences = defaults(edition)
   try {
     const store = storage ?? window.localStorage
-    const raw = store.getItem('trace-pro:preferences:' + edition)
+    const key = 'trace-pro:preferences:' + edition
+    const raw = store.getItem(key)
     if (raw != null) preferences.dialHome = false
+    else if (edition==='unified' && store.key) {
+      for (let i=0;i<store.length;i++) {
+        if (store.key(i)?.startsWith('trace-pro:')) {
+          preferences.dialHome=false
+          break
+        }
+      }
+      try { store.setItem(key,JSON.stringify({dialHome:preferences.dialHome})) } catch {}
+    }
     const saved = JSON.parse(raw || '{}')
     if (Object.keys(languageNames).includes(saved?.language)) preferences.language = saved.language
     if (chimeTones.includes(saved?.chimeTone)) preferences.chimeTone = saved.chimeTone

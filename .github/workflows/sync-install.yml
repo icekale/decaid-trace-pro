@@ -47,7 +47,14 @@ jobs:
             sleep "$delay"
             if [[ "$BRANCH" == preview ]]; then
               gh api "$releases?per_page=100" --paginate |
-                jq -se 'add | map(select(.draft == false)) | max_by(.published_at, .id)' > "$work/release.json"
+                jq -se '
+                  def version:
+                    .tag_name | capture("^v(?<major>[0-9]+)[.](?<minor>[0-9]+)[.](?<patch>[0-9]+)(-(?<pre>[0-9A-Za-z.-]+))?$") |
+                    [(.major|tonumber), (.minor|tonumber), (.patch|tonumber), (.pre == null),
+                     ((.pre // "") | split(".") | map(if test("^[0-9]+$") then tonumber else . end))];
+                  add | map(select(.draft == false) | {release: ., key: version}) |
+                  max_by(.key, .release.id) | .release
+                ' > "$work/release.json"
             else
               gh api "$releases/latest" > "$work/release.json"
             fi

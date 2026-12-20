@@ -142,7 +142,7 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
   text.maxLength=2000
   const inputs={text}
   const tools=append('div','',form,'filters')
-  const audio=append('div','',form)
+  const audio=assistant && append('div','',form)
   const fields=append('div','',form,'brew-fields')
   const message=append('p','',form)
   message.setAttribute('role','status')
@@ -206,7 +206,7 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
     undo.hidden=true
     message.textContent=''
   })
-  button(tools,t('转写录音'),()=>assistant.audio(audio,text))
+  if (assistant) button(tools,t('转写录音'),()=>assistant.audio(audio,text))
   undo.hidden=true
   function edited(event) {
     const key=event.target.dataset.observation
@@ -247,9 +247,13 @@ function observationForm(ui,panel,container,shot,log,assistant,onSave) {
   return text
 }
 
+function comparable(facts,note) {
+  return facts.usable && !facts.conflict && !note.excluded
+}
+
 function isFavorite(earlier,current) {
   return current.drinker!=='guest' && earlier.drinker===current.drinker && earlier.equipment===current.equipment && earlier.machine===current.machine &&
-    earlier.included && current.included && !earlier.facts.conflict && !current.facts.conflict &&
+    earlier.canRecommend && current.canRecommend &&
     earlier.timestamp<current.timestamp && earlier.observation.taste==='repeat' &&
     !!earlier.batch && earlier.batch===current.batch && !!earlier.recipe && earlier.recipe===current.recipe
 }
@@ -461,8 +465,8 @@ export function shotCoach(ui,date,openShot,compare) {
     return cache.get(shot)
   }
   function attach(panel,actions,shot,batch,recap) {
-    if (!preferences.dialEnabled || !espressoProfile(shot.plan.profile)) return
-    const assistant=panelAssistant(ui,panel)
+    if (!espressoProfile(shot.plan.profile)) return
+    const assistant=preferences.dialEnabled ? panelAssistant(ui,panel) : null
     const {record}=shot
     const controls=append('div','',panel,'filters brew-tools')
     const review=append('section','',panel,'brew-review')
@@ -484,23 +488,25 @@ export function shotCoach(ui,date,openShot,compare) {
       reviewCard(ui,review,shot,factsFor(shot),log.read(record),inspect,batch?.roastLevel)
       button(review,t('对话助手'),()=>assistant.chat(conversation,context()))
     }
-    button(controls,t('AI 咖啡师'),()=>{
-      display()
-      review.scrollIntoView({block:'nearest'})
-    })
-    button(controls,t('本杯复盘'),()=>dial.show('review',record.id))
+    if (assistant) {
+      button(controls,t('AI 咖啡师'),()=>{
+        display()
+        review.scrollIntoView({block:'nearest'})
+      })
+      button(controls,t('本杯复盘'),()=>dial.show('review',record.id))
+    }
     let note
     button(controls,t('语音记一笔'),()=>{
       editor.hidden=false
       note ??= observationForm(ui,panel,editor,shot,log,assistant,()=>{
         dial.status()
-        assistant.refresh(context())
+        assistant?.refresh(context())
         if (!review.hidden) display()
       })
       note.focus()
       note.scrollIntoView({block:'center'})
     })
-    if (recap && preferences.autoReview) display()
+    if (assistant && recap && preferences.autoReview) display()
   }
 
   function phaseOffsets(shots) {
@@ -510,15 +516,14 @@ export function shotCoach(ui,date,openShot,compare) {
   }
 
   function pair(panel,shots) {
-    const assistant=panelAssistant(ui,panel)
     const facts=shots.map(factsFor)
     const observations=shots.map(shot=>log.read(shot.record))
     const [a,b]=shots
     const [left,right]=observations
     const comparison=append('section','',panel,'brew-review')
-    const usable=facts.every((f,i)=>eligible(f,observations[i]))
+    const usable=facts.every((f,i)=>comparable(f,observations[i]))
     const match=compareContext(a,b,left,right)
-    const grind=usable && grindChange(a,b,left,right)
+    const grind=preferences.dialEnabled && usable && grindChange(a,b,left,right)
     append('h3',join([match.sameBatch?t('同一批豆'):t('批次不同或待核对'),match.sameRecipe?t('相同分段'):t('配方版本不同或待核对'),
       grind && (grind==='finer'?t('调细'):t('调粗'))]),comparison)
     if (usable) {
@@ -531,6 +536,7 @@ export function shotCoach(ui,date,openShot,compare) {
       const [from,to]=facts.map(f=>f.windows[0])
       if (match.sameRecipe && alignedWindows(...facts)) {
         append('p',join([t('主段对齐')+' · B − A',traceDelta(from,to)]),comparison)
+        if (!preferences.dialEnabled) return
         const [prior,current]=shots.map((shot,i)=>({shot,record:shot.record,facts:facts[i],note:observations[i]}))
         const trial=recommendation(current,prior)
         if (trial.setting && Date.parse(a.record.timestamp)<Date.parse(b.record.timestamp)) {
@@ -539,6 +545,8 @@ export function shotCoach(ui,date,openShot,compare) {
         }
       }
     }
+    if (!preferences.dialEnabled) return
+    const assistant=panelAssistant(ui,panel)
     for (const [i,shot] of shots.entries()) {
       const card=append('details','',comparison)
       append('summary',join([i?'B':'A',seconds(facts[i].duration),settingLine(shot.plan.context,observations[i])]),card)
@@ -562,7 +570,7 @@ export function shotCoach(ui,date,openShot,compare) {
       facts,batchId,batch,coffee:batchId ? coffeeName : observation.bag,setting:settingLine(plan.context,observation),
       drinker:personOf(observation),machine:record.workflow?.machine?.serialNumber,
       equipment:observation.millKey || observation.mill || JSON.stringify([plan.context.grinderId,plan.context.grinderBurrs]),
-      observation:confirmedFeedback(observation),included:eligible(facts,observation),recipe:recipeKey(shot)}
+      observation:confirmedFeedback(observation),included:comparable(facts,observation),canRecommend:eligible(facts,observation),recipe:recipeKey(shot)}
   }
 
   async function dashboard(ids,back,selected=false,state,backLabel) {

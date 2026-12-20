@@ -956,6 +956,57 @@ test('a small grind trial requires matching equipment, confirmed taste and match
   assert.deepEqual(writes,[])
 })
 
+for (const mode of ['apiStop','appStop','without scale']) test('manual comparison still includes a usable shot '+mode,async t=>{
+  const {history,host}=sampleHistory()
+  const [current,earlier]=host.shots
+  earlier.workflow=structuredClone(current.workflow)
+  if (mode==='without scale') {
+    for (const sample of current.measurements) delete sample.scale
+    current.stopReason='machineEnded'
+  } else current.stopReason=mode
+  const note=JSON.stringify({timestamp:earlier.timestamp,values:{taste:'repeat'}})
+  const {get,advance,writes}=await page(t,{history,storage:{'trace-pro:shot-note:previous':note}})
+  get('#shots').click()
+  await advance()
+  sheetButton('分析中心').click()
+  await advance()
+  assert.match(get('#sheetBody').textContent,/平均 27 s/)
+  assert.equal(sheetButton('对比同批满意杯').hidden,true)
+  const rows=document.querySelectorAll('.brew-row [aria-pressed]:enabled')
+  assert.equal(rows.length,2)
+  for (const row of rows) row.click()
+  sheetButton('两杯对比').click()
+  await advance()
+  const delta=get('.brew-review strong').textContent
+  assert.match(delta,/B − A · 总时长 -2 s/)
+  if (mode==='without scale') assert.doesNotMatch(delta,/首滴|出液时长/)
+  else assert.match(delta,/首滴.*出液时长/)
+  assert.equal(get('.brew-review > .brew-next'),null)
+  assert.deepEqual(writes,[])
+})
+
+test('basic mode retains measured comparison differences without coaching',async t=>{
+  const {history}=sampleHistory()
+  const {get,advance,writes}=await page(t,{history,preferences:{dialEnabled:false}})
+  get('#shots').click()
+  await advance()
+  document.querySelectorAll('.journal-row')[1].click()
+  await advance()
+  sheetButton('语音记一笔').click()
+  edit(get('.voice-note'),'4.2')
+  sheetButton('保存本机补记').click()
+  assert.equal(JSON.parse(localStorage.getItem('trace-pro:shot-note:previous')).values.text,'4.2')
+  assert.doesNotMatch(get('#sheetBody').textContent,/对话助手|AI 咖啡师|转写录音/)
+  sheetButton('选为 A 对比').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  assert.match(get('#sheetBody').textContent,/B − A · 总时长 -2 s/)
+  assert.doesNotMatch(get('#sheetBody').textContent,/对话助手|调磨建议/)
+  assert.equal(get('.brew-review details'),null)
+  assert.deepEqual(writes,[])
+})
+
 test('paired review can show pressure and both flows and allows a scoped question',async t=>{
   const {history}=sampleHistory()
   const {get,advance}=await page(t,{history})
