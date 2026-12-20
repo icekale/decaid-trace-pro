@@ -2,11 +2,11 @@
 
 **已有普通版**　通过 GitHub Release 或 `main` 安装的用户，在 Decaid 中点 **Skins → 齿轮菜单 → Check for updates** 即可升级。首次安装推荐[使用 GitHub Release](#安装与首次使用)。
 
-[English](README.md)　·　[手动安装包（v0.104.0 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[English](README.md)　·　[手动安装包（v0.104.1 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-## Trace Pro v0.104.0 统一正式版
+## Trace Pro v0.104.1 统一正式版
 
-四种萃取布局共用一个可选的 AI 调豆助手。统一版沿用普通版的 `trace-pro` 标识。[正式版说明和 ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.0)
+四种萃取布局共用一个可选的 AI 调豆助手。统一版沿用普通版的 `trace-pro` 标识。[正式版说明和 ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.1)
 
 - **升级后显示入口**　打开 **设置 → AI 调豆助手 → 在首页显示 AI 调豆**。已有用户沿用原首页布局，新安装默认显示入口。
 - **已有独立 AI 版**　可与统一版并存。先关闭独立版的自动清理，在 v0.1.0-alpha.2 的 **设置 → 界面与读数 → 导出调豆数据** 保存 JSON。统一版打开 **设置 → AI 调豆助手 → 备份与导入**，选择 JSON 文件或粘贴内容后点 **预览导入**。核对数量和冲突后点 **确认导入**。保留原版和备份，直到核对完成。
@@ -83,14 +83,18 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 *画面录自 Trace Pro 离线演示。*
 
+## 0.104.1 更新
+
+- 修复专业、经典、极简和破晓布局中设置齿轮偏长的问题。新图标宽高相等，八个齿沿圆周均匀分布。
+
+<details>
+<summary>查看往期更新 · 0.104.0 至 0.7.1</summary>
+
 ## 0.104.0 更新
 
 - **AI 调豆**支持多台磨豆机、多位饮用者、满意杯对照和下杯计划。工作台按需加载，开始萃取时中止分析和在线请求。
 - **历史**保留手动停机和无秤有效记录的总时长对比。关闭助手后仍可使用输入法补记、主段对齐和两杯差值。
 - **破晓布局**优化了萃取分段进度、实时读数和曲线回看。
-
-<details>
-<summary>查看往期更新 · 0.103.3 至 0.7.1</summary>
 
 ## 0.103.3 更新
 
@@ -293,15 +297,15 @@ Trace Pro 是一款为 Decaid 设计的意式咖啡皮肤。在**极简**布局�
 
 #### 中国大陆备用下载
 
-如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.104.0** 安装包。
+如果 GitHub 下载较慢或连接失败，请在运行 Decaid 的设备上任选一个地址下载 **v0.104.1** 安装包。
 
-- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.0/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.0/downloads/Decaid-Trace-Pro.zip)
-- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.0/Decaid-Trace-Pro.zip)
-- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.0/Decaid-Trace-Pro.zip)
+- **CDN**　[jsDelivr](https://cdn.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Fastly](https://fastly.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.1/downloads/Decaid-Trace-Pro.zip) · [jsDelivr Gcore](https://gcore.jsdelivr.net/gh/icekale/decaid-trace-pro@v0.104.1/downloads/Decaid-Trace-Pro.zip)
+- **第三方下载代理**　[GH-Proxy](https://gh-proxy.com/https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)
+- **GitHub 官方附件**　[Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.1/Decaid-Trace-Pro.zip)
 
 保留 ZIP 压缩格式，在 Decaid 中打开 **Skins → 齿轮菜单 → Install skin → ZIP file**，从「下载」中选中 `Decaid-Trace-Pro.zip`。通过 ZIP 安装后，每次更新都需手动下载并安装新版。
 
-**SHA-256**　`28626f2da858d28a6a2edc04238ff29cedc216bdea7a082a41b2a4eef4ced3a6`
+**SHA-256**　`a0bdf83af7671c193a54a36a5240bf74fba42baa5cf8b8602dccfc3434819a16`
 
 **旧版入口**　Decaid 0.8.1–0.8.8 点右上角 **＋ → ZIP file**。0.8.0 展开 **Active Skin**，向下滚动到 **Install from .zip...**。
 
