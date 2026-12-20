@@ -581,7 +581,7 @@ button[disabled].profile,button[disabled].chip{opacity:1}
 #sheet[data-type=record] { width:min(900px,95vw) }
 #sheet[data-type=comparison] { width:min(730px,94vw) }
 .workspace { padding:4px 0 10px; font-size:14px }
-.workspace > button { margin:6px 6px 4px 0 }
+.workspace > button,.api-editor > button { margin:6px 6px 4px 0 }
 .workspace button { font-weight:490; white-space:normal; overflow-wrap:anywhere }
 .workspace button.emphasis,.filters button[aria-pressed=true] { color:var(--contrast); background:var(--pressure) }
 .filters { display:flex; flex-wrap:wrap; align-items:center; padding:8px 0; gap:6px }
@@ -1279,7 +1279,19 @@ textarea.entry { min-height:78px; resize:vertical }
 .brew-service .pair-key { margin:0; flex-wrap:wrap }
 .brew-service .entry { min-width:0 }
 .api-preview { white-space:pre-wrap; background:var(--field); color:var(--soft); font-size:12px; padding:12px; max-height:220px; overflow:auto; border-radius:10px }
-.api-destination { overflow-wrap:anywhere }
+.api-token { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:end }
+.api-token .form-row { min-width:0 }
+.api-token button { margin-bottom:5px }
+.api-summary strong { margin-inline-end:auto; color:var(--pressure); font-weight:550; overflow-wrap:anywhere }
+.workspace .api-scan { background:var(--blueBg); color:var(--accentBlue) }
+.api-pair { text-align:center; overflow-wrap:anywhere; white-space:normal; padding:6px 0 }
+.api-pair canvas { width:min(280px,100%,48vh); height:auto; display:block; margin:4px auto 10px; border-radius:10px; image-rendering:pixelated }
+.api-pair .filters { justify-content:center }
+.api-pair strong { display:block; color:var(--pressure); font-size:20px; letter-spacing:.06em }
+.api-pair .api-address { display:block; direction:ltr; color:var(--ink); font-size:15px; user-select:text }
+.api-remember { border-top:1px solid var(--line); margin-top:10px }
+.api-remember input:disabled { opacity:.55; cursor:default }
+.api-destination,.api-fees { display:block; overflow-wrap:anywhere; color:var(--muted); line-height:1.6 }
 #sheetBody .api-reply:not(:empty) { padding:12px; border-radius:10px; background:var(--quiet); color:var(--ink); font-size:15px; white-space:pre-wrap }
 @media(max-width:540px) {
   .brew-review,.brew-service,.brew-editor { padding:10px }
