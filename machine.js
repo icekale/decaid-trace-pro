@@ -27,9 +27,10 @@ export function machineWarning(gateway) {
   if (!gateway.canStop) return ''
   if (gateway.machineDisconnected) return t('咖啡机已断开，请立即检查机身并手动停止，勿依赖按重停机。')
   if (!gateway.fresh) return t('机器数据中断，可尝试停止。请立即核对机器状态。')
+  if (gateway.stopUnconfirmed && gateway.dispensing) return t('未确认停机，请立即在机身检查')
   if (gateway.unsettled) return t('启动请求可能仍会执行，请检查机器。')
   if (gateway.pending !== 'stop') return gateway.untracked ? t('Decaid 未跟踪本杯，不会自动停机。请手动停止。') : ''
-  if (gateway.state === 'steam' && ['puffing','pausedSteam'].includes(gateway.snapshot?.state.substate)) {
+  if (gateway.state === 'steam' && gateway.snapshot?.state.substate === 'puffing') {
     return t('蒸汽正在收尾，等待机器确认停机。')
   }
   return t('正在请求停机，请核对机器状态。')
@@ -124,7 +125,7 @@ export function renderMachine(gateway,preferences,get,put) {
     const kind = node.dataset.command
     const sleeping = kind === 'sleeping' && gateway.state === 'sleeping'
     if (kind === 'sleeping') put(node,sleeping ? t('唤醒') : t('休眠'))
-    node.toggleAttribute('disabled',gateway.busy || !gateway.fresh || !gateway.info || !(sleeping || gateway.idle) || (kind === 'tare' && !gateway.latestScale()))
+    node.toggleAttribute('disabled',Boolean(operations[kind] && gateway.workflowUnconfirmed) || gateway.busy || !gateway.fresh || !gateway.info || !(sleeping || gateway.idle) || (kind === 'tare' && !gateway.latestScale()))
   }
   const scale = gateway.latestScale()
   const battery = scale?.battery == null ? '' : scale.battery + '%'
