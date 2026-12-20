@@ -1781,7 +1781,8 @@ textarea.entry { min-height:78px; resize:vertical }
 .settings-menu button:nth-child(2):before { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v17h18M6 15l5-8 4 4 6-6'/%3E%3C/svg%3E") }
 .settings-menu button:nth-child(3):before { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM17 8h1a3.5 3.5 0 0 1 0 7h-1M3 22h14'/%3E%3C/svg%3E") }
 .settings-menu button:nth-child(4):before { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3h10v12H7ZM4 7H2v13h8v-2m10-11h2v13h-8v-2M10 6h4m-2 6h.01'/%3E%3C/svg%3E") }
-.settings-menu button:nth-child(5):before { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.3'/%3E%3C/svg%3E") }
+.settings-menu button:nth-child(5):before { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z'/%3E%3C/svg%3E") }
+.settings-menu button:nth-child(6):before { --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.3'/%3E%3C/svg%3E") }
 
 .screen .stage-times.compact-live:not(.overflowing) { display:none }
 .screen.brewing #workbar #beans:disabled,.screen.brewing #workbar #shots:disabled { display:none }
@@ -2303,3 +2304,7 @@ textarea.entry { min-height:78px; resize:vertical }
   .screen[data-layout=pro] #fields[data-group=target] .mode-pair button { padding-inline:2px; font-size:11px }
   .screen[data-layout=pro] #editor[data-panel=target] #options { padding-inline:4px; font-size:var(--caption) }
 }
+
+#workbar #dialIn { color:var(--pressure); background:var(--active); font-weight:620; max-width:min(42vw,24em); overflow:hidden; text-overflow:ellipsis }
+#dayShelf #workbar #dialIn { color:var(--rice); background:#0c352da8; border-color:#bde5da80 }
+.screen.brewing #workbar #dialIn { display:none }

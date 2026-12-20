@@ -5,14 +5,26 @@ export const metrics = ['pressure','goal','deviation','inlet','outlet','temperat
 export const layouts = {pro:'专业',classic:'经典',simple:'极简',daybreak:'破晓'}
 
 export function defaults(theme) {
-  return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', focus: false, hidden: [], autoStock: false, lowStock: 54, colors: {}, stroke: 1, fullLevel: 0, confirmSleep: true, confirmWake: true, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, autoReview: true, chime: true, chimeTone: 'ding', precision: 2 }
+  return { language: 'auto', theme: theme === 'unified' ? 'auto' : theme, layout: 'pro', focus: false, hidden: [], autoStock: false, lowStock: 54, colors: {}, stroke: 1, fullLevel: 0, confirmSleep: true, confirmWake: true, order: [...metrics], inlet: true, outlet: true, temperature: true, weight: true, threshold: 1, review: true, dialEnabled: true, dialHome: true, autoReview: true, chime: true, chimeTone: 'ding', precision: 2 }
 }
 
 export function readPreferences(edition, storage) {
   const preferences = defaults(edition)
   try {
     const store = storage ?? window.localStorage
-    const saved = JSON.parse(store.getItem('trace-pro:preferences:' + edition) || '{}')
+    const key = 'trace-pro:preferences:' + edition
+    const raw = store.getItem(key)
+    if (raw != null) preferences.dialHome = false
+    else if (edition==='unified' && store.key) {
+      for (let i=0;i<store.length;i++) {
+        if (store.key(i)?.startsWith('trace-pro:')) {
+          preferences.dialHome=false
+          break
+        }
+      }
+      try { store.setItem(key,JSON.stringify({dialHome:preferences.dialHome})) } catch {}
+    }
+    const saved = JSON.parse(raw || '{}')
     if (Object.keys(languageNames).includes(saved?.language)) preferences.language = saved.language
     if (chimeTones.includes(saved?.chimeTone)) preferences.chimeTone = saved.chimeTone
     const theme = saved?.theme ?? store.getItem('trace-pro:theme:' + edition)
@@ -75,7 +87,7 @@ function displayBackup(data) {
   const preferences = readPreferences('unified',{getItem:()=>JSON.stringify(data.preferences)})
   for (const [key,value] of Object.entries(preferences)) {
     const source = data.preferences[key]
-    if (source===undefined && ['chimeTone','confirmSleep','confirmWake','autoReview'].includes(key)) continue
+    if (source===undefined && ['chimeTone','confirmSleep','confirmWake','autoReview','dialHome','dialEnabled'].includes(key)) continue
     if (key==='hidden' && Array.isArray(source) && source.length===value.length && value.every(name=>source.includes(name))) continue
     const valid = key==='colors' ? source && Object.keys(source).length===Object.keys(value).length : JSON.stringify(source)===JSON.stringify(value)
     if (!valid) throw localizedError('未找到可用的收藏备份。')
