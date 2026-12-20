@@ -14,6 +14,17 @@ Scan a QR code with your phone to set up the AI assistant. You can save the key 
 
 All four layouts support **AI dial-in**. In **Personal log**, choose a drinker and cadence. One shot a day prioritizes a comparable favorite, while consecutive tests prioritize the previous comparable shot. Set up each grinder's burrs, calibration, finer direction, step and RPM, then confirm the actual setting during review. Curve analysis runs locally. Optional online questions support OpenAI, DeepSeek, Claude and custom relays. The tablet can remember the service URL, protocol, model and API key.
 
+## AI dial-in · 0.105.0-alpha.2 development preview
+
+- **Fixed-speed grinders** only need a grind setting. If the RPMs entered during shot review differ, the assistant pauses the comparison. With variable-speed grinders, confirm the actual RPM during review.
+- **E61 pressure decline (8.4 → 6 bar)** shows measured pressure, inlet flow and cup flow even for a short hold. Bean trends skip deleted shots and continue loading.
+- Before **rolling back to v0.104.2 or v0.104.3**, open **AI dial-in** in alpha.2, then export and keep the JSON file from **Settings → AI dial-in assistant → Backup and import**. Both older versions read profiles, planned settings and standard notes. Only the newer version recognizes paused goals and the shot each plan came from. Editing a note or exporting again in an older version keeps only the fields it supports.
+- **After upgrading again**, preview the original alpha.2 backup. Compatible notes can recover ratings, flavors and feedback tied to a specific comparison shot. If a saved value differs, such as a taste you changed in the older version, the preview flags a conflict. Import keeps the entire local note and skips all backup fields for that shot.
+- In **Today’s coffee**, choose a drinker and grinder, drag the scale or tap **Finer** or **Coarser**, and save the next shot plan. Expand **What informed this advice** to check the source shots. Confirm what you actually used during review.
+- In **AI shot review**, solid lines show the current shot and dashed lines show the selected reference. With pressure and flow visible together, read pressure on the left and inlet and cup flow on the right. Tap a measured window to check averages, temperature and limits. Save your taste comparison to link it to the selected reference.
+- **Beans & memory** groups shots by drinker, machine, recipe, bean batch and grinder. For older shots without a batch, use the same bag label in your profile and the shot notes, then confirm the grinder. Tap a trend point to open the original curves. Local queries cover recent shots, favorites and the last adjustment.
+- **Ask the assistant** defaults to the question alone. You can add your taste goal to the question or include summaries of up to 12 comparable shots. Shot numbers follow chronological order. The date key stays on your device. Review the request before confirming the send.
+
 ## Changes in 0.104.3
 
 - In **Settings → AI dial-in assistant → Online service settings**, enter your key, switch on **Remember API key on this device** and select **Save settings**. Use **Edit settings** to replace the key or change just the model. **Remove saved key** keeps the service settings. Set up the key for **Transcribe audio** separately.

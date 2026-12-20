@@ -81,6 +81,19 @@ test('outbound evidence is an allowlist, never a copy of the saved record or arb
   for (const protocol of ['responses','messages','chat','transcribe']) assert.throws(()=>replyText(protocol,{error:'private-marker'}),e=>!e.message.includes('private-marker'))
 })
 
+test('only the history scope includes up to twelve summaries across all chat protocols',()=>{
+  const history=Array.from({length:15},(_,i)=>({index:i+1,duration:25+i}))
+  for (const route of [openai,deepseek,claude,relay]) {
+    const input=(group,probe=false)=>{
+      const {body}=messageRequest(route,'coffee',history,probe,group)
+      return body.input || body.messages.at(-1).content
+    }
+    assert.deepEqual(JSON.parse(input(true)).history,history.slice(-12))
+    assert.deepEqual(JSON.parse(input(false)).shots,history.slice(0,2))
+    assert.equal(input(true,true),'coffee')
+  }
+})
+
 test('speech uses a separate destination and temporary filename with model-specific parameters',()=>{
   const file=new File(['sample'],'private-marker.mp3',{type:'audio/mpeg'})
   const audio=audioRequest({...openai,protocol:'transcribe',model:'gpt-transcribe'},file)

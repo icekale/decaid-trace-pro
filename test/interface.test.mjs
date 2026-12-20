@@ -5,6 +5,8 @@ import { JSDOM } from 'jsdom'
 import { IDBFactory } from 'fake-indexeddb'
 import decodeQR from 'qr/decode.js'
 import { Demo } from '../src/demo.js'
+import { tastingLog } from '../src/espresso.js'
+import { dialMemory } from '../src/memory.js'
 import { Gateway } from '../src/gateway.js'
 
 const tick = () => new Promise(resolve=>setImmediate(resolve))
@@ -7179,6 +7181,174 @@ test('AI dial-in uses real history, remembers plans by person, and opens the exa
   assert.deepEqual(writes,[])
 })
 
+for (const tab of ['prepare','memory','review']) test('dial-in retries the first shot after a temporary error on '+tab,async t=>{
+  const {host,history}=sampleHistory()
+  const [first,second]=host.shots
+  second.workflow=structuredClone(first.workflow)
+  const storage={}
+  for (const row of host.shots) {
+    storage['trace-pro:shot-note:'+row.id]=JSON.stringify({timestamp:row.timestamp,values:{mill:'Ultra',grind:'4.1'}})
+  }
+  let attempts=0,armed=false
+  const {get,advance,writes}=await dialPage(t,{storage,history:(path,method)=>{
+    if (armed && path==='shots/'+first.id && ++attempts===1) return new Response('busy',{status:503})
+    return history(path,method)
+  }})
+  const dial=name=>get('[data-dial="'+name+'"]')
+  await openDial(get)
+  await advance()
+  armed=true
+  dial(tab).click()
+  await advance()
+  assert.equal(attempts,1)
+  assert.match(get('.dial-message').textContent,/机器忙或暂时不可用/)
+  assert.doesNotMatch(get('.dial-evidence').textContent,/暂无同条件记录/)
+  assert.equal(dial('reload').textContent,'重新读取')
+  if (tab==='memory') edit(dial('goal'),'巧克力')
+  dial('reload').click()
+  await advance()
+  assert.equal(attempts,2)
+  assert.equal(get('.dial-workspace').dataset.tab,tab)
+  assert.equal(get('.dial-message').textContent,'')
+  assert.equal(dial('reload'),null)
+  if (tab==='memory') {
+    assert.ok(get('.dial-trends'))
+    assert.equal(dial('goal').value,'巧克力')
+  } else assert.ok(get('.dial-advice'))
+  assert.deepEqual(writes,[])
+})
+
+test('dial-in still offers a shot list when the query succeeds without a matching shot',async t=>{
+  const {host,history}=sampleHistory()
+  for (const row of host.shots) row.workflow.context.beanBatchId='other'
+  const {get,advance}=await dialPage(t,{history})
+  await openDial(get)
+  get('[data-dial=memory]').click()
+  await advance()
+  assert.match(get('.dial-evidence').textContent,/暂无同条件记录/)
+  assert.ok(get('[data-dial=record]'))
+  assert.equal(get('[data-dial=reload]'),null)
+})
+
+test('daily dial-in connects scoped history, phase inspection, taste memory and preview-only group chat',async t=>{
+  const {history,host}=sampleHistory()
+  const [first,second]=host.shots
+  second.workflow=structuredClone(first.workflow)
+  const storage={}
+  for (const row of host.shots) {
+    const values={mill:'private-mill',grind:'4.1',rpm:'900',taste:'repeat',flavors:'sweet',text:'private-text'}
+    storage['trace-pro:shot-note:'+row.id]=JSON.stringify({timestamp:row.timestamp,values})
+  }
+  const {get,advance,writes}=await dialPage(t,{history,storage})
+  const dial=name=>get('[data-dial="'+name+'"]')
+  await openDial(get)
+  await advance()
+  assert.equal(dial('prepare').textContent,'今日咖啡')
+  dial('memory').click()
+  await advance()
+  assert.match(get('.dial-trends').textContent,/香甜/)
+  edit(dial('goal'),'private-goal')
+  dial('savePerson').click()
+  await advance()
+  dial('memory').click()
+  await advance()
+  dial('metric-outlet').click()
+  const range=get('.dial-trends input[type=range]')
+  edit(range,'0')
+  dial('trendShot').click()
+  await advance()
+  assert.equal(get('.dial-review').dataset.shot,second.id)
+  dial('review').click()
+  await advance()
+  const cursor=get('.dial-evidence input[type=range]')
+  edit(cursor,'15')
+  assert.match(get('.dial-readout').textContent,/15 s/)
+  const chart=get('.dial-plot canvas')
+  assert.ok(chart.labels.includes('bar'))
+  assert.ok(chart.labels.includes('mL/s · g/s'))
+  assert.ok(chart.labels.includes('保压'))
+  dial('inlet').click()
+  dial('outlet').click()
+  assert.equal(chart.labels.includes('mL/s · g/s'),false)
+  dial('outlet').click()
+  assert.ok(chart.labels.includes('g/s'))
+  dial('overlay').click()
+  assert.equal(dial('overlay').getAttribute('aria-pressed'),'false')
+  dial('flavor-rich').click()
+  dial('better').click()
+  dial('saveFeedback').click()
+  await advance()
+  const stored=tastingLog({},localStorage).read(first)
+  assert.equal(stored.flavors,'sweet rich')
+  assert.equal(stored.comparedTo,JSON.stringify([second.id,second.timestamp]))
+  dial('memory').click()
+  await advance()
+  dial('ask').click()
+  await advance()
+  assert.equal(get('[data-chat=scope]').value,'question')
+  choose(get('[data-chat=scope]'),'group')
+  edit(get('.chat-question'),'这包豆的变化？')
+  sheetButton('预览请求').click()
+  assert.match(get('.api-preview').textContent,/sweet/)
+  assert.doesNotMatch(get('.api-preview').textContent,/private-|example|serialNumber/)
+  get('[data-chat=goal]').click()
+  assert.equal(get('.api-preview').hidden,true)
+  assert.match(get('.chat-question').value,/private-goal/)
+  dial('memory').click()
+  choose(dial('goalMode'),'paused')
+  dial('savePerson').click()
+  await advance()
+  dial('ask').click()
+  await advance()
+  assert.equal(get('[data-chat=goal]'),null)
+  assert.doesNotMatch(get('.dial-context').textContent,/private-goal/)
+  assert.deepEqual(writes,[])
+})
+
+test('dial-in anchors feedback to the visible curve and keeps a draft when changing the comparison',async t=>{
+  const {history,host}=sampleHistory()
+  const [current,previous]=host.shots
+  previous.workflow=structuredClone(current.workflow)
+  const favorite={...previous,id:'favorite',timestamp:new Date(Date.parse(previous.timestamp)-86400000).toISOString()}
+  host.shots.push(favorite)
+  const storage={}
+  for (const row of host.shots) {
+    const values={mill:'Ultra',grind:'4.1',rpm:'900',taste:row===favorite?'repeat':'ok'}
+    storage['trace-pro:shot-note:'+row.id]=JSON.stringify({timestamp:row.timestamp,values})
+  }
+  const {get,advance,writes}=await dialPage(t,{history,storage})
+  const dial=key=>get('[data-dial="'+key+'"]')
+  const saved=()=>tastingLog({},localStorage).read(current)
+  await openDial(get)
+  dial('review').click()
+  await advance()
+  dial('rating-4').click()
+  await advance()
+  assert.equal(saved().rating,'4')
+  assert.equal(saved().taste,'repeat')
+  dial('window-1').click()
+  assert.match(get('.dial-window-summary').textContent,/bar.*mL\/s.*g\/s.*°C/)
+  dial('better').click()
+  edit(dial('note'),'test draft')
+  dial('compare-previous').click()
+  await advance()
+  assert.equal(dial('better').getAttribute('aria-pressed'),'false')
+  assert.equal(dial('note').value,'test draft')
+  dial('compare-favorite').click()
+  await advance()
+  assert.equal(dial('better').getAttribute('aria-pressed'),'true')
+  dial('saveFeedback').click()
+  await advance()
+  assert.equal(saved().comparedTo,JSON.stringify([favorite.id,favorite.timestamp]))
+  dial('memory').click()
+  await advance()
+  dial('query-recent').click()
+  assert.equal(document.querySelectorAll('[data-dial=queryShot]').length,3)
+  dial('query-liked').click()
+  assert.equal(document.querySelectorAll('[data-dial=queryShot]').length,2)
+  assert.deepEqual(writes,[])
+})
+
 test('personal notes invalidate extracted fields on edit and leave manual numbers intact',async t=>{
   const {history}=sampleHistory()
   const {get,advance}=await dialPage(t,{history})
@@ -7247,6 +7417,56 @@ test('dial-in review keeps the current shot, manual corrections, roast and perso
   assert.equal(get('.dial-review').dataset.shot,host.shots[0].id)
   assert.equal(dial('excluded').value,'failed')
   assert.equal(dial('roast').value,'medium-dark')
+  assert.deepEqual(writes,[])
+})
+
+test('dial-in carries a planned trial through brewing and accepts a different actual setting',async t=>{
+  const {get,advance,writes,api,brew}=await dialPage(t,{preferences:{autoStock:false}})
+  const dial=key=>get('[data-dial="'+key+'"]')
+  const origin=new Demo(()=>{}).shots[0]
+  origin.timestamp='2024-01-01T00:00:00Z'
+  const {measurements,...metadata}=origin
+  api.shots={items:[metadata],total:1}
+  api['shots/'+origin.id]=origin
+  await openDial(get)
+  dial('grinders').click()
+  edit(dial('name'),'Ultra')
+  edit(dial('rpm'),'900')
+  edit(dial('setting'),'4.2')
+  edit(dial('step'),'0.1')
+  choose(dial('direction'),'smaller')
+  dial('saveMill').click()
+  dial('review').click()
+  await advance()
+  choose(dial('usedMill'),dial('usedMill').options[1].value)
+  edit(dial('actual'),'4.2')
+  edit(dial('actualRpm'),'900')
+  dial('saveFeedback').click()
+  await advance()
+  dial('finer').click()
+  dial('savePlan').click()
+  await advance()
+  assert.equal(dial('setting').value,'4.1')
+  get('#close').click()
+  brew('trial')
+  await advance()
+  const saved=()=>{
+    const {timestamp}=JSON.parse(localStorage.getItem('trace-pro:shot-note:trial'))
+    return tastingLog({},localStorage).read({id:'trial',timestamp})
+  }
+  assert.equal(saved().planFrom,JSON.stringify([origin.id,origin.timestamp]))
+  assert.equal(saved().plannedGrind,'4.1')
+  assert.equal(saved().grind,undefined)
+  assert.equal(dialMemory({},localStorage).current().person.plans[0].from,undefined)
+  await openDial(get)
+  dial('review').click()
+  await advance()
+  dial('usePlan').click()
+  edit(dial('actual'),'4.0')
+  dial('saveFeedback').click()
+  await advance()
+  assert.equal(saved().grind,'4.0')
+  assert.equal(saved().plannedGrind,'4.1')
   assert.deepEqual(writes,[])
 })
 

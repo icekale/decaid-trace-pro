@@ -212,7 +212,8 @@ export function studio(options) {
     const partial = recorder.partial || recorder.points.some(point=>point.gap)
     const pouring = recorder.points.some(point=>point.pouring)
     const expiry = setTimeout(()=>{missingRecord(id);draw()},45000)
-    pending.set(id,{autoStock,preparation,partial,points:[{pouring}],interrupted,expiry})
+    const trialComplete=preparation?.planFrom && pouring && completeTrace(recorder)
+    pending.set(id,{autoStock,preparation,trialComplete,partial,points:[{pouring}],interrupted,expiry})
     if (earlyRecord) {
       recorder.saved(earlyRecord)
       void saved(earlyRecord)
@@ -231,7 +232,7 @@ export function studio(options) {
     if (!shot) return
     clearTimeout(shot.expiry)
     pending.delete(id)
-    book.dial.bind(record,shot.preparation)
+    book.dial.bind(record,shot.preparation,shot.trialComplete && !shot.interrupted)
     if (id===recorder.shotId) {
       savedId = id
       savedDose = shotDose(record)

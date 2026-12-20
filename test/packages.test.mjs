@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 const project = fileURLToPath(new URL('../', import.meta.url))
 const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'gateway.js', 'graph.js', 'recipe.js', 'session.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt',
   'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'assistant-storage.js', 'coach.js', 'dial-launcher.js', 'memory.js', 'dial.js', 'dial.css', 'dial-transfer.js',
+  'dial-insights.js', 'dial-charts.js', 'dial-storage.js', 'dial-coffee.webp',
   'assistant-fields.js', 'assistant-pair.js', 'assistant-scan.js', 'phone.html', 'phone.js', 'phone.css',
   'daybreak.js', 'daybreak.css', 'dawn.webp', 'crema.webp', 'preview-pro.webp', 'preview-classic.webp', 'preview-simple.webp', 'preview-daybreak.webp']
 const contents = (archive, entry) => execFileSync('unzip', ['-p', archive, entry])
