@@ -1,12 +1,12 @@
 # Trace Pro for Decaid
 
-**Already using Trace Pro?** If you installed via GitHub Release or `main`, select **Skins → gear menu → Check for updates** in Decaid. For a fresh install, choose **[GitHub Release](#install-and-try-it)**.
+**Already using Trace Pro?** If you installed via GitHub Release, `main` or `preview`, select **Skins → gear menu → Check for updates** in Decaid. For a fresh install, choose **[GitHub Release](#install-and-try-it)**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.3 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.3/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.105.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.105.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-## Trace Pro v0.104.3
+## Trace Pro v0.105.0
 
-Scan a QR code with your phone to set up the AI assistant. You can save the key on your personal tablet for future sessions. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.3)
+Plan your next grind setting in **Today’s coffee**, compare pressure and flow against a reference shot, and revisit favorites from the bean trends chart. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.105.0)
 
 - **After upgrading**, enable **Settings → AI dial-in assistant → Show AI dial-in on the home screen** to add the shortcut to your existing layout. Fresh installs show it by default.
 - **Standalone Trace Pro AI users** can keep both skins installed. Disable automatic cleanup in Trace Pro AI and save a JSON copy under **Settings → Display → Export dial-in data** in v0.1.0-alpha.2. In the unified skin open **Settings → AI dial-in assistant → Backup and import**. Select a JSON file or paste the backup and tap **Preview import**. Review the counts and conflicts, then select **Confirm import**. Keep the original installation and backup until you verify the results.
@@ -14,16 +14,16 @@ Scan a QR code with your phone to set up the AI assistant. You can save the key 
 
 All four layouts support **AI dial-in**. In **Personal log**, choose a drinker and cadence. One shot a day prioritizes a comparable favorite, while consecutive tests prioritize the previous comparable shot. Set up each grinder's burrs, calibration, finer direction, step and RPM, then confirm the actual setting during review. Curve analysis runs locally. Optional online questions support OpenAI, DeepSeek, Claude and custom relays. The tablet can remember the service URL, protocol, model and API key.
 
-## AI dial-in · 0.105.0-alpha.2 development preview
+## Changes in 0.105.0
 
-- **Fixed-speed grinders** only need a grind setting. If the RPMs entered during shot review differ, the assistant pauses the comparison. With variable-speed grinders, confirm the actual RPM during review.
-- **E61 pressure decline (8.4 → 6 bar)** shows measured pressure, inlet flow and cup flow even for a short hold. Bean trends skip deleted shots and continue loading.
-- Before **rolling back to v0.104.2 or v0.104.3**, open **AI dial-in** in alpha.2, then export and keep the JSON file from **Settings → AI dial-in assistant → Backup and import**. Both older versions read profiles, planned settings and standard notes. Only the newer version recognizes paused goals and the shot each plan came from. Editing a note or exporting again in an older version keeps only the fields it supports.
-- **After upgrading again**, preview the original alpha.2 backup. Compatible notes can recover ratings, flavors and feedback tied to a specific comparison shot. If a saved value differs, such as a taste you changed in the older version, the preview flags a conflict. Import keeps the entire local note and skips all backup fields for that shot.
 - In **Today’s coffee**, choose a drinker and grinder, drag the scale or tap **Finer** or **Coarser**, and save the next shot plan. Expand **What informed this advice** to check the source shots. Confirm what you actually used during review.
 - In **AI shot review**, solid lines show the current shot and dashed lines show the selected reference. With pressure and flow visible together, read pressure on the left and inlet and cup flow on the right. Tap a measured window to check averages, temperature and limits. Save your taste comparison to link it to the selected reference.
 - **Beans & memory** groups shots by drinker, machine, recipe, bean batch and grinder. For older shots without a batch, use the same bag label in your profile and the shot notes, then confirm the grinder. Tap a trend point to open the original curves. Local queries cover recent shots, favorites and the last adjustment.
 - **Ask the assistant** defaults to the question alone. You can add your taste goal to the question or include summaries of up to 12 comparable shots. Shot numbers follow chronological order. The date key stays on your device. Review the request before confirming the send.
+- **Fixed-speed grinders** only need a grind setting. If the RPMs entered during shot review differ, the assistant pauses the comparison. With variable-speed grinders, confirm the actual RPM during review.
+- **E61 pressure decline (8.4 → 6 bar)** shows measured pressure, inlet flow and cup flow even for a short hold. Bean trends skip deleted shots and continue loading.
+- Before **rolling back to v0.104.2 or v0.104.3**, open **AI dial-in** in v0.105.0, then export and keep the JSON file from **Settings → AI dial-in assistant → Backup and import**. Both older versions read profiles, planned settings and standard notes. Only the newer version recognizes paused goals and the shot each plan came from. Editing a note or exporting again in an older version keeps only the fields it supports.
+- **After upgrading again**, preview the original v0.105.0 backup. Compatible notes can recover ratings, flavors and feedback tied to a specific comparison shot. If a saved value differs, such as a taste you changed in the older version, the preview flags a conflict. Import keeps the entire local note and skips all backup fields for that shot.
 
 ## Changes in 0.104.3
 
@@ -311,7 +311,7 @@ Enter `icekale/decaid-trace-pro` in **Repository**, leave **Asset name (optional
 <details>
 <summary>Alternative installation via GitHub Branch</summary>
 
-Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in **Repository**, leave **Branch** set to `main` and tap **Install**. GitHub Actions syncs each stable release to `main`. The repository opens on `trunk`, the development branch.
+Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in **Repository**, leave **Branch** set to `main` and tap **Install**. The `main` branch tracks stable releases. The `preview` branch also receives newer prereleases. The repository opens on `trunk`, the development branch.
 
 <img src="media/install-menu.png" width="625" alt="The Install skin menu with GitHub Branch highlighted between GitHub Release and ZIP file">
 
@@ -319,9 +319,9 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.3/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.105.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
-**v0.104.3 SHA-256**　`2c41ff928465bec8316b674b60c444cf6173658ff12d633ba5e551924ad4f665`
+**v0.105.0 SHA-256**　`664eb3f60822616398466995b17fb205f1e3ded6e60dd6a17218f89c21c4fdd5`
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
