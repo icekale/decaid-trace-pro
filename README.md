@@ -1,15 +1,15 @@
 # Trace Pro for Decaid
 
-Use **GitHub Branch** with `preview` for the unified beta or **[GitHub Release](#install-and-try-it)** for stable builds. Both support **Skins → gear menu → Check for updates** in Decaid.
+**Already using Trace Pro?** If you installed via GitHub Release or `main`, select **Skins → gear menu → Check for updates** in Decaid. For a fresh install, choose **[GitHub Release](#install-and-try-it)**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.103.3 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.3/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-## Try the unified v0.104.0-beta.1
+## Trace Pro v0.104.0
 
-Open **Skins → gear → Install skin → GitHub Branch** in Decaid. Use `icekale/decaid-trace-pro` for Repository and `preview` for Branch. Use **Check for updates** for subsequent builds. GitHub Release and `main` track stable versions. [Prerelease notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.0-beta.1)
+All four layouts now share one optional AI dial-in assistant under the existing `trace-pro` skin ID. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.0)
 
-- **Existing Trace Pro installations** use the same `trace-pro` ID. Back up favorites and bookmarks before switching sources. Enable the home button under **Settings → AI dial-in assistant**. Fresh installs show it by default.
-- **Standalone Trace Pro AI users** can keep both skins installed. Disable automatic cleanup in Trace Pro AI and save a JSON copy under **Settings → Display → Export dial-in data** in v0.1.0-alpha.2. In the unified skin open **Settings → AI dial-in assistant → Backup and import**. Choose **Read Trace Pro AI on this device** in the same browser, select a JSON file, or paste the backup and tap **Preview import**. Review the counts and conflicts, then select **Confirm import**. Keep the original installation and backup until you verify the results.
+- **After upgrading**, enable **Settings → AI dial-in assistant → Show AI dial-in on the home screen** to add the shortcut to your existing layout. Fresh installs show it by default.
+- **Standalone Trace Pro AI users** can keep both skins installed. Disable automatic cleanup in Trace Pro AI and save a JSON copy under **Settings → Display → Export dial-in data** in v0.1.0-alpha.2. In the unified skin open **Settings → AI dial-in assistant → Backup and import**. Select a JSON file or paste the backup and tap **Preview import**. Review the counts and conflicts, then select **Confirm import**. Keep the original installation and backup until you verify the results.
 - **Merge behavior** matches people and grinders by ID. Plans follow the recipe, grinder version and batch or bag. Notes use shot IDs and are read only for matching timestamps. Local values take priority. After an import writes data, review and re-enable automatic cleanup under History. Decaid supplies shot history, profiles and inventory. Use **Back up to Decaid** for display preferences, favorites and best-shot marks.
 
 All four layouts support **AI dial-in**. In **Personal log**, choose a drinker and cadence. One shot a day prioritizes a comparable favorite, while consecutive tests prioritize the previous comparable shot. Set up each grinder's burrs, calibration, finer direction, step and RPM, then confirm the actual setting during review. Curve analysis runs locally. Optional online questions support OpenAI, DeepSeek, Claude and custom relays. You can save the service URL, protocol and model. Tokens last for the current panel only.
@@ -83,14 +83,20 @@ The full demo linked above shows an earlier version of Classic and Pro (MP4, 39 
 
 *Recorded in Trace Pro’s offline demo.*
 
+## Changes in 0.104.0
+
+- **AI dial-in** supports multiple grinders, drinkers, favorite shots and next-shot plans. The workspace loads on demand and interrupts analysis and online requests when brewing starts.
+- **History** includes usable manual stops and scale-free shots in duration comparisons. Keyboard dictation, main-stage alignment and measured shot differences remain available with the assistant off.
+- **Daybreak** improves stage progress, live readings and shot replay.
+
+<details>
+<summary>Earlier releases · 0.103.3 to 0.7.1</summary>
+
 ## Changes in 0.103.3
 
 - **Minimal** makes both dials larger and the time and yield readings bolder. Large dials adapt the scale to the goal, marking a 40 g target in 10 g steps.
 - Taller pressure and cup flow charts use heavier lines. On small landscape tablets, the charts stay below the dials when the shot ends.
 - On landscape tablets, tap a milestone in the bottom bar to replay it. Milestones move to their own row when a stop alert or a draft for the next shot needs space.
-
-<details>
-<summary>Earlier releases · 0.103.2 to 0.7.1</summary>
 
 ## Changes in 0.103.2
 
@@ -285,7 +291,7 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.103.3/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.0/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
