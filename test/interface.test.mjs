@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { JSDOM } from 'jsdom'
+import { IDBFactory } from 'fake-indexeddb'
+import decodeQR from 'qr/decode.js'
 import { Demo } from '../src/demo.js'
 import { Gateway } from '../src/gateway.js'
 
@@ -7463,6 +7465,366 @@ async function coachingSettings(get,label,selector) {
   for (let i=0;i<100 && !get(selector);i++) await new Promise(resolve=>setImmediate(resolve))
   assert.ok(get(selector))
 }
+
+async function waitForService(check) {
+  const end=Date.now()+3000
+  while (!check() && Date.now()<end) await tick()
+  assert.ok(check())
+}
+
+async function scanService(t,get) {
+  const {readPairing}=await import('../src/assistant-pair.js')
+  const context=window.HTMLCanvasElement.prototype.getContext
+  let pixels
+  const mock=t.mock.method(window.HTMLCanvasElement.prototype,'getContext',function(...args) {
+    if (!this.closest('.api-pair')) return context.apply(this,args)
+    const {width,height}=this
+    pixels={width,height,data:new Uint8ClampedArray(width*height*4)}
+    return {fillRect(x,y,w,h) {
+      for(let row=y;row<y+h;row++) {
+        const start=(row*width+x)*4
+        pixels.data.fill(this.fillStyle==='#fff'?255:0,start,start+w*4)
+      }
+    }}
+  })
+  sheetButton('手机扫码配置').click()
+  await waitForService(()=>pixels)
+  mock.mock.restore()
+  const url=new URL(decodeQR(pixels))
+  assert.equal(url.origin,'http://192.168.0.42:3000')
+  return readPairing(url.hash)
+}
+
+test('phone pairing requires tablet confirmation before changing an encrypted service',async t=>{
+  const {sealPairing}=await import('../src/assistant-pair.js')
+  const {serviceStorage}=await import('../src/assistant-storage.js')
+  const {serviceRequest}=await import('../src/assistant-api.js')
+  const {get,api,advance,writes}=await page(t,{endpoints:{info:{localIp:'192.168.0.42'}}})
+  window.indexedDB=new IDBFactory()
+  const storage=serviceStorage('chat',window.indexedDB)
+  const setup=()=>coachingSettings(get,'在线服务设置','[data-chat=remember]:enabled')
+  await setup()
+  const target=await scanService(t,get)
+  assert.ok(api[target.path].expires>Date.now())
+  assert.doesNotMatch(JSON.stringify(api[target.path]),new RegExp(target.proof))
+  const config={provider:'relay',protocol:'chat',base:'https://relay.example/v1',model:'espresso',version:'2026-10-21'}
+  const {packet,code}=sealPairing(target,config,'phone-only-token')
+  api[target.path]=packet
+  await advance(1500)
+  assert.equal(api[target.path],undefined)
+  assert.equal(get('.api-pair canvas'),null)
+  assert.match(get('.api-pair').textContent,/relay.example\/v1\/chat\/completions/)
+  assert.ok(get('.api-pair').textContent.includes(code))
+  assert.equal(await storage.load(),null)
+  assert.equal(get('[data-chat=token]').value,'')
+  assert.doesNotMatch(get('#sheetBody').textContent+JSON.stringify(localStorage),/phone-only-token/)
+  sheetButton('确认并保存').click()
+  await waitForService(()=>get('.api-config').hidden && !get('.api-summary').hidden)
+  assert.deepEqual((await storage.load()).config,config)
+  assert.equal(await storage.unlock(serviceRequest(config),1),'phone-only-token')
+  assert.deepEqual(writes,[target.path,target.path])
+  get('#close').click()
+  await setup()
+  assert.match(get('.api-summary').textContent,/espresso/)
+  const next=await scanService(t,get)
+  api[next.path]=sealPairing(next,{...config,model:'changed'},'different-token').packet
+  await advance(1500)
+  sheetButton('取消配对').click()
+  assert.equal(get('.api-pair'),null)
+  assert.equal(await storage.unlock(serviceRequest(config),1),'phone-only-token')
+  assert.match(get('.api-summary').textContent,/espresso/)
+})
+
+test('tablet drops closed, expired and invalid pairings and cancels on interruption',async t=>{
+  const {get,advance,visibility,api,machine,writes}=await page(t,{endpoints:{info:{localIp:''}}})
+  window.indexedDB=new IDBFactory()
+  await coachingSettings(get,'在线服务设置','[data-chat=remember]:enabled')
+  sheetButton('手机扫码配置').click()
+  await waitForService(()=>get('#sheetBody').textContent.includes('局域网地址'))
+  assert.deepEqual(writes,[])
+  api.info.localIp='192.168.0.42'
+  const bad=await scanService(t,get)
+  api[bad.path]={box:'malformed'}
+  await advance(1500)
+  assert.equal(get('.api-pair'),null)
+  assert.equal(api[bad.path],undefined)
+  const expired=await scanService(t,get)
+  await advance(180001)
+  assert.equal(get('.api-pair'),null)
+  assert.equal(api[expired.path],undefined)
+  const hidden=await scanService(t,get)
+  await visibility('hidden')
+  assert.equal(api[hidden.path],undefined)
+  await visibility('visible')
+  machine('idle')
+  machine('idle')
+  const brewing=await scanService(t,get)
+  machine('espresso',0,'preparingForShot')
+  assert.equal(api[brewing.path],undefined)
+  assert.equal(get('.api-pair'),null)
+})
+
+test('closing a pairing while polling discards the delayed response and a new QR is independent',async t=>{
+  const {sealPairing}=await import('../src/assistant-pair.js')
+  const {get,api,advance}=await page(t,{endpoints:{info:{localIp:'192.168.0.42'}}})
+  window.indexedDB=new IDBFactory()
+  await coachingSettings(get,'在线服务设置','[data-chat=remember]:enabled')
+  const first=await scanService(t,get)
+  const config={provider:'openai',model:'first-model',protocol:'responses'}
+  const held=Promise.withResolvers()
+  const original=globalThis.fetch
+  let signal
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if (url.pathname!=='/api/v1/'+first.path || options.method!=='GET') return original(url,options)
+    signal=options.signal
+    await held.promise
+    return Response.json(sealPairing(first,config,'cancelled-value').packet)
+  })
+  await advance(1000)
+  sheetButton('取消配对').click()
+  assert.ok(signal.aborted)
+  const second=await scanService(t,get)
+  assert.notEqual(first.path,second.path)
+  held.resolve()
+  await advance(1200)
+  assert.ok(get('.api-pair canvas'))
+  assert.equal(api[first.path],undefined)
+  assert.doesNotMatch(get('#sheetBody').textContent,/first-model/)
+  get('#close').click()
+  assert.equal(api[second.path],undefined)
+})
+
+test('pairing a transcription key from a recap leaves chat credentials separate',async t=>{
+  const {sealPairing}=await import('../src/assistant-pair.js')
+  const {serviceStorage}=await import('../src/assistant-storage.js')
+  const {serviceRequest}=await import('../src/assistant-api.js')
+  const {get,api,brew,advance}=await page(t,{endpoints:{info:{localIp:'192.168.0.42'}},preferences:{autoStock:false,autoReview:false}})
+  window.indexedDB=new IDBFactory()
+  brew('paired-audio')
+  await advance()
+  get('#recap').click()
+  await advance()
+  sheetButton('AI 咖啡师').click()
+  sheetButton('对话助手').click()
+  await waitForService(()=>get('[data-chat=remember]:enabled'))
+  sheetButton('转写录音').click()
+  await waitForService(()=>get('[data-audio=remember]:enabled'))
+  const target=await scanService(t,get)
+  assert.equal(target.kind,'audio')
+  const config={provider:'openai',model:'gpt-transcribe',protocol:'transcribe'}
+  api[target.path]=sealPairing(target,config,'paired-audio-value').packet
+  await advance(1100)
+  assert.match(get('.api-pair').textContent,/audio\/transcriptions/)
+  sheetButton('确认并保存').click()
+  await waitForService(()=>get('[data-audio=remember]').checked)
+  assert.equal(await serviceStorage('audio',window.indexedDB).unlock(serviceRequest(config),1),'paired-audio-value')
+  assert.equal(await serviceStorage('chat',window.indexedDB).load(),null)
+})
+
+test('remembered chat works across brewing and settings, stays out of previews and can be cleared',async t=>{
+  const legacy={provider:'relay',base:'https://relay.example/v1',model:'espresso',protocol:'chat'}
+  const {get,machine,advance,writes}=await page(t,{history:sampleHistory().history,storage:{'trace-pro:chat-service':JSON.stringify(legacy)}})
+  window.indexedDB=new IDBFactory()
+  const setup=()=>coachingSettings(get,'在线服务设置','[data-chat=remember]:enabled')
+  await setup()
+  assert.equal(get('[data-chat=model]').value,'espresso')
+  assert.equal(get('[data-chat=remember]').checked,false)
+  const calls=[]
+  const original=globalThis.fetch
+  globalThis.fetch=async(url,options)=>{
+    if (typeof url!=='string') return original(url,options)
+    calls.push({url,options})
+    return Response.json({choices:[{message:{content:'OK'}}]})
+  }
+  edit(get('[data-chat=token]'),'private-chat-value')
+  sheetButton('显示').click()
+  assert.equal(get('[data-chat=token]').type,'text')
+  get('[data-chat=remember]').click()
+  sheetButton('保存参数').click()
+  await waitForService(()=>get('.api-config').hidden)
+  assert.equal(calls.length,0)
+  assert.equal(get('[data-chat=token]').value,'')
+  assert.equal(get('[data-chat=token]').type,'password')
+  const {exportDial}=await import('../src/dial-transfer.js')
+  assert.doesNotMatch(exportDial(localStorage),/private-chat-value|relay.example|ciphertext/)
+  assert.doesNotMatch(JSON.stringify(localStorage)+JSON.stringify(window.sessionStorage),/private-chat-value/)
+  machine('espresso',0,'preparingForShot')
+  machine('idle')
+  await setup()
+  assert.ok(get('.api-config').hidden)
+  assert.match(get('.api-summary').textContent,/espresso/)
+  assert.equal(get('[data-chat=token]').value,'')
+  sheetButton('测试问答').click()
+  await waitForService(()=>get('.api-reply').textContent==='OK')
+  assert.equal(calls[0].options.headers.Authorization,'Bearer private-chat-value')
+  get('#close').click()
+  get('#shots').click()
+  await advance()
+  get('.journal-row').click()
+  await advance()
+  sheetButton('AI 咖啡师').click()
+  await advance()
+  sheetButton('对话助手').click()
+  await waitForService(()=>get('.api-summary:not([hidden])'))
+  assert.ok(get('.api-config').hidden)
+  edit(get('.chat-question'),'Dose?')
+  sheetButton('预览请求').click()
+  assert.equal(calls.length,1)
+  assert.doesNotMatch(get('#sheetBody').textContent,/private-chat-value/)
+  sheetButton('确认发送').click()
+  await waitForService(()=>get('.api-reply').textContent==='OK')
+  assert.equal(calls[1].url,'https://relay.example/v1/chat/completions')
+  assert.equal(calls[1].options.headers.Authorization,'Bearer private-chat-value')
+  assert.doesNotMatch(calls[1].options.body,/private-chat-value/)
+  sheetButton('修改配置').click()
+  edit(get('[data-chat=base]'),'https://different.example/v1')
+  assert.equal(get('[data-chat=remember]').checked,false)
+  sheetButton('测试问答').click()
+  await waitForService(()=>calls.length===3)
+  assert.equal(calls[2].options.headers.Authorization,undefined)
+  get('#close').click()
+  await setup()
+  sheetButton('清除已保存的密钥').click()
+  await waitForService(()=>get('#sheetBody').textContent.includes('已清除本机密钥'))
+  get('#close').click()
+  await setup()
+  assert.equal(get('.api-config').hidden,false)
+  assert.equal(get('[data-chat=remember]').checked,false)
+  assert.equal(get('[data-chat=base]').value,legacy.base)
+  sheetButton('测试问答').click()
+  await waitForService(()=>calls.length===4)
+  assert.equal(calls[3].options.headers.Authorization,undefined)
+  assert.deepEqual(writes,[])
+})
+
+test('saved keys require opt-in, invalidation stops delayed sends and failed writes keep the prior key',async t=>{
+  const {get,machine}=await page(t)
+  window.indexedDB=new IDBFactory()
+  const setup=()=>coachingSettings(get,'在线服务设置','[data-chat=remember]:enabled')
+  await setup()
+  const requests=[]
+  const original=globalThis.fetch
+  globalThis.fetch=async(url,options)=>{
+    if (typeof url!=='string') return original(url,options)
+    requests.push(options)
+    return Response.json({output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'OK'}]}]})
+  }
+  get('[data-chat=remember]').click()
+  sheetButton('保存参数').click()
+  assert.match(get('#sheetBody').textContent,/请核对密钥或令牌/)
+  edit(get('[data-chat=token]'),'first-value')
+  sheetButton('保存参数').click()
+  await waitForService(()=>get('.api-config').hidden)
+  sheetButton('修改配置').click()
+  edit(get('[data-chat=token]'),'second-value')
+  const fail=t.mock.method(crypto.subtle,'encrypt',async()=>{throw Error('second-value')})
+  sheetButton('保存参数').click()
+  await waitForService(()=>get('#sheetBody').textContent.includes('无法保存'))
+  assert.doesNotMatch(get('#sheetBody').textContent,/second-value/)
+  fail.mock.restore()
+  get('#close').click()
+  await setup()
+  sheetButton('测试问答').click()
+  await waitForService(()=>get('.api-reply').textContent==='OK')
+  assert.equal(requests[0].headers.Authorization,'Bearer first-value')
+  const decrypt=crypto.subtle.decrypt.bind(crypto.subtle)
+  let resume
+  const delay=t.mock.method(crypto.subtle,'decrypt',(...args)=>new Promise(resolve=>{resume=()=>resolve(decrypt(...args))}))
+  sheetButton('测试问答').click()
+  await waitForService(()=>resume)
+  machine('espresso',0,'preparingForShot')
+  resume()
+  await delay.mock.calls[0].result
+  await tick()
+  assert.equal(requests.length,1)
+})
+
+test('recording transcription keeps a separate opt-in and an isolated key after the Android picker returns',async t=>{
+  const {get,brew,advance,visibility}=await page(t,{platform:'android',preferences:{autoStock:false,autoReview:false}})
+  window.indexedDB=new IDBFactory()
+  brew('audio')
+  await advance()
+  get('#recap').click()
+  await advance()
+  sheetButton('AI 咖啡师').click()
+  sheetButton('对话助手').click()
+  await waitForService(()=>get('[data-chat=remember]:enabled'))
+  edit(get('[data-chat=token]'),'key-for-chat')
+  get('[data-chat=remember]').click()
+  sheetButton('保存参数').click()
+  await waitForService(()=>get('.api-config').hidden)
+  const openAudio=async()=>{
+    sheetButton('转写录音').click()
+    await waitForService(()=>get('[data-audio=remember]:enabled'))
+    return get('[data-audio=token]').closest('.brew-service')
+  }
+  const press=(panel,text)=>[...panel.querySelectorAll('button')].find(node=>node.textContent===text).click()
+  const panel=await openAudio()
+  assert.equal(get('[data-audio=remember]').checked,false)
+  edit(get('[data-audio=token]'),'key-for-audio')
+  get('[data-audio=remember]').click()
+  press(panel,'保存参数')
+  await waitForService(()=>panel.querySelector('.api-config').hidden)
+  press(panel,'收起')
+  const reopened=await openAudio()
+  assert.ok(reopened.querySelector('.api-config').hidden)
+  await visibility('hidden')
+  await visibility('visible')
+  const source=reopened.querySelector('input[type=file]')
+  Object.defineProperty(source,'files',{value:[new File(['sound'],'coffee.wav',{type:'audio/wav'})]})
+  source.dispatchEvent(new window.Event('change',{bubbles:true}))
+  const requests=[]
+  const original=globalThis.fetch
+  globalThis.fetch=async(url,options)=>{
+    if (typeof url!=='string') return original(url,options)
+    requests.push(options.headers.Authorization)
+    return Response.json({text:'coffee'})
+  }
+  press(reopened,'预览请求')
+  assert.doesNotMatch(reopened.textContent,/key-for-/)
+  press(reopened,'确认发送')
+  await waitForService(()=>get('.chat-question').value==='coffee')
+  assert.deepEqual(requests,['Bearer key-for-audio'])
+  sheetButton('修改配置').click()
+  get('[data-chat=remember]').click()
+  sheetButton('保存参数').click()
+  await waitForService(()=>get('[data-chat=remember]:enabled'))
+  assert.ok(get('.api-summary').hidden)
+  const audio=await openAudio()
+  assert.ok(audio.querySelector('.api-config').hidden)
+  assert.doesNotMatch(JSON.stringify(localStorage),/key-for-/)
+})
+
+test('saving parameters with the switch off stores only the route and identifies a temporary key',async t=>{
+  const {get}=await page(t)
+  window.indexedDB=new IDBFactory()
+  const setup=()=>coachingSettings(get,'在线服务设置','[data-chat=remember]:enabled')
+  await setup()
+  edit(get('[data-chat=model]'),'first-model')
+  edit(get('[data-chat=token]'),'temporary-entry')
+  sheetButton('保存参数').click()
+  await waitForService(()=>get('[data-chat=remember]:enabled'))
+  assert.match(get('#sheetBody').textContent,/仅保存了服务参数/)
+  assert.doesNotMatch(JSON.stringify(localStorage),/temporary-entry/)
+  get('#close').click()
+  await setup()
+  assert.equal(get('[data-chat=remember]').checked,false)
+  assert.equal(get('[data-chat=model]').value,'first-model')
+  assert.equal(get('[data-chat=token]').value,'')
+  assert.ok(get('.api-summary').hidden)
+})
+
+test('a blocked credential store allows temporary questions without a plaintext fallback',async t=>{
+  const {get}=await page(t)
+  Object.defineProperty(window,'indexedDB',{get(){throw Error('blocked')}})
+  await coachingSettings(get,'在线服务设置','[data-chat=token]')
+  assert.ok(get('[data-chat=remember]').disabled)
+  const send=t.mock.method(globalThis,'fetch',()=>new Promise(()=>{}))
+  edit(get('[data-chat=token]'),'only-this-panel')
+  sheetButton('测试问答').click()
+  assert.equal(send.mock.calls[0].arguments[1].headers.Authorization,'Bearer only-this-panel')
+  assert.doesNotMatch(JSON.stringify(localStorage),/only-this-panel/)
+})
 
 test('Claude authentication survives a settings reopen without retaining a secret',async t=>{
   const {get}=await page(t)

@@ -1,6 +1,6 @@
 {
   "name": "decaid-trace-pro",
-  "version": "0.104.2",
+  "version": "0.104.3",
   "description": "Multilingual Decaid skin for pressure profiling, flow control and shot comparison",
   "repository": {
     "type": "git",
@@ -14,6 +14,10 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "jsdom": "26.1.0"
+    "esbuild": "0.28.2",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "26.1.0",
+    "qr": "0.7.2",
+    "tweetnacl": "1.0.3"
   }
 }

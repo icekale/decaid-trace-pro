@@ -2,6 +2,7 @@ import { readFile, writeFile, copyFile, mkdir, mkdtemp, rm, rename, utimes, chmo
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { resolve, join } from 'node:path'
+import { build } from 'esbuild'
 
 const project = fileURLToPath(new URL('.', import.meta.url))
 const output = resolve(process.argv[2] || join(project, 'downloads'))
@@ -11,7 +12,8 @@ const { version } = JSON.parse(await readFile(join(project, 'package.json'), 'ut
 const source = name => join(project, 'src', name)
 const template = await readFile(source('index.html'), 'utf8')
 const assets = ['app.js', 'chime.js', 'cup.js', 'i18n.js', 'zh-Hant.js', 'es.js', 'ja.js', 'ko.js', 'catalog.js', 'library.js', 'journal.js', 'cleanup.js', 'inventory.js', 'analysis.js', 'reports.js', 'machine.js', 'demo.js', 'studio.js', 'preferences.js', 'settings.js', 'recipe.js', 'session.js', 'graph.js', 'gateway.js', 'style.css', 'fonts.css', 'FONT-LICENSES.txt',
-  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'coach.js', 'dial-launcher.js', 'memory.js', 'dial.js', 'dial.css', 'dial-transfer.js',
+  'espresso.js', 'dictation.js', 'assistant.js', 'assistant-api.js', 'assistant-storage.js', 'coach.js', 'dial-launcher.js', 'memory.js', 'dial.js', 'dial.css', 'dial-transfer.js',
+  'assistant-fields.js', 'assistant-pair.js', 'assistant-scan.js', 'phone.html', 'phone.js', 'phone.css',
   'daybreak.js', 'daybreak.css', 'dawn.webp', 'crema.webp', 'preview-pro.webp', 'preview-classic.webp', 'preview-simple.webp', 'preview-daybreak.webp']
 for (const asset of assets.filter(name => name.endsWith('.js'))) execFileSync(process.execPath, ['--check', source(asset)])
 const manifest = {
@@ -82,7 +84,12 @@ try {
   await copyFile(join(project, 'LICENSE'), join(folder, 'LICENSE'))
   for (const name of assets) await copyFile(source(name), join(folder, name))
   await writeFile(join(folder, 'classic.css'), ':root{--u:1vw}' + classic)
-  const entries = ['index.html', 'skin-manifest.json', 'classic.css', 'LICENSE', ...assets]
+  await build({absWorkingDir:project,entryPoints:[source('pair-libs.js')],outfile:join(folder,'pair-libs.js'),
+    bundle:true,platform:'browser',format:'esm',target:'es2020',legalComments:'inline'})
+  const license = path => readFile(join(project, 'node_modules', path), 'utf8')
+  const notices = ['qr', await license('qr/LICENSE-MIT'), 'TweetNaCl.js', await license('tweetnacl/LICENSE')]
+  await writeFile(join(folder, 'PAIR-LICENSES.txt'), notices.join('\n'))
+  const entries = ['index.html', 'skin-manifest.json', 'classic.css', 'LICENSE', 'pair-libs.js', 'PAIR-LICENSES.txt', ...assets]
   for (const name of entries) {
     const path = join(folder, name)
     await chmod(path, 0o644)

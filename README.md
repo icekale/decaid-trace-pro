@@ -2,17 +2,22 @@
 
 **Already using Trace Pro?** If you installed via GitHub Release or `main`, select **Skins → gear menu → Check for updates** in Decaid. For a fresh install, choose **[GitHub Release](#install-and-try-it)**.
 
-[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.2 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.2/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
+[简体中文说明](README.zh-CN.md)　·　[Manual install (v0.104.3 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.3/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
-## Trace Pro v0.104.2
+## Trace Pro v0.104.3
 
-All four layouts now share one optional AI dial-in assistant under the existing `trace-pro` skin ID. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.2)
+Scan a QR code with your phone to set up the AI assistant. You can save the key on your personal tablet for future sessions. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.104.3)
 
 - **After upgrading**, enable **Settings → AI dial-in assistant → Show AI dial-in on the home screen** to add the shortcut to your existing layout. Fresh installs show it by default.
 - **Standalone Trace Pro AI users** can keep both skins installed. Disable automatic cleanup in Trace Pro AI and save a JSON copy under **Settings → Display → Export dial-in data** in v0.1.0-alpha.2. In the unified skin open **Settings → AI dial-in assistant → Backup and import**. Select a JSON file or paste the backup and tap **Preview import**. Review the counts and conflicts, then select **Confirm import**. Keep the original installation and backup until you verify the results.
 - **Merge behavior** matches people and grinders by ID. Plans follow the recipe, grinder version and batch or bag. Notes use shot IDs and are read only for matching timestamps. Local values take priority. After an import writes data, review and re-enable automatic cleanup under History. Decaid supplies shot history, profiles and inventory. Use **Back up to Decaid** for display preferences, favorites and best-shot marks.
 
-All four layouts support **AI dial-in**. In **Personal log**, choose a drinker and cadence. One shot a day prioritizes a comparable favorite, while consecutive tests prioritize the previous comparable shot. Set up each grinder's burrs, calibration, finer direction, step and RPM, then confirm the actual setting during review. Curve analysis runs locally. Optional online questions support OpenAI, DeepSeek, Claude and custom relays. You can save the service URL, protocol and model. Tokens last for the current panel only.
+All four layouts support **AI dial-in**. In **Personal log**, choose a drinker and cadence. One shot a day prioritizes a comparable favorite, while consecutive tests prioritize the previous comparable shot. Set up each grinder's burrs, calibration, finer direction, step and RPM, then confirm the actual setting during review. Curve analysis runs locally. Optional online questions support OpenAI, DeepSeek, Claude and custom relays. The tablet can remember the service URL, protocol, model and API key.
+
+## Changes in 0.104.3
+
+- In **Settings → AI dial-in assistant → Online service settings**, enter your key, switch on **Remember API key on this device** and select **Save settings**. Use **Edit settings** to replace the key or change just the model. **Remove saved key** keeps the service settings. Set up the key for **Transcribe audio** separately.
+- Select **Set up by phone** to paste a key on your phone. Scan the QR code, tap **Send to tablet**, then verify the six digits, endpoint and model on the tablet and tap **Confirm and save**.
 
 ## Brewing layouts
 
@@ -303,9 +308,9 @@ Choose **Install skin → GitHub Branch**, enter `icekale/decaid-trace-pro` in *
 
 </details>
 
-**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.2/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
+**Local ZIP**　[Download Decaid-Trace-Pro.zip](https://github.com/icekale/decaid-trace-pro/releases/download/v0.104.3/Decaid-Trace-Pro.zip) on the device running Decaid and keep it compressed. Choose **Install skin → ZIP file**, open Downloads and select the file.
 
-**v0.104.2 SHA-256**　`45e682cb939133ce179893a3b69cf23ee570a0a50f37a4a24872657226c73305`
+**v0.104.3 SHA-256**　`2c41ff928465bec8316b674b60c444cf6173658ff12d633ba5e551924ad4f665`
 
 **Earlier versions**　On Decaid 0.8.1–0.8.8, tap **+ → ZIP file** at the top right. On 0.8.0, open the **Active Skin** dropdown and scroll to **Install from .zip...**
 
@@ -366,7 +371,13 @@ With the assistant off, shot history still offers keyboard dictation, measured d
 
 **History → Analysis center** reviews the current page. Use **Manage → Analyze selection** for shots across pages. Filter by profile, roast (including custom batch labels) or batch, select A and B and compare **Pressure, inlet and cup flow**. Align the main stage when both shots have a matching stage type. **Compare with a favorite from this batch** pairs the latest eligible shot (B) with the most recent earlier shot (A) you marked for repetition in local notes. Both shots must be in the filtered set and share a batch and recipe. Returning to the analysis center reuses the summaries and filters. Each comparison checks both records again.
 
-**Ask the assistant** offers a local reading and optional API calls to OpenAI, DeepSeek, Claude or a custom relay. Use a CORS-enabled service. In v0.104.2, direct Claude requests use x-api-key for keys starting with sk-ant-api and Bearer for other tokens. You can also select either method manually. OpenAI, DeepSeek and relays use Bearer. You can save the method. Credentials last only while the panel is open. For a relay, enter its HTTPS base URL (e.g. `https://relay.example/v1`), protocol and model. **Test connection** sends a fixed phrase. Questions default to text only. Optionally include a summary of one or two shots with measurements and confirmed feedback. Check **Preview request** before **Confirm and send**. Responses are plain text. Machine controls stay with the operator.
+**Ask the assistant** offers a local reading and optional API calls to OpenAI, DeepSeek, Claude or a custom relay. Use a CORS-enabled service. Direct Claude requests use x-api-key for keys starting with sk-ant-api and Bearer for other tokens. You can also select either method manually. OpenAI, DeepSeek and relays use Bearer. You can save the method. By default, credentials last only while the panel is open. For a relay, enter its HTTPS base URL (e.g. `https://relay.example/v1`), protocol and model. **Test connection** sends a fixed phrase. Questions default to text only. Optionally include a summary of one or two shots with measurements and confirmed feedback. Check **Preview request** before **Confirm and send**. Responses are plain text. Machine controls stay with the operator.
+
+**Remember a key on your personal tablet**. Trace Pro uses AES-256-GCM to encrypt keys in the skin’s IndexedDB. Questions and transcription each have their own key, bound to the provider, endpoint, protocol and authentication method. Enter the key again after changing these settings. Saved keys survive panel closure, brewing and app restarts. Trace Pro decrypts the key when you test or confirm a request and excludes it from backups and exports. Anyone using this skin on your device and code running on its origin can use the key. Clearing site data or switching browsers requires a new setup. Where encrypted storage is unavailable, enter a temporary key for the current panel.
+
+**Set up by phone**. Connect both devices to the same trusted Wi-Fi. In **Online service settings** or **Transcribe audio**, select **Set up by phone**. Keep the tablet on this screen. Open the QR code with your phone camera, choose the service, paste the key and tap **Send to tablet**. Check that the six digits, endpoint and model match on both devices, then tap **Confirm and save** on the tablet. This replaces the saved key for that feature. Pairing ends after three minutes, when brewing starts or when the tablet leaves this screen.
+
+Decaid serves the phone page over local HTTP. The QR code contains temporary pairing data. The phone encrypts the settings for the tablet before handing them to Decaid. The tablet requests deletion of the temporary record on receipt or cancellation. A lost connection can leave encrypted data in Decaid storage. The tablet discards the temporary private key when pairing ends.
 
 In the embedded Decaid view use keyboard dictation. **Transcribe audio** lets you separately choose OpenAI or a compatible relay. Confirm to send the selected clip and transcription parameters, then edit the text. If you edit the draft while waiting, review the result and choose **Append transcript**. The keyboard and API process audio separately. Tests, questions and transcription may incur charges. Closing the panel, backgrounding the page, losing the connection, switching machines or starting a shot clears temporary tokens and aborts pending requests.
 

@@ -1,0 +1,18 @@
+* { box-sizing:border-box }
+[hidden],:empty:is(p,section) { display:none!important }
+body { background:#101215; color:#f4f6f7; color-scheme:dark; margin:0; font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif }
+main { max-width:480px; margin:auto; padding:calc(24px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom)) }
+header { color:#55e0b1; font-weight:650; letter-spacing:.01em }
+h1 { font-size:26px; font-weight:600; margin:6px 0 }
+p { margin:0 0 20px; color:#b2bac3; font-size:14px; overflow-wrap:anywhere }
+#error { color:#ffaca8; margin:12px 0 0 }
+.api-config,.form-row,.api-token { display:grid; gap:14px; min-width:0 }
+.form-row { font-size:14px; color:#d4dbe2; gap:5px }
+.api-token { grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px }
+.entry,button { font:inherit; font-size:16px; background:#1b1e22; border:1px solid #363e47; border-radius:11px; min-height:48px; color:#f4f6f7; padding:10px 12px; width:100%; min-width:0 }
+.entry:focus-visible,button:focus-visible { outline:2px solid #55e0b1; outline-offset:2px }
+button { background:#252b31; border:0; font-weight:550; cursor:pointer; touch-action:manipulation }
+:disabled { opacity:.65 }
+.api-destination { display:block; overflow-wrap:anywhere; color:#a4b1be; margin:14px 0 18px }
+#send { background:#55e0b1; color:#0b1714; font-weight:650; min-height:52px }
+strong { display:block; background:#19362f; color:#55e0b1; border-radius:14px; padding:18px; font-size:22px; font-weight:600; text-align:center; font-variant-numeric:tabular-nums; letter-spacing:.04em }
