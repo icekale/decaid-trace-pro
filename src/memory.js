@@ -23,6 +23,7 @@ export function nextSetting(mill,move) {
 export function dialMemory(host,storage) {
   const disk=()=>storage || window.localStorage
   let local=!!host.demo
+  let dirty=false
   let raw=null
   let data=empty()
   try {
@@ -47,6 +48,7 @@ export function dialMemory(host,storage) {
         try { disk().setItem(storageKey,encoded); raw=encoded } catch { local=true }
       }
     }
+    dirty=local && !host.demo
     data=draft
     return result
   }
@@ -111,7 +113,10 @@ export function dialMemory(host,storage) {
   function preferences({bag,goal,cadence}) {
     change((draft,person)=>Object.assign(person,{bag:bag.trim(),goal:goal.trim(),cadence}))
   }
-  return {current,selectMill,saveMill,addPerson,selectPerson,preferences,plan}
+  function temporaryData() {
+    if (dirty) return data
+  }
+  return {current,selectMill,saveMill,addPerson,selectPerson,preferences,plan,temporaryData}
 }
 
 export const validRpm=value=>/^\d{1,5}$/.test(value) && +value>0
@@ -180,7 +185,7 @@ export function recommendation(current,reference) {
   const grind=grindChange(reference.shot,current.shot,target,note)
   if (!grind || !eligible(prior,target) || target.taste!=='repeat' || note.taste!=='adjust' ||
       prior.stop!=='targetWeight' || facts.stop!==prior.stop || !(facts.dose>0) || prior.dose!==facts.dose ||
-      prior.measuredDose!==facts.measuredDose || target.roast!==note.roast || !alignedWindows(prior,facts)) return {action:'observe'}
+      prior.doseSource!==facts.doseSource || target.roast!==note.roast || !alignedWindows(prior,facts)) return {action:'observe'}
   const [a,b]=[prior.windows[0],facts.windows[0]]
   if ([a,b].some(w=>w.pump!=='pressure' || w.nearLimit || w.inlet==null || w.outlet==null || w.target==null ||
       w.pressure==null || Math.abs(w.pressure-w.target)>.35) || a.target!==b.target ||

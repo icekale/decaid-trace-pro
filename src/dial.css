@@ -21,7 +21,7 @@
 .dial-inputs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 .dial-total { display:block; margin:9px 0 3px; font-size:clamp(18px,2vw,24px); font-weight:580; letter-spacing:-.025em }
 .dial-advice { margin:15px 0; padding:12px 15px; background:var(--active); border-radius:12px }
-.dial-advice strong { color:var(--pressure); font-size:16px; font-weight:570 }
+.dial-advice strong { color:var(--activeText); font-size:16px; font-weight:570 }
 #sheetBody .dial-advice p { margin:4px 0 0; color:var(--ink) }
 .dial-evidence canvas { margin-top:14px; touch-action:auto; cursor:auto }
 .dial-legend { font-size:12px; margin-bottom:5px }

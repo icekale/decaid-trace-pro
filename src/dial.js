@@ -58,6 +58,9 @@ export function dialWorkspace(ui,log,date,openShot,compare,{guide,traceDelta,roa
     const right=append('section','',area,'dial-card dial-evidence')
     const message=append('p','',panel,'dial-message')
     message.setAttribute('role','status')
+    if (!gateway.demo && memory.temporaryData()) {
+      context.setAttribute('role','alert')
+    }
     panel.dispose=()=>controller.abort()
     panel.interrupt=()=>{
       if (signal.aborted) return
@@ -97,6 +100,7 @@ export function dialWorkspace(ui,log,date,openShot,compare,{guide,traceDelta,roa
         savedForm?.discard()
         status()
         show(next,'',limit)
+        if (!gateway.demo && memory.temporaryData()) ui.notice(t('仅本次打开有效。'),true)
       } catch (error) { ui.error(panel,error) }
     }
     function choices(parent,label,items,selected) {

@@ -1,5 +1,6 @@
 import { countLabel, dateLocale, t } from './i18n.js'
 import { clamp, one, planIssue, pretty, shortName } from './recipe.js'
+import { espressoProfile } from './espresso.js'
 import { drawGraph } from './graph.js'
 import { analyze, detailsFor, deviation, exportCsv, metadata, readShots, sampleIndex, seriesAt, statsFor } from './analysis.js'
 
@@ -442,7 +443,11 @@ export async function trends(ui,back,days=7) {
   start.setHours(0,0,0,0)
   start.setDate(start.getDate()-days+1)
   try {
-    const rows = await metadata(gateway,active,{},start.getTime())
+    const records = await metadata(gateway,active,{},start.getTime())
+    const rows = records.filter(row=>{
+      const serial = row.workflow?.machine?.serialNumber
+      return espressoProfile(row.workflow?.profile) && (!serial || !gateway.machineSerial || serial===gateway.machineSerial)
+    })
     if (!active()) return
     if (!rows.length) { wait.textContent = t('暂无记录。'); return }
     const stats = statsFor(rows)

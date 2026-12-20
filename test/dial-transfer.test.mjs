@@ -63,6 +63,60 @@ test('import is explicit, preserves existing notes and does not duplicate mills 
   assert.equal(previewDial(store,exportDial(store)).changes,0)
 })
 
+test('a preparation note accepts compatible feedback only at the same timestamp',()=>{
+  const store=disk()
+  const timestamp='2026-01-01T00:00:00Z'
+  const values={drinker:'self',millKey:'ultra',plannedGrind:'4.2'}
+  store.setItem(note+'a',JSON.stringify({timestamp,values}))
+  store.setItem(note+'b',JSON.stringify({timestamp:'2025-01-01T00:00:00Z',values}))
+  const encoded=backup()
+  const preview=previewDial(store,encoded)
+  assert.equal(preview.conflicts,1)
+  preview.apply()
+  assert.deepEqual(JSON.parse(store.getItem(note+'a')).values,{...values,text:'good',taste:'repeat'})
+  assert.deepEqual(JSON.parse(store.getItem(note+'b')).values,values)
+  assert.equal(previewDial(store,encoded).changes,0)
+})
+
+for (const source of ['trace-pro','trace-pro-ai']) test(source+' export normalizes old note values and preserves recognized feedback',()=>{
+  const store=disk()
+  const prefix=source+':shot-note:'
+  const timestamp='2026-12-01T08:00:00Z'
+  const original={taste:'repeat',legacyMood:'happy',text:'  cocoa  '}
+  store.setItem(prefix+'a',JSON.stringify({timestamp,values:original}))
+  store.setItem(prefix+'b',JSON.stringify({timestamp,values:{grind:' 4.1 '}}))
+  store.setItem(prefix+'bad',JSON.stringify({timestamp:'broken',values:{taste:'ok'}}))
+  const backup=JSON.parse(exportDial(store,source))
+  assert.deepEqual(backup.notes,[{id:'a',timestamp,values:{taste:'repeat',text:'cocoa'}},{id:'b',timestamp,values:{grind:'4.1'}}])
+  assert.equal(previewDial(disk(),JSON.stringify(backup)).changes,2)
+  backup.notes[0].values=original
+  assert.throws(()=>previewDial(disk(),JSON.stringify(backup)),/备份格式/)
+})
+
+test('an invalid local dial record is distinguished from an invalid backup and can be explicitly replaced',()=>{
+  const store=disk()
+  store.setItem(memory,'{bad')
+  assert.throws(()=>previewDial(store,backup()),/本机调豆数据/)
+  assert.throws(()=>previewDial(store,'{}'),/备份格式/)
+  const preview=previewDial(store,backup(),{replaceDamaged:true})
+  assert.equal(store.getItem(memory),'{bad')
+  preview.apply()
+  assert.deepEqual(JSON.parse(store.getItem(memory)),data)
+})
+
+test('plan overflow is counted separately from conflicts',()=>{
+  const store=disk()
+  const local=structuredClone(data)
+  const plan=i=>({key:JSON.stringify(['recipe','ultra',null,String(i)]),setting:'4.0',rpm:'900'})
+  local.people[0].plans=Array.from({length:60},(_,i)=>plan(i))
+  store.setItem(memory,JSON.stringify(local))
+  const incoming=JSON.parse(backup())
+  incoming.memory.people[0].plans=[plan(60)]
+  const preview=previewDial(store,JSON.stringify(incoming))
+  assert.equal(preview.skippedPlans,1)
+  assert.equal(preview.conflicts,0)
+})
+
 test('malformed, stale and quota-failed imports keep local data intact',()=>{
   const store=disk()
   const encoded=backup()

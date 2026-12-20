@@ -134,6 +134,7 @@ let workspace
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 const edition = 'unified'
 const preferences = readPreferences(edition)
+let verifyAfterDemo = false
 let tankLevelBeforeDemo
 const layerButtons = many('[data-layer]')
 const layerKeys = layerButtons.map(button => button.dataset.layer)
@@ -165,7 +166,7 @@ let previousStatus = null
 let overflowKey = ''
 let observedIdle = false
 let scaleExpected = false
-let appliedUnknown = false
+let sheetOpener = null
 let onConfirm = null
 let onBack = null
 let panelTimer = 0
@@ -429,7 +430,7 @@ function receive(kind, frame, localize) {
         scaleExpected = Boolean(gateway.latestScale() || gateway.settings?.blockOnNoScale || gateway.plan?.weight > 0 ||
           gateway.plan?.profile.steps.some(step=>step.weight > 0))
         workspace?.resetShot()
-        if (!observedIdle) workspace?.interruptStock()
+        if (!observedIdle || gateway.pending === 'stop' || gateway.stopUnconfirmed || gateway.dispatch?.stopRequested) workspace?.interruptStock()
         cursor = null
         review = false
         notice()
@@ -444,7 +445,7 @@ function receive(kind, frame, localize) {
       workspace?.ended()
       review = preferences.review && recorder.points.length > 0
       cursor = null
-      if (warning && !appliedUnknown) notice()
+      if (warning && !gateway.workflowUnconfirmed) notice()
     }
     if (gateway.brewing && scale) scaleExpected = true
     if (gateway.brewing && scaleExpected && !scale && recorder.points.length) recorder.loseScale()
@@ -629,7 +630,7 @@ function showReadings(view, sensorsOnly = false) {
   screenPanel.style.setProperty('--tint', flow ? 'var(--inlet)' : 'var(--pressure)')
   put(get('#phaseStatus'), statusLabel(view))
   put(get('#profileName'), recipe ? shortName(recipe.profile.title) || t('未知配方') : 'Trace Pro')
-  attribute(profileButton,'title',(recipe?.profile.title || 'Decaid') + t(' · 打开曲线库'))
+  attribute(profileButton,'title',get('#profileName').textContent + t(' · 打开曲线库'))
   profileButton.toggleAttribute('disabled',!gateway.workflowReady || gateway.busy || gateway.dispensing)
   get('#library').toggleAttribute('disabled',profileButton.disabled)
   get('#settings').toggleAttribute('disabled',gateway.busy || gateway.dispensing)
@@ -710,7 +711,7 @@ function detail(selector,text) {
 
 function showAction(view) {
   const stop = gateway.canStop
-  const startHold = Boolean(editing || view.hasChanges || appliedUnknown)
+  const startHold = Boolean(editing || view.hasChanges || gateway.workflowUnconfirmed)
   const issue = gateway.startIssue
   const waiting = gateway.pending === 'stop'
   let title = review ? t('再来一杯') : t('开始萃取')
@@ -718,7 +719,7 @@ function showAction(view) {
   else if (gateway.sleeping) title = t('机器已休眠')
   else if (gateway.operation === 'apply') title = t('应用中')
   else if (gateway.pending === 'start' || gateway.operation === 'start') title = t('启动中')
-  else if (appliedUnknown) title = t('请先核对')
+  else if (gateway.workflowUnconfirmed) title = t('请先核对')
   else if (startHold) title = view.hasChanges ? t('草稿待应用') : t('编辑中')
   else if (issue) title = gateway.startBlock === 'busy' ? t('等待空闲') : issue
   if (stop) {
@@ -1005,7 +1006,7 @@ function renderForm({hasChanges,hasConflict,draft} = scene()) {
   attribute(fields,'data-group',panel)
   options.toggleAttribute('hidden',panel === 'brew')
   const next = {target:t('条件'), more:t('段温 / 重量'), fine:t('目标')}[panel]
-  htmlButton(options, language + panel, next + ' <i>chevron_right</i>')
+  htmlButton(options, language + panel, next + ' <i aria-hidden="true">chevron_right</i>')
   if (key !== formKey) {
     if (panel === 'brew') fields.innerHTML = stepper('dose') + stepper('weight') + stepper('temperature') + '<div class="dose-ratio">' + t('粉液比') + ' <b></b></div>'
     else if (panel === 'target') fields.innerHTML = pair('mode', [['pressure',t('控压')], ['flow',t('控流')]], step.pump) + stepper('goal') + stepper('duration') + pair('transition', [['fast',t('快速')], ['smooth',t('平滑')]], step.transition)
@@ -1027,7 +1028,7 @@ function renderForm({hasChanges,hasConflict,draft} = scene()) {
   }
   const valid = validFields()
   const applying = gateway.operation === 'apply'
-  get('#save').disabled = appliedUnknown || !valid || !hasChanges || !gateway.canWrite || gateway.busy || hasConflict || Boolean(checkPlan(working))
+  get('#save').disabled = !valid || !hasChanges || !gateway.canWrite || gateway.busy || hasConflict || Boolean(checkPlan(working))
   get('#cancel').toggleAttribute('disabled',!valid || applying || Boolean(checkPlan(working)))
   get('#restore').toggleAttribute('disabled',applying || gateway.canStop || gateway.brewing)
   put(get('#restore'), hasConflict ? t('解决冲突') : t('还原')+(hasChanges ? ' · '+draft.rows.length : ''))
@@ -1232,7 +1233,7 @@ function showHelp(view) {
   else if (view.live && !gateway.settings) { note = t('未读到网关模式：必要时请手动停止，不要依赖按重停机。'); warn = true }
   else if (view.live && view.points.length && !gateway.trackingConfirmed && !gateway.hostStopping) { note = t('未确认 Decaid 跟踪本杯：必要时请手动停止，不要依赖按重停机。'); warn = true }
   else if (gateway.profileUnsynced) { note = t('配方尚未写入咖啡机，Decaid 正在重试。机器可能仍在使用旧配方。'); warn = true }
-  else if (appliedUnknown) {
+  else if (gateway.workflowUnconfirmed) {
     note = warning && tip ? (typeof tip === 'function' ? tip() : tip) : t('写入结果未确认。请检查机器和配方，再重新读取。')
     warn = true
   }
@@ -1282,7 +1283,7 @@ function showHelp(view) {
   get('.support').classList.toggle('warn', warn)
   put(get('#hint'), note)
   attribute(get('#hint'),'title',note)
-  get('#verify').toggleAttribute('hidden',!appliedUnknown || gateway.canStop)
+  get('#verify').toggleAttribute('hidden',!gateway.workflowUnconfirmed || gateway.canStop)
   get('#verify').toggleAttribute('disabled',gateway.busy)
 }
 
@@ -1350,6 +1351,10 @@ function closeSheet() {
   sheet.dataset.type = ''
   onConfirm = null
   onBack = null
+  if (sheetOpener?.isConnected && !sheetOpener.disabled && !gateway.canStop && !standby.open) {
+    sheetOpener.focus({preventScroll:true})
+  }
+  sheetOpener = null
 }
 
 function openSheet(type, title, label = '', callback = null, back = null) {
@@ -1366,6 +1371,7 @@ function openSheet(type, title, label = '', callback = null, back = null) {
   onConfirm = callback
   onBack = back
   if (!sheet.open) {
+    sheetOpener = document.activeElement
     if (sheet.showModal) sheet.showModal()
     else sheet.setAttribute('open', '')
   }
@@ -1410,12 +1416,10 @@ function confirmApply() {
     notice()
     try {
       await gateway.apply(pendingPlan, key)
-      appliedUnknown = false
       clearDraft()
       cursor = null
       notice(t('配方已应用。没有启动萃取。'))
     } catch (error) {
-      if (error.writeUnconfirmed) appliedUnknown = true
       notice(error.localize || error.message, true)
     } finally { draw() }
   })) return
@@ -1480,7 +1484,7 @@ function showDraftEdits(fromCount) {
 }
 
 function confirmStart() {
-  if (action.disabled || gateway.brewing || !gateway.idle || !gateway.plan || changed() || editing || appliedUnknown) return
+  if (action.disabled || gateway.brewing || !gateway.idle || !gateway.plan || changed() || editing || gateway.workflowUnconfirmed) return
   const key = fingerprint(gateway.workflow)
   if (!openSheet('start', t('开始萃取？'), t('确认启动'), async () => {
     if (!gateway.idle || gateway.busy || editing || changed()) return
@@ -1553,7 +1557,7 @@ function openInfo() {
   append('p', t('在「设置 → 萃取与秤」将网关模式设为「跟踪」并保存后方可应用和启动。按重停机由 Decaid 或机器负责。秤断线或完整网关模式下请手动监看。带机头按键的机器从机头启动。'))
   append('p',t('首页长按常用曲线换绑，拖动排序。点「历史」选择一杯并叠加同色点线作为参考。温度轴按本杯数据标定。计时从预浸或出液采样开始，首滴时间按秤重连续上升估算，出液时长从首滴算起。'))
   if (gateway.available) {
-    const retry = append('button', appliedUnknown ? t('已核对机器，重新读取') : t('重新连接'))
+    const retry = append('button', gateway.workflowUnconfirmed ? t('已核对机器，重新读取') : t('重新连接'))
     retry.id = 'retry'
     retry.onclick = verifyWorkflow
   }
@@ -1581,13 +1585,12 @@ get('#confirm').onclick = () => {
   const callback = onConfirm
   closeSheet()
   Promise.resolve(callback?.()).catch(error => {
-    if (error.writeUnconfirmed) appliedUnknown = true
     notice(error.localize || error.message, true)
   }).finally(requestDraw)
   draw()
 }
 async function verifyWorkflow() {
-  if (!appliedUnknown) return reconnect()
+  if (!gateway.workflowUnconfirmed) return reconnect()
   if (gateway.busy || gateway.canStop) return
   closeSheet()
   const host = gateway
@@ -1602,7 +1605,7 @@ async function verifyWorkflow() {
       throw localizedError('机器状态已改变，请重新确认')
     }
     host.setWorkflow(result)
-    appliedUnknown = false
+    host.workflowUnconfirmed = false
     notice(t('已重新读取，请核对当前配方。'))
   } catch (error) {
     notice(error.localize || error.message,true)
@@ -1832,11 +1835,13 @@ function toggleDemo() {
     gateway.disconnect()
     if (leaving) preferences.fullLevel = tankLevelBeforeDemo
     else {
+      verifyAfterDemo = gateway.workflowUnconfirmed
       tankLevelBeforeDemo = preferences.fullLevel
       preferences.fullLevel = 0
     }
     sunrise.arrange('')
     gateway = leaving ? new Gateway(location.href,receive) : new Demo(receive)
+    if (leaving) gateway.workflowUnconfirmed = verifyAfterDemo
     clearReview()
     reviewRestore = leaving ? {loading:false} : null
     workspace?.resetShot(true)

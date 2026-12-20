@@ -111,6 +111,13 @@ function inventory() {
   return {data,client,shot:new Demo(()=>{}).shots[0]}
 }
 
+test('an untracked batch has a specific reason and never gets a debit marker',async()=>{
+  const {data,client,shot}=inventory()
+  data.get('bean-batches/batch').weightRemaining=null
+  await assert.rejects(deduct(client('A'),shot,true),/未登记余量/)
+  assert.equal(data.has('store/trace-pro/dose-example'),false)
+})
+
 test('a stale empty marker from another client cannot debit a completed shot',async()=>{
   const {deduct:other}=await import('../src/inventory.js?second')
   const {data,client,shot}=inventory()

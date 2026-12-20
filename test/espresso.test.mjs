@@ -265,6 +265,17 @@ test('unknown and malformed plans do not trigger stock advice or disrupt legacy 
   assert.equal(partial.usable,false)
 })
 
+test('a recipe dose copied into annotations is not evidence of weighing',()=>{
+  const record=new Demo(()=>{}).shots[0]
+  record.annotations.actualDoseWeight=record.workflow.context.targetDoseWeight
+  assert.equal(brewFacts(analyze(record)).doseSource,'recipe')
+  record.annotations.actualDoseWeight=17.7
+  const facts=brewFacts(analyze(record))
+  assert.equal(facts.doseSource,'record')
+  assert.equal(facts.dose,17.7)
+  assert.equal(facts.measuredDose,undefined)
+})
+
 test('local observations round-trip precisely, isolate sessions and detect competing writes',()=>{
   const storage=new Map()
   const disk={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)}

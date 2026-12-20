@@ -50,17 +50,61 @@ function checkMemory(data) {
   }
 }
 
-export function exportDial(store,source='trace-pro') {
-  const memory=JSON.parse(store.getItem(source+':dial:v1') || 'null')
+function localMemory(raw,source='trace-pro') {
+  try {
+    const data=raw===null ? null : JSON.parse(raw)
+    checkMemory(data)
+    return data
+  } catch {
+    if (source==='trace-pro-ai') throw Error(t('独立 AI 版调豆数据无法读取，请从独立版导出备份。'))
+    throw Object.assign(Error(t('本机调豆数据无法读取。请先复制原始数据，再选择备份恢复。')),{damaged:raw})
+  }
+}
+
+function normalizedNote({timestamp,values}) {
+  check(string(timestamp) && Number.isFinite(Date.parse(timestamp)))
+  check(values && typeof values==='object' && !Array.isArray(values))
+  return observation(values)
+}
+
+function checkNote(row) {
+  const note=normalizedNote(row)
+  check(Object.keys(row.values).every(key=>note[key]===row.values[key]))
+}
+
+function backupData(store,source,temporary={}) {
+  if (temporary.memory) checkMemory(temporary.memory)
+  const memory=temporary.memory || localMemory(store.getItem(source+':dial:v1'),source)
   const prefix=source+':shot-note:'
   const notes=[]
+  let skipped=0,filtered=0
+  function append(id,row) {
+    check(present(id))
+    const values=normalizedNote(row)
+    if (Object.keys(row.values).length!==Object.keys(values).length) filtered++
+    notes.push({id,timestamp:row.timestamp,values})
+  }
   for (let i=0;i<store.length;i++) {
     const key=store.key(i)
     if (!key?.startsWith(prefix)) continue
-    const {timestamp,values}=JSON.parse(store.getItem(key))
-    notes.push({id:key.slice(prefix.length),timestamp,values:observation(values)})
+    const id=key.slice(prefix.length)
+    if (temporary.notes?.has(id)) continue
+    const raw=store.getItem(key)
+    try { append(id,JSON.parse(raw)) } catch { skipped++ }
   }
-  return JSON.stringify({format:'trace-pro-dial',version:1,source,memory,notes})
+  for (const [id,row] of temporary.notes || []) {
+    if (Object.keys(row.values).length) append(id,row)
+  }
+  const text=JSON.stringify({format:'trace-pro-dial',version:1,source,memory,notes})
+  check(new Blob([text]).size<=maxBytes)
+  const notices=[]
+  if (skipped) notices.push(t('已跳过 {n} 条损坏的补记。',{n:skipped}))
+  if (filtered) notices.push(t('已从 {n} 条补记中移除无法识别的字段。',{n:filtered}))
+  return {text,notice:notices.join(' ')}
+}
+
+export function exportDial(store,source='trace-pro') {
+  return backupData(store,source).text
 }
 
 function decode(text) {
@@ -70,12 +114,7 @@ function decode(text) {
     check(data?.format==='trace-pro-dial' && data.version===1 && ['trace-pro','trace-pro-ai'].includes(data.source))
     checkMemory(data.memory)
     unique(data.notes,'id')
-    for (const {timestamp,values} of data.notes) {
-      check(string(timestamp) && Number.isFinite(Date.parse(timestamp)))
-      check(values && typeof values==='object' && !Array.isArray(values))
-      const note=observation(values)
-      check(Object.keys(values).every(key=>note[key]===values[key]))
-    }
+    for (const row of data.notes) checkNote(row)
     return data
   } catch { throw invalid() }
 }
@@ -102,16 +141,17 @@ function mergeMemory(local,incoming,preview) {
       const plans=existing.plans ??= []
       const match=plans.find(item=>item.key===plan.key)
       if (!match && plans.length<60) plans.push(plan)
-      else if (!match || plan.setting!==match.setting || plan.rpm!==match.rpm) preview.conflicts++
+      else if (!match) preview.skippedPlans++
+      else if (plan.setting!==match.setting || plan.rpm!==match.rpm) preview.conflicts++
     }
   }
   checkMemory(local)
   return local
 }
 
-export function previewDial(store,text) {
+export function previewDial(store,text,{replaceDamaged=false}={}) {
   const {memory,notes}=decode(text)
-  const preview={mills:memory?.mills.length || 0,people:memory?.people.length || 0,notes:notes.length,conflicts:0}
+  const preview={mills:memory?.mills.length || 0,people:memory?.people.length || 0,notes:notes.length,conflicts:0,skippedPlans:0}
   const changes=new Map()
   const previous=new Map()
   function read(key) {
@@ -120,8 +160,15 @@ export function previewDial(store,text) {
     return value
   }
   const raw=read(memoryKey)
-  const local=raw===null ? null : JSON.parse(raw)
-  checkMemory(local)
+  let local=null
+  try { local=localMemory(raw) }
+  catch (error) {
+    if (!replaceDamaged || !memory) {
+      error.canReplace=!!memory
+      throw error
+    }
+    preview.replacing=true
+  }
   const merged=mergeMemory(local,memory,preview)
   if (merged && JSON.stringify(merged)!==raw) changes.set(memoryKey,JSON.stringify(merged))
   for (const {id,timestamp,values} of notes) {
@@ -129,7 +176,19 @@ export function previewDial(store,text) {
     const current=read(key)
     const row=JSON.stringify({timestamp,values})
     if (current===null) changes.set(key,row)
-    else if (current!==row) preview.conflicts++
+    else if (current!==row) {
+      try {
+        const saved=JSON.parse(current)
+        checkNote(saved)
+        const entries=Object.entries(values)
+        const conflict=saved.timestamp!==timestamp || entries.some(([key,value])=>
+          saved.values[key]!==undefined && saved.values[key]!==value)
+        if (conflict) preview.conflicts++
+        else if (entries.some(([key])=>saved.values[key]===undefined)) {
+          changes.set(key,JSON.stringify({...saved,values:{...saved.values,...values}}))
+        }
+      } catch { preview.conflicts++ }
+    }
   }
   preview.changes=changes.size
   if (changes.size && read(cleanupKey)!==null) changes.set(cleanupKey,null)
@@ -156,7 +215,7 @@ export function previewDial(store,text) {
   return preview
 }
 
-export function transferPanel(ui,panel,reload) {
+export function transferPanel(ui,panel,reload,temporary={}) {
   const {append,button,field,gateway}=ui
   if (gateway.demo) return
   append('p',t('备份包含饮用者、磨豆机、下杯计划和本机补记。'),panel)
@@ -179,12 +238,19 @@ export function transferPanel(ui,panel,reload) {
       status.textContent=t('已保存到本机。')
     } catch (error) { fail(error) }
   },'emphasis')
-  let pending,url,revision=0
+  const original=field(panel,t('本机原始数据'),'','textarea')
+  original.readOnly=true
+  const replace=button(panel,t('预览替换损坏的档案'),()=>{
+    preview(true)
+  })
+  let pending,url,damaged,revision=0
   const active=()=>panel.isConnected && !gateway.canStop && !gateway.dispensing && !document.hidden
   function reset() {
     revision++
     pending=null
-    confirm.hidden=link.hidden=true
+    confirm.hidden=link.hidden=original.parentElement.hidden=replace.hidden=true
+    damaged=null
+    original.value=''
     status.textContent=''
     if (url) URL.revokeObjectURL(url)
     url=null
@@ -192,12 +258,24 @@ export function transferPanel(ui,panel,reload) {
   function fail(error) {
     reset()
     status.textContent=error.message
+    if (string(error.damaged)) {
+      damaged=error.damaged
+      original.value=damaged
+      original.parentElement.hidden=false
+      replace.hidden=!error.canReplace
+    }
   }
-  function preview() {
+  function preview(replaceDamaged=false,notice='') {
+    const expected=damaged
     reset()
     try {
-      pending=previewDial(localStorage,area.value)
+      if (replaceDamaged && localStorage.getItem(memoryKey)!==expected) throw Error(t('记录已更新，请重新打开。'))
+      if (temporary.memory || temporary.notes?.size) throw Error(t('有本次打开期间的临时更改。请先导出备份，重新打开皮肤后再导入。'))
+      pending=previewDial(localStorage,area.value,{replaceDamaged})
       status.textContent=t('磨豆机 {mills} · 饮用者 {people} · 补记 {notes} · 冲突 {conflicts} · 待写入 {changes}',pending)
+      if (notice) status.textContent+=' '+notice
+      if (pending.skippedPlans) status.textContent+=' '+t('每人最多 60 条计划，已跳过 {n} 条。',{n:pending.skippedPlans})
+      if (pending.replacing) status.textContent+=' '+t('确认导入会替换本机损坏的调豆档案。')
       confirm.hidden=!pending.changes
       if (pending.changes) status.textContent+=' '+t('保留本机冲突项。导入后请重新确认自动清理。')
     } catch (error) { fail(error) }
@@ -205,8 +283,11 @@ export function transferPanel(ui,panel,reload) {
   function read(source) {
     reset()
     try {
-      area.value=exportDial(localStorage,source)
-      if (source==='trace-pro-ai') return preview()
+      const legacy=source==='trace-pro-ai'
+      const {text,notice}=backupData(localStorage,source,legacy ? {} : temporary)
+      area.value=text
+      if (legacy) return preview(false,notice)
+      status.textContent=notice
       area.select()
       if (URL.createObjectURL) {
         url=URL.createObjectURL(new Blob([area.value],{type:'application/json'}))
@@ -217,7 +298,7 @@ export function transferPanel(ui,panel,reload) {
   }
   button(actions,t('导出调豆数据'),()=>read('trace-pro'))
   button(actions,t('读取本机独立 AI 版'),()=>read('trace-pro-ai'))
-  button(actions,t('预览导入'),preview)
+  button(actions,t('预览导入'),()=>preview())
   area.oninput=reset
   file.onchange=async()=>{
     reset()

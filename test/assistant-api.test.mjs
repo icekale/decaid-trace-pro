@@ -24,13 +24,44 @@ test('provider, protocol, version and exact destination stay paired',()=>{
   assert.deepEqual(chat.body.messages.map(m=>m.role),['system','user'])
   const anthropic=messageRequest(claude,'hello')
   assert.ok(anthropic.body.system)
-  assert.ok(anthropic.body.max_tokens>0)
+  assert.equal(anthropic.body.max_tokens,4096)
+  assert.equal(messageRequest(claude,'OK',[],true).body.max_tokens,1024)
+  assert.equal(messageRequest({...relay,protocol:'messages'},'OK',[],true).body.max_tokens,128)
   assert.equal(anthropic.body.messages.length,1)
   assert.ok(anthropic.headers['anthropic-version'])
   const test=messageRequest(openai,'OK',[],true)
   assert.equal(test.body.input,'OK')
   assert.equal(test.body.instructions,undefined)
   assert.equal(test.body.store,false)
+})
+
+test('Claude API keys use only the official key header and OAuth and relays keep bearer authentication',async t=>{
+  const send=t.mock.method(globalThis,'fetch',async()=>Response.json({content:[{type:'text',text:'ok'}]}))
+  for (const [route,token,key] of [
+    [claude,'sk-ant-api03-test',true], [claude,'sk-ant-oat01-test',false],
+    [{...claude,auth:'key'},'test-key',true], [{...claude,auth:'bearer'},'sk-ant-api03-test',false],
+    [{...relay,protocol:'messages',auth:'key'},'sk-ant-api03-test',false]
+  ]) {
+    const request=messageRequest(route,'hello')
+    await sendRequest(request,token,new AbortController())
+    const headers=send.mock.calls.at(-1).arguments[1].headers
+    assert.equal(headers['x-api-key'],key?token:undefined)
+    assert.equal(headers.Authorization,key?undefined:'Bearer '+token)
+    assert.ok(!JSON.stringify(request).includes(token))
+  }
+})
+
+test('incomplete or refused answers are never shown as finished advice',()=>{
+  for (const [protocol,data] of [
+    ['messages',{stop_reason:'max_tokens',content:[{type:'text',text:'partial'}]}],
+    ['messages',{stop_reason:'max_tokens',content:[]}],
+    ['chat',{choices:[{finish_reason:'length',message:{content:'partial'}}]}],
+    ['responses',{status:'incomplete',output:[]}]
+  ]) assert.throws(()=>replyText(protocol,data),/回复不完整/)
+  assert.throws(()=>replyText('messages',{stop_reason:'refusal'}),/拒绝/)
+  assert.throws(()=>replyText('responses',{output:[{type:'message',role:'assistant',content:[{type:'refusal'}]}]}),/拒绝/)
+  assert.throws(()=>endpoint({...relay,base:'https://relay.example/v1/chat/completions/extra'}))
+  assert.throws(()=>endpoint({...relay,base:'https://relay.example/'+'a'.repeat(2048)}))
 })
 
 test('outbound evidence is an allowlist, never a copy of the saved record or arbitrary user metadata',()=>{
@@ -87,7 +118,7 @@ test('an access denial can be a provider browser restriction and never echoes th
     const send=t.mock.method(globalThis,'fetch',async()=>Response.json({message:'private-marker'},{status}))
     await assert.rejects(sendRequest(messageRequest(claude,'question'),'temporary',new AbortController()),error=>{
       assert.equal(error.status,status)
-      assert.match(error.message,/临时令牌/)
+      assert.match(error.message,/密钥或令牌/)
       assert.match(error.message,/跨域权限/)
       assert.doesNotMatch(error.message,/private-marker/)
       return true

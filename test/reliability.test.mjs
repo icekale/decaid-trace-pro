@@ -53,16 +53,22 @@ test('a missing history target leaves current yield intact while explicit zero t
   assert.deepEqual(patchOf(current,past),{context:{targetYield:0}})
 })
 
-test('validation and superseded writes are distinct from uncertain writes', async t => {
+test('validation errors are final but superseded workflow writes require verification', async t => {
   const host = connected('idle')
   host.loadWorkflow = () => {}
   for (const status of [400,409,503]) {
     const fn = t.mock.method(globalThis,'fetch',async () => new Response('{}',{status}))
     const error = await host.writeWorkflow({}).catch(e=>e)
     assert.equal(error.status,status)
-    assert.equal(Boolean(error.writeUnconfirmed),status === 503)
+    assert.equal(Boolean(error.writeUnconfirmed),status !== 400)
     fn.mock.restore()
   }
+})
+
+test('special profiles report the verification lock before checking idle',async()=>{
+  const host=connected('idle')
+  host.workflowUnconfirmed=true
+  await assert.rejects(host.loadSpecial({beverage_type:'cleaning'}),/请先核对/)
 })
 
 test('a workflow write is confirmed only when the normalized response carries every requested value', async t => {
@@ -744,7 +750,8 @@ test('stop warnings distinguish a stalled channel, a command and an active steam
   assert.match(machineWarning(host),/请求停机/)
   for (const substate of ['puffing','pausedSteam']) {
     host.snapshot = {state:{state:'steam',substate}}
-    assert.match(machineWarning(host),/蒸汽/)
+    if (substate==='puffing') assert.match(machineWarning(host),/蒸汽正在收尾/)
+    else assert.match(machineWarning(host),/正在请求停机/)
     assert.ok(host.deadline - performance.now() > 6000)
   }
 })
