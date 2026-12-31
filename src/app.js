@@ -1,6 +1,7 @@
 import { bindPage, dateLocale, localizedError, language, operationName, resolveLanguage, setLanguage, t } from './i18n.js'
 import { metrics, readPreferences, savePreferences } from './preferences.js'
 import { showSettings } from './settings.js'
+import { shareDialNames } from './quality-lab.js'
 import { Gateway, idleState } from './gateway.js'
 import { idleReadings, idleStatus, machineWarning, mixDelta, renderWater } from './machine.js'
 import { studio } from './studio.js'
@@ -130,6 +131,7 @@ const emptySummary = summary([])
 const completion = new Completion()
 const bell = new Bell()
 let gateway = new Gateway(location.href, receive)
+const qualityLab = shareDialNames(() => gateway)
 let workspace
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 const edition = 'unified'
@@ -1544,6 +1546,7 @@ function reconnect() {
   closeSheet()
   gateway.disconnect()
   gateway.connect()
+  qualityLab.sync()
   notice(t('正在重新读取设备和配方。'))
 }
 function openInfo() {
@@ -1652,7 +1655,7 @@ function updatePreferences(patch) {
 function openSettings() {
   if (!openSheet('settings', t('设置'))) return
   showSettings({
-    body, append, gateway, edition, preferences, update: updatePreferences, reconnect, bell,
+    body, append, gateway, edition, preferences, update: updatePreferences, reconnect, bell, qualityLab,
     exit: isEmbedded() ? get('#home').onclick : null, info: openInfo, library: openProfiles,
     demo: toggleDemo, bookmarks: workspace.bookmarks, dial: workspace.dial, manage: workspace.curves.manage, canEdit: !get('#recipe').disabled,
     edit: target => {
@@ -1751,10 +1754,12 @@ function resume(event) {
     blurredMachine = null
     if (machine && !gateway.canStop && (restored || Date.now() - machine.at >= minimumBlurTime)) prepareResumeWake(machine)
   }
+  qualityLab.sync()
   void workspace.loadReference()
   requestDraw()
 }
 function suspend(event) {
+  qualityLab.pause()
   body.querySelector('.workspace')?.interrupt?.()
   if (gateway.online && mobileHost()) rememberMachine(event)
   blurredMachine = null
@@ -1850,6 +1855,7 @@ function toggleDemo() {
     connectWorkspace()
     notice()
     gateway.connect()
+    qualityLab.sync()
     void workspace.loadReference()
   })) append('p',t('切换会清空本页草稿和单杯回看。演示使用独立模拟数据，退出时清空。'))
 }

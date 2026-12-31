@@ -158,5 +158,8 @@ export function writeDialChanges(store,previous,changes) {
     for (const key of written.reverse()) write(key,previous.get(key))
     return false
   }
+  if (changes.has(memoryKey) && typeof window!=='undefined') {
+    window.dispatchEvent(new window.Event('trace-pro-dial-changed'))
+  }
   return true
 }
