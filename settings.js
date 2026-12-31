@@ -26,7 +26,7 @@ export function layoutChoices(parent,{append,gateway,preferences,update},onSelec
   }
 }
 
-export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, dial, bell }) {
+export function showSettings({ body, append, gateway, edition, preferences, update, reconnect, exit, info, library, edit, canEdit, demo, manage, bookmarks, dial, bell, qualityLab }) {
   const modes = { tracking: t('跟踪'), disabled: t('关闭'), full: t('完整') }
   const powerModes = { disabled: t('保持现状'), displayOff: t('关闭秤屏幕'), disconnect: t('断开电子秤') }
   const channels = { inlet: t('进水流量'), outlet: t('杯中流速'), temperature: t('水温'), weight: t('液重') }
@@ -125,7 +125,16 @@ export function showSettings({ body, append, gateway, edition, preferences, upda
     action(links,t('个人记忆'),()=>dial.show('memory'),t('使用节奏'))
     action(links,t('磨豆机'),()=>dial.show('grinders'))
     action(links,t('在线服务设置'),()=>dial.show('service'))
-    if (!gateway.demo) action(group(t('调豆数据')),t('备份与导入'),()=>dial.show('transfer'))
+    if (!gateway.demo) {
+      const data=group(t('调豆数据'))
+      option(data,'qualityLabSync',t('自动同步到 Quality Lab'),false,null,(_,enabled)=>qualityLab.toggle(enabled),
+        t('仅共享本机所有豆袋名和磨豆机型号。能访问 Decaid 接口的客户端可读取。'))
+      const info=append('p','',content)
+      info.id='qualityLabStatus'
+      info.setAttribute('role','status')
+      qualityLab.render()
+      action(data,t('备份与导入'),()=>dial.show('transfer'))
+    }
     function refresh() {
       home.querySelector('input').disabled=review.querySelector('input').disabled=!preferences.dialEnabled
       links.hidden=!preferences.dialEnabled
