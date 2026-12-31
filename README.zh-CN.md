@@ -4,6 +4,12 @@
 
 [English](README.md)　·　[手动安装包（v0.105.0 ZIP）](https://github.com/icekale/decaid-trace-pro/releases/download/v0.105.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](#中国大陆备用下载)　·　[下载早期版本完整演示（2 分 20 秒，1080p 双音轨）](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
+## 开发版 · 自动同步到 Quality Lab
+
+在保存调豆记忆的浏览器打开 **设置 → AI 调豆助手 → 自动同步到 Quality Lab**。开启后，Trace Pro 会把本机所有饮用者的豆袋名和磨豆机型号共享到 Decaid。能访问 Decaid 存储接口的客户端都可以读取这些名称。保存或导入后自动更新，关闭时撤回本机的共享名单，离线时会重试。
+
+在 [Quality Lab 0.26.0](https://github.com/icekale/decaid/tree/main/quality_lab) 中开启增量同步。下一轮同步后，可在「豆档案」和「磨豆机档案」选用这些名称。已保存的批次、默认磨豆机和单杯刻度由 Quality Lab 管理。
+
 ## Trace Pro v0.105.0 统一正式版
 
 在「今日咖啡」保存下杯计划，萃取后对照两杯的压力和流量曲线，再从豆袋趋势里找回自己喜欢的那杯。[正式版说明和 ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.105.0)

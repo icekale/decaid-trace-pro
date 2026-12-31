@@ -4,6 +4,12 @@
 
 [简体中文说明](README.zh-CN.md)　·　[Manual install (v0.105.0 ZIP)](https://github.com/icekale/decaid-trace-pro/releases/download/v0.105.0/Decaid-Trace-Pro.zip)　·　[中国大陆备用下载](README.zh-CN.md#中国大陆备用下载)　·　[Earlier walkthrough (2 min 20 sec, 1080p, two audio tracks)](https://raw.githubusercontent.com/icekale/decaid-trace-pro/trunk/media/trace-pro.mp4)
 
+## Development build · Automatic sync to Quality Lab
+
+In the browser holding your dial-in log, open **Settings → AI dial-in assistant → Sync automatically to Quality Lab**. Enabling it shares bag names and grinder models for all local drinkers with Decaid. Clients with access to the Decaid store can read these names. Trace Pro updates the lists on save or import, removes this browser's lists when disabled and retries after an outage.
+
+Enable incremental sync in [Quality Lab 0.26.0](https://github.com/icekale/decaid/tree/main/quality_lab). Select the shared names from its bean and grinder lists after the next sync. Quality Lab manages saved batches, grinder defaults and per-shot settings separately.
+
 ## Trace Pro v0.105.0
 
 Plan your next grind setting in **Today’s coffee**, compare pressure and flow against a reference shot, and revisit favorites from the bean trends chart. [Release notes and ZIP](https://github.com/icekale/decaid-trace-pro/releases/tag/v0.105.0)
